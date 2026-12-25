@@ -4,6 +4,32 @@ Isolated prototype route. The shipped home portal, storefront, products,
 prices, cart and checkout are untouched; this route is **never** promoted
 to the default home without visual approval of the CI captures.
 
+## Creative Independence — INFINITE AURA 2.0
+
+Non-negotiable rules for this world (established by Milestone 03):
+
+- **No creative inheritance** from M19/M30/M31 or any previous immersive
+  implementation. Existing geometry, assets, terrain, architecture,
+  camera paths, lighting, effects and storytelling are **not approved
+  merely because they already exist**.
+- **Every element must independently justify its place** against the new
+  vision: monumental impossible architecture in believable nature,
+  cinematic, restrained, unmistakably INFINITE AURA® — never a generic
+  architecture visualization, game environment, or ordinary doorway.
+- **Reuse only on merit.** Technology or assets (today: the CC0 scanned
+  pipeline, Lenis/ScrollTrigger, extruded-geometry construction) may be
+  kept only where they demonstrably serve the desired result — and must
+  be re-evaluated whenever evidence says otherwise.
+- **No sunk-cost decisions.** Effort already spent on the legacy world
+  is not a reason to carry any of its creative choices forward.
+- **Protected regardless:** brand identity, catalog, collections,
+  product imagery, navigation, cart, checkout, payments — and the
+  legacy experience remains **recoverable** in Git history and its
+  existing routes until the new direction is approved. Preservation is
+  for safety, not influence.
+- The new experience is judged by its **own creative quality**, not by
+  similarity to (or difference from) the old project.
+
 ## Experience (opening sequence only)
 
 One continuous scroll (Lenis smooth + GSAP ScrollTrigger, same stack as
@@ -70,7 +96,7 @@ scene (PMREM environment, intensity 0.45); PCFSoft shadows from the
 matching-direction sun. A procedural gradient dome covers load failure
 only — it is removed when the photograph arrives.
 
-## Vegetation (reused M30/M31 pipeline)
+## Vegetation (scanned CC0 models — provenance, not inheritance)
 
 Scanned CC0 trees (Island Tree 01 + 02, two species, mirrored/rotated,
 slope- and spacing-checked), instanced Grass Medium 01 with per-instance
@@ -121,12 +147,52 @@ too heavy in visual review, the 1K file ships for both (saves 3.4 MB).
 - **WebGL visual verification is INCOMPLETE in this sandbox.** The eight
   brief frames (desktop/mobile × initial/reveal/approach/crossing/
   first-world) are captured by `e2e/visual.spec.ts`
-  (“world-preview portal journey views”, 5 fractions × 5 projects) in CI
+  (“world-preview portal journey views”, 5 fractions × desktop+mobile) in CI
   and must be inspected from the run artifact before any approval or
   promotion. Source inspection alone is not visual approval.
 - CI run for this commit: see the milestone report / run below
   (unit + e2e jobs; previous M31 run `51803200315` was still in progress
   when M01 began — poll before claiming it green).
+
+## Opening quality gate — M03 audit (no rendered evidence yet)
+
+Code-level audit against the INFINITE AURA 2.0 vision. **No 3D frame of
+the M02 opening has been rendered in the authoring environment** (the
+sandbox Chromium creates no WebGL context — probed null across webgl2,
+webgl and experimental variants at M03; CI artifacts are not
+downloadable from the sandbox). Everything below is therefore
+*unverified risk*, not observed defect, ranked by likely visitor
+impact:
+
+1. **Hero read (genuine risk):** the portal is still built from flat
+   extrusions. From oblique angles, depth faces dominate and the
+   ExtrudeGeometry sidewall UVs stretch the porcelain texture along the
+   7 m depth — the monument may still read as decorated slabs rather
+   than sculpted porcelain. First-frame identity depends on this.
+2. **Throat & modelling light (genuine risk):** high midday sun plus
+   the deep soft-black lining may crush the crossing to a featureless
+   void, and the lintel underside may go murky instead of luminous.
+3. **Mobile framing (genuine risk):** at 390×844 the ~27° horizontal
+   FOV cannot contain a 44 m structure at ~42 m; the opening may read
+   as cropped planes rather than a mysterious monument.
+4. **Legacy geography echo (creative-independence risk):** an axial
+   valley, northbound journey and river repeat the retired world's
+   spatial grammar. Familiar, not impossible.
+5. **Background repetition (genuine, lower impact):** two tree species
+   cloned ~45× on desktop, 6.5 m ground-map tiles, and fog (80–430 m)
+   washing the rim may flatten the first reveal into patterned
+   backdrop.
+
+Minor/technical (not visitor-facing defects): idle-drift amplitude
+(~1°) may be imperceptible; fallback copy says “fully open below”
+while the fallback is a single screen.
+
+**Gate status:** the opening is *not* visually approved. It is ready
+as an engineering foundation only; rendered desktop+mobile frames
+(CI artifact or a real browser) are required before any promotion or
+further aesthetic tuning. M03 made no speculative fixes — changes
+were documentation and this audit. The next milestone should start
+from actual frames.
 
 ## Files
 
