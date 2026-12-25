@@ -30,12 +30,15 @@ export function Header({ route }: { route: Route }) {
   }, [route]);
 
   const goCollections = () => {
-    if (route.name === 'home') {
+    if (route.name === 'classic') {
       document.getElementById('collections')?.scrollIntoView({ behavior: 'smooth' });
     } else {
-      navigate('/');
-      requestAnimationFrame(() =>
-        setTimeout(() => document.getElementById('collections')?.scrollIntoView({ behavior: 'smooth' }), 80),
+      // The portal is home now; the classic editorial homepage (with the
+      // collections section) lives at #/classic.
+      navigate('/classic');
+      setTimeout(
+        () => document.getElementById('collections')?.scrollIntoView({ behavior: 'smooth' }),
+        450,
       );
     }
   };

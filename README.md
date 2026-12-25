@@ -6,6 +6,25 @@ Premium independent fashion label — luxury restraint meets streetwear energy, 
 raw denim and refined accessories. Built with React, TypeScript, Vite, Framer Motion, GSAP
 and Lucide.
 
+## Milestone 01 — The Impossible Portal
+
+The landing experience (`#/`) is now a cinematic portal sequence, built in
+`src/portal/`:
+
+1. **The Arrival** — a procedural Three.js porcelain hall with a folded,
+   segment-built sculptural portal (no stock imagery). The portal leans
+   toward your cursor; ENTER is the threshold.
+2. **The Crossing** — a GSAP-timed camera flight through the opening as the
+   frame's segments part and the light falls to soft black. Skippable.
+3. **The First Environment** — one continuous scroll journey (Lenis +
+   ScrollTrigger) through a monolith field with phased typography:
+   *"Not just what you wear. What you become."*
+
+Reduced-motion and no-WebGL users get a CSS-composed portal and a static
+world. The previous ecommerce homepage is preserved at `#/classic`, and
+Shop / Product / Checkout / Story remain fully functional — the world HUD's
+Collections, About and Bag link into them.
+
 ## Run it
 
 ```bash

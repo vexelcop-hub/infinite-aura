@@ -1,5 +1,6 @@
 export type Route =
   | { name: 'home' }
+  | { name: 'classic' }
   | { name: 'shop'; collection?: string; category?: string; search?: string }
   | { name: 'product'; id: string }
   | { name: 'checkout' }
@@ -24,6 +25,7 @@ export function parseRoute(hash: string): Route {
   }
   if (segments[0] === 'checkout') return { name: 'checkout' };
   if (segments[0] === 'story') return { name: 'story' };
+  if (segments[0] === 'classic') return { name: 'classic' };
   return { name: 'home' };
 }
 

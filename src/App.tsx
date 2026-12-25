@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { CartProvider } from './context/CartContext';
 import { Header } from './components/Header';
@@ -9,7 +9,24 @@ import { Shop } from './pages/Shop';
 import { ProductDetail } from './pages/ProductDetail';
 import { Checkout } from './pages/Checkout';
 import { Story } from './pages/Story';
+// Three.js portal is lazy-loaded so shop/story routes stay lean.
+const PortalExperience = lazy(() =>
+  import('./portal/PortalExperience').then((m) => ({ default: m.PortalExperience })),
+);
+
+function PortalBoot() {
+  return (
+    <div className="portal-root" aria-label="Loading the portal">
+      <div className="portal-loader" style={{ position: 'absolute' }}>
+        <p className="portal-loader__word">INFINITE&nbsp;AURA<sup>®</sup></p>
+        <div className="portal-loader__bar" aria-hidden="true"><span /></div>
+        <p className="portal-loader__sub">Opening the threshold</p>
+      </div>
+    </div>
+  );
+}
 import { parseRoute, type Route } from './utils/router';
+import './portal/portal.css';
 
 function routeKey(route: Route): string {
   switch (route.name) {
@@ -38,32 +55,44 @@ function Shell() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [routeKey(route)]);
 
+  const isPortal = route.name === 'home';
+
   return (
     <>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      <Header route={route} />
-      <div id="main">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={routeKey(route)}
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {route.name === 'home' && <Home />}
-            {route.name === 'shop' && (
-              <Shop collection={route.collection} category={route.category} search={route.search} />
-            )}
-            {route.name === 'product' && <ProductDetail id={route.id} />}
-            {route.name === 'checkout' && <Checkout />}
-            {route.name === 'story' && <Story />}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      <Footer />
+      {!isPortal && (
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+      )}
+      {!isPortal && <Header route={route} />}
+      {isPortal ? (
+        /* Portal renders outside any transformed wrapper so its fixed
+           WebGL canvas always tracks the viewport. */
+        <Suspense fallback={<PortalBoot />}>
+          <PortalExperience />
+        </Suspense>
+      ) : (
+        <div id="main">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={routeKey(route)}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {route.name === 'classic' && <Home />}
+              {route.name === 'shop' && (
+                <Shop collection={route.collection} category={route.category} search={route.search} />
+              )}
+              {route.name === 'product' && <ProductDetail id={route.id} />}
+              {route.name === 'checkout' && <Checkout />}
+              {route.name === 'story' && <Story />}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      )}
+      {!isPortal && <Footer />}
       <CartDrawer />
     </>
   );
