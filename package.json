@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:a11y": "vitest run src/__tests__/a11y.test.tsx",
     "test:e2e": "playwright test",
-    "quality": "npm run lint && npm run test && npm run build"
+    "quality": "npm run lint && npm run test && npm run build",
+    "clean": "rm -rf dist test-results e2e/screenshots"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.1",

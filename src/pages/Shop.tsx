@@ -14,12 +14,9 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: 'name', label: 'Name A–Z' },
 ];
 
-const COLLECTION_LABEL: Record<string, string> = {
-  streetwear: 'Streetwear',
-  gym: 'Gym Culture',
-  denim: 'Denim',
-  accessories: 'Accessories',
-};
+// M28 consolidation: labels derive from COLLECTIONS instead of a second
+// hardcoded copy of the same names.
+const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
 export function Shop({
   collection,
@@ -72,7 +69,9 @@ export function Shop({
   };
 
   const headingCollection =
-    activeCollection !== 'all' ? COLLECTION_LABEL[activeCollection] : null;
+    activeCollection !== 'all'
+      ? titleCase(COLLECTIONS.find((c) => c.id === activeCollection)?.name ?? '')
+      : null;
 
   return (
     <main>

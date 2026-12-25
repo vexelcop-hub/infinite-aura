@@ -323,7 +323,7 @@ export function ProductDetail({ id }: { id: string }) {
               <Reveal>
                 <p className="eyebrow eyebrow--olive">Complete the look</p>
                 <h2 id="related-title">
-                  <LineRevealText text="You may also" />{' '}
+                  You may also{' '}
                   <span className="serif">like</span>
                 </h2>
               </Reveal>
@@ -341,8 +341,4 @@ export function ProductDetail({ id }: { id: string }) {
       </section>
     </main>
   );
-}
-
-function LineRevealText({ text }: { text: string }) {
-  return <>{text}</>;
 }

@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, Search, ShoppingBag, X } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { COLLECTIONS } from '../data/products';
 import { navigate, shopUrl, type Route } from '../utils/router';
+
+const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
 export function Header({ route }: { route: Route }) {
   const { count, openCart } = useCart();
@@ -170,14 +173,14 @@ export function Header({ route }: { route: Route }) {
               <button type="button" onClick={() => navigate('/story')}>
                 Our Story <span>03</span>
               </button>
-              {['streetwear', 'gym', 'denim', 'accessories'].map((c) => (
+              {COLLECTIONS.map((c) => (
                   <button
-                    key={c}
+                    key={c.id}
                     type="button"
                     className="mobile-nav__sub"
-                    onClick={() => navigate(shopUrl({ collection: c }).replace('#', ''))}
+                    onClick={() => navigate(shopUrl({ collection: c.id }).replace('#', ''))}
                   >
-                    {c === 'gym' ? 'Gym Culture' : c[0].toUpperCase() + c.slice(1)}
+                    {titleCase(c.name)}
                   </button>
                 ))}
             </motion.nav>

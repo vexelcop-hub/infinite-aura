@@ -6,6 +6,101 @@ Independent fashion label designed in India — heavyweight streetwear, training
 honest denim and accessories with intent. Discover your aura. Define your presence. Built with React, TypeScript, Vite, Framer Motion, GSAP
 and Lucide.
 
+## Developer guide
+
+### What this is
+INFINITE AURA® is a frontend-only fashion storefront (React + TypeScript +
+Vite). The home route (`#/`) is an immersive, lazy-loaded Three.js portal
+journey that also sells: visitors scroll a winding landscape, discover
+garments in place, and can open the shop/bag at any point. Classic
+storefront pages live at `#/classic`, `#/shop`, `#/product/:id`,
+`#/checkout` and `#/story`. Routing is hash-based, so the production build
+is plain static files servable by any static host with no rewrites.
+
+There is **no backend**: checkout validates locally and ends in an honest
+preview notice (nothing is charged, no order is created), and the
+newsletter form is UI-only. See `PROJECT_STATUS.md` for the backend
+roadmap and `/.env.example` for configuration policy (no environment
+variables are required today; missing future config must fail loudly,
+never silently fake functionality).
+
+### Stack
+React 18 · TypeScript (strict) · Vite 5 · Three.js (portal only,
+lazy-loaded) · framer-motion · GSAP · Lenis · Lucide icons · Fontsource
+(Archivo + Bodoni Moda, self-hosted). Tests: Vitest + Testing Library +
+axe-core (jsdom), Playwright (CI browser gate).
+
+### Installation
+Requires Node ≥ 20.
+```bash
+npm install
+```
+
+### Environment setup
+None required. Copy `.env.example` only if/when backend configuration is
+introduced; never commit real secrets (`.env*` is gitignored except the
+example file).
+
+### Development server
+```bash
+npm run dev        # http://localhost:5173  (host 0.0.0.0, HMR)
+```
+Run **one** dev server at a time. Stop it cleanly with Ctrl-C in its
+terminal. If port 5173 is taken by a stale instance from an earlier
+session, identify it first (`ss -tlnp | grep 5173`, check the PID's
+command line belongs to this repo) and stop that process — do not just
+let Vite drift to 5174, 5175…
+
+### Production build & preview
+```bash
+npm run build      # tsc + vite build → dist/
+npm run preview    # http://localhost:4173
+```
+Stop the preview with Ctrl-C. `npm run clean` removes `dist/`,
+`test-results/` and captured screenshots.
+
+### Tests & quality gate
+```bash
+npm run quality    # lint (tsc, incl. e2e + configs) + all unit/integration tests + build
+npm run test       # Vitest unit + integration suite
+npm run test:a11y  # axe structural checks (jsdom)
+npm run test:e2e   # Playwright browser suite (needs: npx playwright install chromium)
+```
+CI (`.github/workflows/quality.yml`) runs lint/tests/build on every push
+and PR, plus the Playwright suite (5 viewport projects) with screenshot
+artifacts. Note honestly: jsdom tests cannot judge contrast or WebGL —
+those live in the browser suite.
+
+### Project structure
+```
+src/
+  pages/       Home (classic), Shop, ProductDetail, Checkout, Story
+  components/  Header, Footer, CartDrawer, ProductCard, Newsletter, Reveal
+  context/     CartContext (cart state + persistence)
+  data/        products.ts — catalogue, collections, shipping constants
+  portal/      PortalExperience.tsx (journey/UI) + PortalScene.ts (Three.js world)
+  utils/       router.ts (hash routing), format.ts (INR)
+  test/        Vitest setup/stubs
+  __tests__/   integration + a11y suites (unit tests sit beside sources)
+e2e/           Playwright smoke / a11y / visual-capture suites
+public/        images/ (product + campaign), textures/ (porcelain PBR sets)
+```
+
+### Deployment prerequisites
+Any static host: serve `dist/` at the root; because routing is
+hash-based, deep links like `/index.html#/shop` work without server
+rewrites. Build requires only Node (no env vars, no secrets). Large
+runtime assets are local: portal textures ≈ 2 MB, images in `public/`.
+
+### Known unfinished backend functionality
+Payment processing, order creation/receipts, newsletter storage, real
+social handles — see `PROJECT_STATUS.md`. The UI states this honestly
+everywhere instead of simulating success.
+
+---
+
+## Milestone history
+
 ## Milestone 01 — The Impossible Portal
 
 The landing experience (`#/`) is now a cinematic portal sequence, built in
