@@ -13,18 +13,20 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   testMatch: 'visual.spec.ts',
-  // Evidence-based budget (run 51813689733): the desktop journey timed
-  // out inside page.screenshot under SwiftShader — software readback of
-  // the full desktop scene at DPR 2 is throughput-bound, not hung.
-  // 240 s + deviceScaleFactor 1 (below) bounds it honestly; mobile
-  // passed within the old budget and keeps its native scale.
-  timeout: 240_000,
+  // Evidence-based budget (runs 51813689733/51814964089/51816371757):
+  // the desktop journey stalls inside page.screenshot under
+  // SwiftShader — software readback of the full desktop scene is
+  // throughput-bound, not hung (fonts loaded, probe passed). At
+  // deviceScaleFactor 1 (below) five frames still exceed 240 s in
+  // the worst case; 360 s bounds it honestly. Mobile passes well
+  // within budget on every run and keeps its native scale.
+  timeout: 360_000,
   expect: { timeout: 10_000 },
   // Serial: two WebGL journeys software-rendering in parallel is exactly
   // the saturation failure mode the main config avoids with workers: 1.
   workers: 1,
   // No retries: a readback-bound capture repeats the same cost; a retry
-  // would only burn the strict 10-minute job budget twice.
+  // would only burn the job budget twice.
   retries: 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {

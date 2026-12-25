@@ -34,12 +34,13 @@ for (const route of ROUTES) {
 
 // Milestone 01 "The Impossible Portal": isolated `#/world-preview` capture
 // series at the brief's recognition-success scroll fractions —
-// initial mysterious framing (0.0), architectural reveal (0.18), platform
-// approach (0.42), crossing dark opening (0.52), first-world-almost-revealed
-// (0.8). Fractions re-aligned in M05 from the first real frames: the old
-// set (0.2/0.5/0.65) landed past the portal on mobile and at the pylons'
-// feet on desktop, missing every intended stage. Compared against the
-// previous run's CI artifact; CI-only here (the sandbox has no WebGL).
+// initial mysterious framing (0.0), architectural reveal, platform
+// approach, crossing dark opening, first-world-almost-revealed.
+// Fractions are per-device from the spline arc-length mapping (see
+// views below); settling waits on the scene's own progress signal
+// because Lenis smoothing lags instant jumps at software frame rates.
+// Compared against the previous run's CI artifact; CI-only here
+// (the sandbox has no WebGL).
 //
 // CI cleanup: this WebGL journey runs on desktop + mobile viewports only —
 // rendering the same scene across all five projects bought no extra
@@ -63,13 +64,29 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
   // Lazy HDR/GLB assets stream in after first frames; bounded drain wait.
   await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);
   const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-  const settleAt = async (y: number) => {
+  const settleAt = async (y: number, fraction: number) => {
     await page.evaluate((yy) => window.scrollTo(0, yy), y);
     // Bounded readiness instead of a blind fixed wait: scroll position
-    // reached, two painted frames presented, short software-render buffer.
+    // reached, then the scene's own progress signal (hairline bar,
+    // scaleX = journey u) has caught up — Lenis smoothing (lerp 0.09)
+    // lags far behind an instant jump at software-render frame rates,
+    // which displaced the M05 first captures from their stages.
     await page
-      .waitForFunction((yy) => Math.abs(window.scrollY - yy) < 2, y, { timeout: 10_000 })
+      .waitForFunction((yy) => Math.abs(window.scrollY - yy) < 2, y, { timeout: 15_000 })
       .catch(() => undefined);
+    if (fraction > 0) {
+      await page
+        .waitForFunction(
+          (f) => {
+            const el = document.querySelector('.world-progress span') as HTMLElement | null;
+            const m = /scaleX\(([0-9.]+)\)/.exec(el?.style.transform ?? '');
+            return !!m && Math.abs(parseFloat(m[1]) - f) < 0.03;
+          },
+          fraction,
+          { timeout: 45_000 },
+        )
+        .catch(() => undefined);
+    }
     await page.evaluate(
       () =>
         new Promise<void>((resolve) =>
@@ -78,15 +95,21 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     );
     await page.waitForTimeout(400);
   };
+  // Fractions from the exact spline arc-length mapping (three.js
+  // CatmullRomCurve3.getPointAt in node): desktop throat mid u=0.574,
+  // mobile u=0.527; reveal at z≈+32 (0.28/0.20), approach at z≈+12
+  // (0.46/0.39), glimpse past exit with finale beat (0.85 both).
+  const isDesktop = testInfo.project.name === 'desktop-1440x900';
   const views = [
-    { name: '01-initial-mysterious', fraction: 0.0 },
-    { name: '02-architectural-reveal', fraction: 0.18 },
-    { name: '03-platform-approach', fraction: 0.42 },
-    { name: '04-crossing-dark-opening', fraction: 0.52 },
-    { name: '05-first-world-glimpse', fraction: 0.8 },
+    { name: '01-initial-mysterious', desktop: 0.0, mobile: 0.0 },
+    { name: '02-architectural-reveal', desktop: 0.28, mobile: 0.2 },
+    { name: '03-platform-approach', desktop: 0.46, mobile: 0.39 },
+    { name: '04-crossing-dark-opening', desktop: 0.57, mobile: 0.53 },
+    { name: '05-first-world-glimpse', desktop: 0.85, mobile: 0.85 },
   ];
   for (const view of views) {
-    await settleAt(maxScroll * view.fraction);
+    const fraction = isDesktop ? view.desktop : view.mobile;
+    await settleAt(maxScroll * fraction, fraction);
     const dir = `e2e/screenshots/${testInfo.project.name}/world-preview`;
     mkdirSync(dir, { recursive: true });
     await page.screenshot({ path: `${dir}/${view.name}.png` });

@@ -33,7 +33,10 @@ jobs:
     runs-on: ubuntu-latest
     # Strict budget: this pipeline exists to be fast. Typical run is
     # ~4-6 minutes; 10 is the hard ceiling, not a target.
-    timeout-minutes: 10
+    # 12 min: three evidence runs (51813689733/51814964089/51816371757)
+    # showed desktop SwiftShader readback needs the headroom; the job
+    # still fails closed rather than hanging.
+    timeout-minutes: 12
     # contents:write lets the evidence step publish captures to the
     # orphan `world-visual-evidence` branch (see below).
     permissions:

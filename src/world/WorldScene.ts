@@ -378,7 +378,7 @@ export class WorldScene {
       metalness: 0,
       // M05: softer normal response — the striations were normal-map
       // streaking at grazing angles on extrude UVs, not surface detail.
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(0.4, 0.4),
       clearcoat: 0.3,
       clearcoatRoughness: 0.55,
       envMapIntensity: 0.55,
