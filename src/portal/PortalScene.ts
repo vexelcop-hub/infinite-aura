@@ -123,10 +123,6 @@ export class PortalScene {
   private worldProgress = 0;
   private lookTarget = new THREE.Vector3(0, 3.1, 0);
   private worldBase: THREE.Vector3 | null = null;
-  private prelude = 0;
-  private deformDirty = true;
-  private foldGeo: THREE.BufferGeometry | null = null;
-  private foldXZ: Float32Array | null = null;
   private start = performance.now();
 
   private static readonly HALF_W = 15;
@@ -204,14 +200,8 @@ export class PortalScene {
     );
   }
 
-  /**
-   * Height of the one continuous surface at (x, z). s = -z = distance travelled.
-   * `d` is the prelude deformation (0 = stillness, 1 = fully formed world):
-   * during the arrival scroll the canopy rises, the Crease gains relief and
-   * distant fold formations emerge from the plain. At d=1 this is the world
-   * geometry used everywhere else.
-   */
-  private surfaceHeight(x: number, z: number, d = 1) {
+  /** Height of the one continuous surface at (x, z). s = -z = distance travelled. */
+  private surfaceHeight(x: number, z: number) {
     const s = -z;
     const hw = PortalScene.HALF_W;
     const ax = Math.abs(x) / hw;
@@ -220,45 +210,36 @@ export class PortalScene {
     // gentle arrival undulation, only toward the far edges
     h += 0.35 * Math.sin(x * 0.12) * Math.cos(z * 0.06) * smooth((Math.abs(x) - 6) / 8);
 
-    // distant fold formations emerging from the plain (prelude disturbance)
-    const far = env(s, 34, 52, 74, 96);
-    if (far > 0.001 && d > 0.001) {
-      h += d * far * 1.9 * (0.6 + 0.4 * Math.sin(x * 0.07 + 1.3)) * smooth((Math.abs(x) - 3) / 7);
-    }
-
     // THE FOLD overhead (arrival portal): a canopy rising from the left,
     // its leading edge a diagonal the camera slips beneath on the right.
-    // In stillness it is a low, barely perceptible swell; the journey raises it.
     const edge = -1.2 - clamp01((s - 4) / 16) * 2.2;
     const canT = smooth((edge + 2.8 - x) / 6.1);
-    h += 11 * (0.16 + 0.84 * d) * canT * env(s, 3, 8.5, 16, 23);
+    h += 11 * canT * env(s, 3, 8.5, 16, 23);
 
     // valleys — edges rise to cradle the path; garments rest in them
-    const relief = 0.4 + 0.6 * d;
-    h += relief * env(s, 24, 30, 38, 46) * Math.pow(ax, 3) * (x < 0 ? 6.5 : 4.8);
-    h += relief * env(s, 54, 60, 68, 76) * Math.pow(ax, 3) * (x > 0 ? 7.2 : 5.0);
-    h += relief * env(s, 80, 85, 90, 96) * Math.pow(ax, 3) * (x < 0 ? 5.5 : 4.2);
+    h += env(s, 24, 30, 38, 46) * Math.pow(ax, 3) * (x < 0 ? 6.5 : 4.8);
+    h += env(s, 54, 60, 68, 76) * Math.pow(ax, 3) * (x > 0 ? 7.2 : 5.0);
+    h += env(s, 80, 85, 90, 96) * Math.pow(ax, 3) * (x < 0 ? 5.5 : 4.2);
     // valley floors dip slightly below the arrival plain
-    h -= relief * 0.55 * env(s, 26, 32, 36, 44) * (1 - ax);
-    h -= relief * 0.4 * env(s, 56, 62, 66, 74) * (1 - ax);
+    h -= 0.55 * env(s, 26, 32, 36, 44) * (1 - ax);
+    h -= 0.4 * env(s, 56, 62, 66, 74) * (1 - ax);
 
     // pleated tension zone (Gym Culture state) — repeated folds across the path
     const pleat = env(s, 40, 44, 50, 56);
     if (pleat > 0.001) {
       const f = (x * 0.55 + 20) % 1;
       const tri = 1 - Math.abs(f - 0.5) * 2;
-      h += (0.3 + 0.7 * d) * pleat * 1.15 * tri * (1 - ax * 0.55);
+      h += pleat * 1.15 * tri * (1 - ax * 0.55);
     }
 
-    // THE CREASE — sharp diagonal ridge, its line drifting across the sheet.
-    // In stillness it is the faintest first sign: a hairline of relief.
+    // THE CREASE — sharp diagonal ridge, its line drifting across the sheet
     const xc = this.creaseX(s);
     const ridge = Math.max(0, 1 - Math.abs(x - xc) / 2.4);
-    h += ridge * this.creaseAmp(s) * (0.1 + 0.9 * d);
+    h += ridge * this.creaseAmp(s);
 
     // terminus curl — the surface rises and tips back overhead: the loop closes
     const curl = smooth((s - 92) / 16);
-    h += (0.45 + 0.55 * d) * curl * curl * 17 * (0.72 + 0.28 * smooth((4 - x) / 12));
+    h += curl * curl * 17 * (0.72 + 0.28 * smooth((4 - x) / 12));
 
     return h;
   }
@@ -277,11 +258,10 @@ export class PortalScene {
     const zB = PortalScene.Z_BACK;
     const positions: number[] = [];
     const uvs: number[] = [];
-    const d0 = 0.12; // stillness: the fold is barely there at first
     const P = (i: number, j: number) => {
       const x = -PortalScene.HALF_W + (2 * PortalScene.HALF_W * i) / NX;
       const z = zF + ((zB - zF) * j) / NZ;
-      return [x, this.surfaceHeight(x, z, d0), z] as const;
+      return [x, this.surfaceHeight(x, z), z] as const;
     };
     for (let j = 0; j < NZ; j++) {
       for (let i = 0; i < NX; i++) {
@@ -297,14 +277,6 @@ export class PortalScene {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
-    this.foldGeo = geo;
-    const posAttr = geo.getAttribute('position');
-    const xz = new Float32Array(posAttr.count * 2);
-    for (let vi = 0; vi < posAttr.count; vi++) {
-      xz[vi * 2] = posAttr.getX(vi);
-      xz[vi * 2 + 1] = posAttr.getZ(vi);
-    }
-    this.foldXZ = xz;
 
     const porcelainTex = noiseTexture('#f4f1e9', '#8f897b', 101, 'rgba(190,182,160,0.10)');
     const blackTex = noiseTexture('#2b2b2b', '#000000', 707, 'rgba(255,255,255,0.05)');
@@ -376,38 +348,6 @@ export class PortalScene {
     this.pointer.y = ny;
   }
 
-  /**
-   * Prelude progress 0..1: stillness → disturbance → portal discovery.
-   * Morphs the surface (canopy rises, crease gains relief, distant folds
-   * emerge), thins the fog and swings the sun. Geometry recompute happens
-   * in the render loop, only while the value is changing.
-   */
-  setPrelude(rawP: number) {
-    const p = clamp01(rawP);
-    if (Math.abs(p - this.prelude) < 0.004) return;
-    this.prelude = p;
-    this.deformDirty = true;
-    if (this.scene.fog) {
-      (this.scene.fog as THREE.FogExp2).density = lerp(0.03, 0.02, p);
-    }
-    this.keyLight.position.set(lerp(17, 9, p), lerp(10, 14, p), lerp(28, 11, p));
-    this.keyLight.intensity = lerp(1.7, 2.4, p);
-  }
-
-  private recomputeFold() {
-    if (!this.foldGeo || !this.foldXZ) return;
-    const attr = this.foldGeo.getAttribute('position');
-    const d = this.prelude;
-    for (let vi = 0; vi < attr.count; vi++) {
-      const x = this.foldXZ[vi * 2];
-      const z = this.foldXZ[vi * 2 + 1];
-      attr.setY(vi, this.surfaceHeight(x, z, d));
-    }
-    attr.needsUpdate = true;
-    this.foldGeo.computeVertexNormals();
-    this.deformDirty = false;
-  }
-
   setProjectCallback(fn: ((items: ProjectedItem[]) => void) | null) {
     this.projectCallback = fn;
   }
@@ -415,10 +355,6 @@ export class PortalScene {
   /** t: 0 = arrival plain, 1 = passed beneath the fold into the underside world. */
   applyCrossing(rawT: number) {
     const t = clamp01(rawT);
-    if (t > 0 && this.prelude < 1) {
-      this.prelude = 1;
-      this.recomputeFold();
-    }
     this.crossing = t;
     const e = smooth(t);
 
@@ -469,8 +405,6 @@ export class PortalScene {
     this.crossing = 0;
     this.worldProgress = 0;
     this.worldBase = null;
-    this.prelude = -1; // force setPrelude(0) to recompute the still surface
-    this.setPrelude(0);
     this.camera.fov = this.isMobile ? 54 : 44;
     this.camera.updateProjectionMatrix();
     this.keyLight.position.set(9, 14, 11);
@@ -523,25 +457,15 @@ export class PortalScene {
     this.pointerSmooth.x += (this.pointer.x - this.pointerSmooth.x) * 0.04;
     this.pointerSmooth.y += (this.pointer.y - this.pointerSmooth.y) * 0.04;
 
-    if (this.deformDirty && this.crossing === 0) this.recomputeFold();
-
     if (this.crossing === 0) {
-      // PRELUDE: a slow dolly across the plain toward the rising fold.
-      // Camera owns z; the pointer only leans the gaze (stillness → intent).
-      const p = this.prelude < 0 ? 0 : this.prelude;
-      const e = smooth(p);
-      const startZ = this.isMobile ? 44 : 40;
-      const endZ = this.isMobile ? 17.5 : 13.5;
+      // arrival: stillness with a breath — the pointer shifts light, not camera
+      const baseZ = this.isMobile ? 17.5 : 13.5;
       this.camera.position.set(
-        this.pointerSmooth.x * 0.55 * (1 - e * 0.5),
-        lerp(3.7, 2.6, e) - this.pointerSmooth.y * 0.3 * (1 - e * 0.5) + Math.sin(t * 0.4) * 0.05 * (1 - p),
-        lerp(startZ, endZ, e),
+        this.pointerSmooth.x * 0.5,
+        2.6 - this.pointerSmooth.y * 0.35 + Math.sin(t * 0.4) * 0.05,
+        baseZ,
       );
-      this.lookTarget.set(
-        this.pointerSmooth.x * 1.2 * (1 - e * 0.6),
-        lerp(2.3, 3.2, e) + this.pointerSmooth.y * 0.5 * (1 - e * 0.6),
-        lerp(-34, 0, e),
-      );
+      this.lookTarget.set(this.pointerSmooth.x * 1.1, 3.2 + this.pointerSmooth.y * 0.5, 0);
     } else if (this.worldBase) {
       this.camera.position.x = this.worldBase.x + this.pointerSmooth.x * 0.4;
       this.camera.position.y = this.worldBase.y - this.pointerSmooth.y * 0.22;
@@ -560,9 +484,7 @@ export class PortalScene {
     this.creaseLight.position.set(cx, this.surfaceHeight(cx, cz) + 2.4, cz);
     const crossBoost = this.crossing > 0 && this.crossing < 1 ? Math.sin(this.crossing * Math.PI) * 16 : 0;
     const passBoost = 13 * env(sAhead, 68, 74, 80, 86);
-    // during the prelude the glint is born: nothing → a travelling highlight
-    const preludeBoost = this.crossing === 0 ? Math.max(0, this.prelude) * 13 : 0;
-    this.creaseLight.intensity = Math.min(26, crossBoost + passBoost + preludeBoost + (this.crossing === 0 ? 0.6 : 3));
+    this.creaseLight.intensity = Math.min(26, crossBoost + passBoost + 3);
 
     this.dust.rotation.y = t * 0.006;
 

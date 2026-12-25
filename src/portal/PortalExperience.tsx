@@ -32,8 +32,6 @@ export function PortalExperience() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
-  const preludeSpacerRef = useRef<HTMLDivElement>(null);
-  const portalEnterRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<PortalScene | null>(null);
   const crossTweenRef = useRef<gsap.core.Tween | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -105,77 +103,6 @@ export function PortalExperience() {
     };
   }, [useFallback]);
 
-  // ------------------------------------------------------------ prelude journey (arrival scroll)
-  useEffect(() => {
-    if (phase !== 'arrival' || useFallback) return;
-    let lenis: Lenis | null = null;
-    let ctx: gsap.Context | undefined;
-
-    const raf = requestAnimationFrame(() => {
-      try {
-        lenis = new Lenis({ duration: 1.15, smoothWheel: true, touchMultiplier: 1.4 });
-        lenisRef.current = lenis;
-        lenis.on('scroll', ScrollTrigger.update);
-        const tick = (time: number) => lenis?.raf(time * 1000);
-        gsap.ticker.add(tick);
-        gsap.ticker.lagSmoothing(0);
-        (lenis as unknown as { __tick?: (t: number) => void }).__tick = tick;
-      } catch {
-        lenis = null;
-      }
-
-      ctx = gsap.context(() => {
-        gsap.set(['.prelude-beat--one', '.prelude-beat--two', '.portal-enter'], { opacity: 0, y: 26 });
-        const tl = gsap.timeline({
-          defaults: { ease: 'none' },
-          scrollTrigger: {
-            trigger: preludeSpacerRef.current,
-            start: 'top top',
-            end: 'bottom bottom',
-            scrub: 0.5,
-            onUpdate: (self) => {
-              sceneRef.current?.setPrelude(self.progress);
-              if (portalEnterRef.current) {
-                const on = self.progress > 0.8;
-                portalEnterRef.current.style.pointerEvents = on ? 'auto' : 'none';
-                portalEnterRef.current.style.visibility = on ? 'visible' : 'hidden';
-              }
-            },
-          },
-        });
-        tl.to('.prelude-hint', { opacity: 0, duration: 0.07 }, 0)
-          .to('.arrival-title-wrap', { opacity: 0, y: -30, duration: 0.16 }, 0.02)
-          .to('.prelude-beat--one', { opacity: 1, y: 0, duration: 0.14 }, 0.2)
-          .to('.prelude-beat--one', { opacity: 0, y: -24, duration: 0.12 }, 0.42)
-          .to('.prelude-beat--two', { opacity: 1, y: 0, duration: 0.14 }, 0.5)
-          .to('.prelude-beat--two', { opacity: 0, y: -24, duration: 0.1 }, 0.72)
-          .to('.prelude-skip', { opacity: 0, duration: 0.08 }, 0.74)
-          .to('.portal-enter', { opacity: 1, y: 0, duration: 0.14 }, 0.82);
-        sceneRef.current?.setPrelude(0);
-      }, rootRef);
-      ScrollTrigger.refresh();
-    });
-
-    return () => {
-      cancelAnimationFrame(raf);
-      ctx?.revert();
-      if (lenis) {
-        const tick = (lenis as unknown as { __tick?: (t: number) => void }).__tick;
-        if (tick) gsap.ticker.remove(tick);
-        lenis.destroy();
-        if (lenisRef.current === lenis) lenisRef.current = null;
-      }
-    };
-  }, [phase, useFallback]);
-
-  const skipJourney = useCallback(() => {
-    const target = preludeSpacerRef.current
-      ? preludeSpacerRef.current.offsetTop + preludeSpacerRef.current.offsetHeight - window.innerHeight
-      : 0;
-    if (lenisRef.current) lenisRef.current.scrollTo(target, { duration: 1.4 });
-    else window.scrollTo({ top: target, behavior: 'smooth' });
-  }, []);
-
   // ------------------------------------------------------------ crossing
   const enterWorld = useCallback(() => {
     crossTweenRef.current = null;
@@ -246,10 +173,9 @@ export function PortalExperience() {
       ctx = gsap.context(() => {
         // Two typographic beats only — the world does the talking.
         const ch1 = '.chapter--one';
-        const ch2 = '.chapter--two';
         const ch3 = '.chapter--three';
         const hint = '.scroll-hint';
-        gsap.set([ch2, ch3], { opacity: 0, y: 70 });
+        gsap.set(ch3, { opacity: 0, y: 70 });
         const tl = gsap.timeline({
           defaults: { ease: 'none' },
           scrollTrigger: {
@@ -262,8 +188,6 @@ export function PortalExperience() {
         });
         tl.to(hint, { opacity: 0, duration: 0.06 }, 0)
           .to(ch1, { opacity: 0, y: -60, duration: 0.16 }, 0.03)
-          .fromTo(ch2, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.14 }, 0.3)
-          .to(ch2, { opacity: 0, y: -40, duration: 0.12 }, 0.52)
           .to(ch3, { opacity: 1, y: 0, duration: 0.2 }, 0.72);
         sceneRef.current?.setWorldProgress(0);
       }, rootRef);
@@ -325,69 +249,41 @@ export function PortalExperience() {
         <div className="arrival-ui" ref={arrivalUiRef}>
           <header className="arrival-top">
             <p className="arrival-brand">INFINITE&nbsp;AURA<sup>®</sup></p>
-            <nav className="arrival-top__nav" aria-label="Arrival">
-              <a className="arrival-top-link" href="#/shop">Shop</a>
-              <a className="arrival-top-link" href="#/story">About</a>
-              <button type="button" className="arrival-top-link" onClick={openCart} aria-label={`Shopping bag, ${count} items`}>
-                Bag{count > 0 ? ` (${count})` : ''}
-              </button>
-              <span className="arrival-note">The Aura — a journey in five movements</span>
-            </nav>
+            <p className="arrival-note">Milestone 01 — The Impossible Portal</p>
           </header>
 
           <div className="arrival-bottom">
-            <div className="arrival-title arrival-title-wrap">
-              <p className="arrival-eyebrow">Stillness</p>
+            <div className="arrival-title">
+              <p className="arrival-eyebrow">You are still outside</p>
               <h1 aria-label="Infinite Aura">
                 <span className="mask-line"><span className="mask-line__inner d1">INFINITE</span></span>
                 <span className="mask-line"><span className="mask-line__inner d2">AURA<sup>®</sup></span></span>
               </h1>
               <p className="arrival-tag">The art of dressing is the new aura.</p>
             </div>
-          </div>
 
-          {!useFallback && (
-            <>
-              <p className="prelude-beat prelude-beat--one">Somewhere beyond the familiar.</p>
-              <p className="prelude-beat prelude-beat--two">Something is taking shape.</p>
-              <p className="prelude-hint" aria-hidden="true">
-                Scroll to begin <span className="prelude-hint__line" />
-              </p>
-              <button type="button" className="prelude-skip" onClick={skipJourney}>
-                Skip the journey <ArrowRight size={13} aria-hidden />
+            <div className="arrival-enter">
+              <p className="arrival-enter__hint">Cross the threshold</p>
+              <button
+                type="button"
+                className="enter-btn"
+                onClick={startCrossing}
+                disabled={phase === 'crossing'}
+                aria-label="Enter Infinite Aura — cross the portal"
+              >
+                <span>Enter</span>
+                <ArrowRight size={20} aria-hidden />
               </button>
-            </>
-          )}
-
-          <div
-            className="portal-enter"
-            ref={portalEnterRef}
-            style={useFallback ? { opacity: 1 } : { opacity: 0, pointerEvents: 'none', visibility: 'hidden' }}
-          >
-            <p className="arrival-enter__hint">Enter the infinite</p>
-            <button
-              type="button"
-              className="enter-btn"
-              onClick={startCrossing}
-              disabled={phase === 'crossing'}
-              aria-label="Enter Infinite Aura — pass beneath the fold"
-            >
-              <span>Enter</span>
-              <ArrowRight size={20} aria-hidden />
-            </button>
-            <a className="arrival-skip" href="#/shop">
-              Skip to shopping <ArrowRight size={13} aria-hidden />
-            </a>
+              <p className="arrival-enter__sub">Move your cursor — the fold catches light.</p>
+              <a className="arrival-skip" href="#/shop">
+                Skip to shopping <ArrowRight size={13} aria-hidden />
+              </a>
+            </div>
           </div>
 
-          <p className="arrival-corner arrival-corner--l" aria-hidden="true">THE FOLD — 001</p>
+          <p className="arrival-corner arrival-corner--l" aria-hidden="true">PORCELAIN HALL — 001</p>
           <p className="arrival-corner arrival-corner--r" aria-hidden="true">8.5241° N / 76.9366° E</p>
         </div>
-      )}
-
-      {/* PRELUDE SCROLL SPACE (the journey before the portal) */}
-      {phase === 'arrival' && !useFallback && (
-        <div className="prelude-spacer" ref={preludeSpacerRef} aria-hidden="true" />
       )}
 
       {/* CROSSING UI */}
@@ -433,14 +329,10 @@ export function PortalExperience() {
                   </h2>
                 </section>
 
-                <p className="chapter chapter--two" aria-hidden="true">
-                  Not just what you wear.
-                </p>
-
                 <section className="chapter chapter--three">
                   <p className="chapter-eyebrow">Beyond the fold — The Aura Shift</p>
                   <p className="chapter-quote">
-                    What you <em>become.</em>
+                    Not just what you wear. <em>What you become.</em>
                   </p>
                   <h2>
                     This is only

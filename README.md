@@ -25,19 +25,6 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
-## Milestone 04 — THE AURA
-
-Arrival is now a journey, not a doorway: scrolling drives a prelude across
-the still porcelain plain — fog, a travelling sun and a nascent Crease —
-while the surface itself deforms (the canopy rises, distant folds emerge)
-until the monumental fold looms and ENTER appears ("Stillness →
-Disturbance → Discovery"). Crossing passes beneath the fold into the
-underside world; garments rise from the valleys as before; the brand line
-splits across the journey — *"Not just what you wear."* in the valleys,
-*"What you become."* at the finale. Shop/Bag/About sit in the arrival bar,
-with Skip-the-journey and Skip-to-shopping always available. Scrolling
-backwards reverses the deformation. Commerce behaviour unchanged.
-
 ## Milestone 03 — THE FOLD
 
 The wedge portal and architectural avenue have been replaced by **one
