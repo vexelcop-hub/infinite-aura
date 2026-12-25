@@ -4,6 +4,10 @@ import { defineConfig } from '@playwright/test';
 // Chromium there). In the Arena sandbox the browser CDN is unreachable, so
 // `npm run test:e2e` honestly reports NOT EXECUTED locally — never fake-pass.
 // Viewport projects mirror the brief's responsive matrix.
+//
+// CI cleanup: smoke/a11y/DOM visual captures run across all five projects
+// (responsive commerce coverage); the expensive `#/world-preview` WebGL
+// journey runs on desktop + mobile only (skip lives in visual.spec.ts).
 export default defineConfig({
   testDir: './e2e',
   timeout: 120_000,
@@ -16,7 +20,10 @@ export default defineConfig({
   // a time keeps main threads responsive; assertions are unchanged.
   workers: process.env.CI ? 1 : undefined,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // One CI retry absorbs a transient SwiftShader hiccup; deterministic
+  // failures still fail, and the M31 saturation cause is already handled
+  // by the single-worker setting above.
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',

@@ -8,6 +8,8 @@ jobs:
   unit:
     name: Lint · Unit/Integration · Build
     runs-on: ubuntu-latest
+    # Bounded so a hung runner can never stall the gate indefinitely.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +24,10 @@ jobs:
   e2e:
     name: Browser · Accessibility · Visual capture
     runs-on: ubuntu-latest
+    # Independent of the unit job (no `needs:`): a browser failure never
+    # discards the lint/unit/build evidence. Bounded runtime; screenshots
+    # upload below even on failure (`if: always()`).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

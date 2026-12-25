@@ -7,8 +7,13 @@ import { expect, test } from '@playwright/test';
 // a human inspects diffs against the previous run's artifact before
 // accepting changes. (Playwright's toHaveScreenshot can be layered on
 // later once a trusted baseline exists.)
-const ROUTES: { name: string; path: string; settle?: () => Promise<void> }[] = [
-  { name: 'portal', path: '/' },
+//
+// CI cleanup: the retired immersive world's captures are gone — the old
+// portal root frame and the M30/M31 photographed-valley journey (7 camera
+// positions × 5 projects) are no longer rendered or stored. What remains
+// protects commerce routes (below) and the new Impossible Portal
+// (`#/world-preview`, desktop + mobile only).
+const ROUTES: { name: string; path: string }[] = [
   { name: 'classic', path: '/#/classic' },
   { name: 'shop', path: '/#/shop' },
   { name: 'product', path: '/#/product/eclipse-oversized-tee' },
@@ -19,51 +24,13 @@ const ROUTES: { name: string; path: string; settle?: () => Promise<void> }[] = [
 for (const route of ROUTES) {
   test(`screenshot: ${route.name}`, async ({ page }, testInfo) => {
     await page.goto(route.path);
-    if (route.name === 'portal') {
-      // Let the WebGL canvas paint its first frames.
-      await expect(page.locator('.portal-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
-      await page.waitForTimeout(2500);
-    } else {
-      await page.waitForLoadState('networkidle').catch(() => undefined);
-      await page.waitForTimeout(800);
-    }
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    await page.waitForTimeout(800);
     const dir = `e2e/screenshots/${testInfo.project.name}`;
     mkdirSync(dir, { recursive: true });
     await page.screenshot({ path: `${dir}/${route.name}.png` });
   });
 }
-
-// Milestones 30/31: same-camera captures along the whole journey at fixed
-// scroll fractions — opening approach, pavilion approach (late prelude),
-// under the crossing, first garment valley, the pleat/mid-world garments,
-// the late valley and the terminus. Fractions are of the total scrollable
-// journey height, identical across runs and viewport projects, so CI
-// screenshots form a comparable before/after series for the photographed
-// landscape. CI runs these; the sandbox cannot (no WebGL).
-test('screenshot: photographed valley journey views', async ({ page }, testInfo) => {
-  await page.goto('/');
-  await expect(page.locator('.portal-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
-  // Lazy GLB/HDRI/ground assets swap in after the first frames; wait for
-  // the asset fetches to drain before capturing (bounded, not fixed).
-  await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);
-  const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-  const views = [
-    { name: 'opening-approach', fraction: 0.03 },
-    { name: 'pavilion-approach', fraction: 0.22 },
-    { name: 'crossing-exit', fraction: 0.4 },
-    { name: 'first-garment-valley', fraction: 0.52 },
-    { name: 'mid-world-garments', fraction: 0.68 },
-    { name: 'late-valley', fraction: 0.85 },
-    { name: 'terminus', fraction: 0.97 },
-  ];
-  for (const view of views) {
-    await page.evaluate((y) => window.scrollTo(0, y), maxScroll * view.fraction);
-    await page.waitForTimeout(1600);
-    const dir = `e2e/screenshots/${testInfo.project.name}/photographed-valley`;
-    mkdirSync(dir, { recursive: true });
-    await page.screenshot({ path: `${dir}/${view.name}.png` });
-  }
-});
 
 // Milestone 01 "The Impossible Portal": isolated `#/world-preview` capture
 // series at the brief's recognition-success scroll fractions —
@@ -71,11 +38,36 @@ test('screenshot: photographed valley journey views', async ({ page }, testInfo)
 // approach (0.5), crossing dark opening (0.65), first-world-almost-revealed
 // (0.85). Compared against the previous run's CI artifact; CI-only here
 // (the sandbox has no WebGL).
+//
+// CI cleanup: this WebGL journey runs on desktop + mobile viewports only —
+// rendering the same scene across all five projects bought no extra
+// signal. Smoke/a11y/DOM captures keep the full responsive matrix.
 test('screenshot: world-preview portal journey views', async ({ page }, testInfo) => {
+  test.skip(
+    !['desktop-1440x900', 'mobile-390x844'].includes(testInfo.project.name),
+    'world-preview WebGL journey: desktop + mobile viewports only',
+  );
   await page.goto('/#/world-preview');
+  // Real WebGL readiness — a fallback render must fail here, never pass.
   await expect(page.locator('.world-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
+  // Lazy HDR/GLB assets stream in after first frames; bounded drain wait.
   await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);
   const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  const settleAt = async (y: number) => {
+    await page.evaluate((yy) => window.scrollTo(0, yy), y);
+    // Bounded readiness instead of a blind fixed wait: scroll position
+    // reached, two painted frames presented, short software-render buffer.
+    await page
+      .waitForFunction((yy) => Math.abs(window.scrollY - yy) < 2, y, { timeout: 10_000 })
+      .catch(() => undefined);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await page.waitForTimeout(400);
+  };
   const views = [
     { name: '01-initial-mysterious', fraction: 0.0 },
     { name: '02-architectural-reveal', fraction: 0.2 },
@@ -84,8 +76,7 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     { name: '05-first-world-glimpse', fraction: 0.85 },
   ];
   for (const view of views) {
-    await page.evaluate((y) => window.scrollTo(0, y), maxScroll * view.fraction);
-    await page.waitForTimeout(1600);
+    await settleAt(maxScroll * view.fraction);
     const dir = `e2e/screenshots/${testInfo.project.name}/world-preview`;
     mkdirSync(dir, { recursive: true });
     await page.screenshot({ path: `${dir}/${view.name}.png` });
