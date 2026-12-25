@@ -973,7 +973,17 @@ export class PortalScene {
       const canopyCounts = [0, 0, 0, 0, 0];
       treePts.forEach(([tx, tz, ts], ti) => {
         const inSheet = Math.abs(tx) < 15 && tz < 48 && tz > -112;
-        const ty = inSheet ? this.surfaceHeight(tx, tz, 1) - 0.08 : this.terrainHeight(tx, tz) - 0.05;
+        const groundAt = (x: number, z: number) => (inSheet ? this.surfaceHeight(x, z, 1) : this.terrainHeight(x, z));
+        // Milestone 24: ground the trunk by its lowest base point (sampled
+        // at maximum girth) — slope estimates miss the pleat curvature
+        // under sheet trees, which floated up to 0.26 m downhill.
+        const baseR = 0.32 * ts * 1.5;
+        let gMin = groundAt(tx, tz);
+        for (let a = 0; a < 8; a++) {
+          const ang = (a / 8) * Math.PI * 2;
+          gMin = Math.min(gMin, groundAt(tx + Math.cos(ang) * baseR, tz + Math.sin(ang) * baseR));
+        }
+        const ty = gMin - 0.03;
         const cm = ti < 16 ? 0 : 1 + (ti % 4);
         const thick = 0.8 + rand() * 0.7; const hVar = 0.85 + rand() * 0.45;
         dummy.position.set(tx, ty, tz);
@@ -1125,7 +1135,7 @@ export class PortalScene {
         if (axg < 11 && gz > -16) continue;
         const patch = this.vnoise(gx * 0.06 + 4.4, gz * 0.06 - 1.9);
         if (patch < -0.25 && rand() < 0.7) continue;
-        dummy.position.set(gx, this.terrainHeight(gx, gz) - 0.02, gz);
+        dummy.position.set(gx, this.terrainHeight(gx, gz) - 0.06, gz);
         dummy.rotation.set(0, rand() * Math.PI, (rand() - 0.5) * 0.25);
         dummy.scale.set(0.75 + rand() * 1.0, 0.7 + rand() * 0.8, 0.75 + rand() * 1.0);
         dummy.updateMatrix();
@@ -1364,12 +1374,21 @@ export class PortalScene {
         cap.position.set(cx2, topY + 0.02, cz2);
         cap.castShadow = true; cap.receiveShadow = true;
         this.scene.add(cap);
-        const cpl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 1.4), stoneMat);
-        cpl.position.set(cx2, this.surfaceHeight(cx2, cz2, 1) + 0.08, cz2);
+        // Milestone 24: footing pad sized to the slope beneath it — the
+        // valley-edge column's sheet falls 1.7 m across the old flat plinth,
+        // which floated up to 0.67 m clear of the ground downhill.
+        let padMin = Infinity; let padMax = -Infinity;
+        for (const [ox, oz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7], [0, 0]] as [number, number][]) {
+          const ph = this.surfaceHeight(cx2 + ox, cz2 + oz, 1);
+          padMin = Math.min(padMin, ph); padMax = Math.max(padMax, ph);
+        }
+        const padH = 0.3 + (padMax - padMin);
+        const cpl = new THREE.Mesh(new THREE.BoxGeometry(1.4, padH, 1.4), stoneMat);
+        cpl.position.set(cx2, padMin + padH / 2 - 0.04, cz2);
         cpl.castShadow = true; cpl.receiveShadow = true;
         this.scene.add(cpl);
         const btrim = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 1.05), colMat);
-        btrim.position.set(cx2, this.surfaceHeight(cx2, cz2, 1) + 0.3, cz2);
+        btrim.position.set(cx2, padMin + padH + 0.05, cz2);
         btrim.castShadow = true; btrim.receiveShadow = true;
         this.scene.add(btrim);
       }
@@ -1378,6 +1397,7 @@ export class PortalScene {
       // surface — columns on the sheet, fin plinths on the land.
       const decalMat = new THREE.MeshBasicMaterial({
         map: dotTexture(), color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       });
       const decal = (w: number, d: number, x: number, y: number, z: number) => {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), decalMat);
@@ -1387,7 +1407,11 @@ export class PortalScene {
         this.scene.add(m);
       };
       for (const [dcx, dcz] of [[13.5, 0], [13.5, -14], [13.5, -27]] as [number, number][]) {
-        decal(2.7, 2.7, dcx, this.surfaceHeight(dcx, dcz, 1) + 0.05, dcz);
+        let dMin = Infinity;
+        for (const [ox, oz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7], [0, 0]] as [number, number][]) {
+          dMin = Math.min(dMin, this.surfaceHeight(dcx + ox, dcz + oz, 1));
+        }
+        decal(2.7, 2.7, dcx, dMin + 0.04, dcz);
       }
       for (const dfz of [-6, -22]) {
         decal(2.7, 6.6, -16.5, this.terrainHeight(-16.5, dfz) + 0.04, dfz);

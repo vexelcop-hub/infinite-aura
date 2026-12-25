@@ -25,6 +25,42 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 24 — The Reality Test
+
+First priority was establishing whether the world can actually be rendered
+here. It cannot — evidence: no browser binaries anywhere under /usr or /opt
+(`sensible-browser` is a 2023 stub script), no Playwright/Puppeteer/Selenium
+installed or cached, and both browser download CDNs (playwright.dev,
+storage.googleapis.com) unreachable from this sandbox's egress allowlist.
+A headless-gl shim was rejected: `PortalScene` needs a full DOM/WebGL surface,
+which is not a genuine shortcut. So this milestone is a source + numerical
+audit only — **nothing below was seen rendered**, and no camera changes were
+made (brief §5: rendered evidence first).
+
+Provable grounding defects found numerically and fixed:
+
+- **Valley-edge column pad floated 0.67 m** — the sheet falls 1.7 m across
+  its 1.4 m footprint at (13.5, −27). The pad is now sized to the sampled
+  slope (2.0 m tall there, ~0.3 m elsewhere) and sits on its lowest corner;
+  its support decal follows the same sampled minimum (was floating ~1.2 m
+  on the downhill edge) and gained polygon offset.
+- **Sheet trees floated up to 0.26 m** on their downhill trunk edge (pleat
+  curvature defeats slope estimates; verified — a slope-based embed still
+  left 0.15 m of air). Trunks now ground by their sampled lowest base point;
+  dense 32-angle × 3-girth replica: worst float −0.012 m (grounded).
+- **Grass bases** buried 0.06 m instead of 0.02 m so downhill blade edges
+  cannot hover on slopes.
+
+Audited and left alone, with numbers: fin plinths and the threshold platform
+(fully embedded, slope 0.000 in the flattened site), shrubs (centre slopes
+≤ 0.11 — embed already covers the downhill edge), and the 74 terrain trees
+(flat-zone slopes ~0; cluster planting already slope-screened).
+
+Preservation is hash-proven again (route, splines, surfaces, terrain, fold
+setup, cluster planting byte-identical); lint/build pass; preview HTTP 200.
+Everything compositional — framing, reveal quality, how the fixes above
+actually look — remains unverified until a human opens the live preview.
+
 ## Milestone 23 — The Cinematic Experience
 
 A coherence pass over the M22 world: landscape as one geographical place,
