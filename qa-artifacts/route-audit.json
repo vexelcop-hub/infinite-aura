@@ -1,0 +1,183 @@
+{
+  "desktop": {
+    "/": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Clothing Beyond the Ordinary — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/experience": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "The Experience — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/shop": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Shop the SS26 Collection — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/product/void-hoodie": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Void Hoodie — Fleece — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/cart": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Your Bag — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/checkout": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Shop the SS26 Collection — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/orders": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Order History — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/account": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Account — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/story": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "The House — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/this-page-does-not-exist": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 1440,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Page Not Found — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    }
+  },
+  "mobile": {
+    "/": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 390,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Clothing Beyond the Ordinary — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/shop": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 390,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Shop the SS26 Collection — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/product/void-hoodie": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 390,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Void Hoodie — Fleece — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/cart": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 390,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "Your Bag — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/experience": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 390,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "The Experience — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    },
+    "/story": {
+      "overflow": false,
+      "overflowDetail": [],
+      "innerWidth": 390,
+      "smallTargets": [],
+      "imgsWithoutAlt": 0,
+      "h1Count": 1,
+      "title": "The House — INFINITE AURA®",
+      "a11y": [],
+      "errors": []
+    }
+  },
+  "errors": []
+}

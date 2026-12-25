@@ -1,0 +1,17 @@
+# INFINITE AURA® — robots
+# The storefront is public. Demo mode is clearly labelled in the UI; it does
+# not hide content from crawlers, but transactional routes are excluded.
+
+User-agent: *
+Allow: /
+
+# Transactional / personal routes are not useful in search results.
+Disallow: /checkout
+Disallow: /cart
+Disallow: /orders
+Disallow: /account
+Disallow: /order-confirmation/
+
+# Replace <your-domain> after the production domain is connected and then
+# uncomment the line below (a sitemap with the wrong domain hurts SEO).
+# Sitemap: https://<your-domain>/sitemap.xml
