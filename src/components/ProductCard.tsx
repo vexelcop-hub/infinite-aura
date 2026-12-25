@@ -19,11 +19,13 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.55, delay: (index % 4) * 0.07, ease: [0.22, 1, 0.36, 1] }}
     >
+      {/* aria-label repeats the visible badge/discount tags so the
+          accessible name contains the visible label (WCAG 2.5.3). */}
       <button
         type="button"
         className="product-media"
         onClick={() => navigate(`/product/${product.id}`)}
-        aria-label={`View ${product.name}`}
+        aria-label={`View ${product.name}${product.badge ? `, ${product.badge}` : ''}${off > 0 ? `, ${off}% off` : ''}`}
       >
         <img src={product.image} alt={product.alt} loading="lazy" decoding="async" />
         <span className="product-media__veil" />

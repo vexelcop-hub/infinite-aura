@@ -80,7 +80,9 @@ describe('ProductCard', () => {
 
   it('media button navigates to the product page', () => {
     withCart(<ProductCard product={tee} />);
-    fireEvent.click(screen.getByRole('button', { name: `View ${tee.name}` }));
+    // Exact accessible name: includes the visible BESTSELLER tag and the
+    // 17% discount (WCAG 2.5.3 label-in-name) on top of the product name.
+    fireEvent.click(screen.getByRole('button', { name: 'View Eclipse Oversized Tee, BESTSELLER, 17% off' }));
     expect(window.location.hash).toBe(`#/product/${tee.id}`);
   });
 });

@@ -14,7 +14,22 @@ function watchConsole(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.clear());
+  // Clear persisted storage once per test context. addInitScript re-runs on
+  // EVERY navigation including page.reload(), so an unguarded clear would
+  // wipe the cart mid-test and falsely fail the reload-persistence check
+  // (the app itself persists correctly — verified in a plain browser
+  // session). The sessionStorage flag survives reloads within the test
+  // but not a fresh test context, preserving test isolation.
+  await page.addInitScript(() => {
+    try {
+      if (!sessionStorage.getItem('infinite-aura-e2e-cleared')) {
+        localStorage.clear();
+        sessionStorage.setItem('infinite-aura-e2e-cleared', '1');
+      }
+    } catch {
+      /* storage unavailable */
+    }
+  });
 });
 
 test('portal homepage loads its WebGL canvas without JS errors', async ({ page }) => {
@@ -25,7 +40,7 @@ test('portal homepage loads its WebGL canvas without JS errors', async ({ page }
   expect(errors).toEqual([]);
 });
 
-test('classic homepage → shop → category filter', async ({ page }) => {
+test('classic homepage → shop → category filter', async ({ page }, testInfo) => {
   const errors = watchConsole(page);
   await page.goto('/#/classic');
   await expect(
@@ -33,7 +48,13 @@ test('classic homepage → shop → category filter', async ({ page }) => {
   ).toBeVisible();
   await page.getByRole('button', { name: /Shop the Drop/ }).click();
   await expect(page).toHaveURL(/#\/shop$/);
-  await page.locator('.side-link', { hasText: /^Jeans$/ }).first().click();
+  // At ≤920px the filter sidebar is hidden (styles.css) and the category
+  // chip row replaces it — drive whichever control the viewport shows.
+  if (testInfo.project.use.viewport!.width <= 920) {
+    await page.locator('.chip-row .chip', { hasText: /^Jeans$/ }).click();
+  } else {
+    await page.locator('.side-link', { hasText: /^Jeans$/ }).first().click();
+  }
   await expect(page.locator('.product-card')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
@@ -77,7 +98,9 @@ test('checkout: validation rejects bad data; valid data ends in the honest previ
   await page.getByLabel('Full name').fill('Aarav Sharma');
   await page.getByLabel('Mobile number').fill('9876543210');
   await page.getByLabel('Email address').fill('aarav@example.com');
-  await page.getByLabel('Address').fill('12 MG Road, near the bakery');
+  // exact: 'Address' is a substring of 'Email address', so the non-exact
+  // label lookup strict-mode-violates against the email field.
+  await page.getByLabel('Address', { exact: true }).fill('12 MG Road, near the bakery');
   await page.getByLabel('City').fill('Thiruvananthapuram');
   await page.getByLabel('PIN code').fill('695001');
   await page.getByLabel('State').fill('Kerala');
@@ -94,7 +117,11 @@ test('mobile navigation opens from the header (small viewports only)', async ({ 
   test.skip(testInfo.project.use.viewport!.width > 900, 'mobile viewports only');
   await page.goto('/#/shop');
   await page.getByRole('button', { name: 'Open menu' }).click();
-  await expect(page.getByRole('button', { name: /Shop All/ })).toBeVisible();
+  // Scope to the opened mobile navigation: the footer also has a
+  // "Shop All" button, which the bare regex would strict-mode-match.
+  await expect(
+    page.getByRole('navigation', { name: 'Mobile' }).getByRole('button', { name: /Shop All/ }),
+  ).toBeVisible();
 });
 
 test('footer Philosophy link lands on the story section (M26 router regression)', async ({ page }) => {

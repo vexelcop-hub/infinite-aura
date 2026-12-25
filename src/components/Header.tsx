@@ -47,7 +47,10 @@ export function Header({ route }: { route: Route }) {
 
   return (
     <>
-      <div className="announce">
+      {/* role="region" puts the announcement bar inside a labelled
+          landmark (axe 'region' rule); it sits outside <header> so the
+          sticky bar height/behaviour is unchanged. */}
+      <div className="announce" role="region" aria-label="Site announcement">
         <p>Complimentary shipping across India on orders over ₹4,999 · COD available</p>
       </div>
       <header className={`header ${scrolled ? 'header--scrolled' : ''}`}>
@@ -105,7 +108,7 @@ export function Header({ route }: { route: Route }) {
             >
               <Search size={20} />
             </button>
-            <button type="button" className="icon-btn cart-btn" onClick={openCart} aria-label={`Open bag, ${count} items`}>
+            <button type="button" className="icon-btn cart-btn" onClick={openCart} aria-label={`Open bag, ${count} ${count === 1 ? 'item' : 'items'}`}>
               <ShoppingBag size={20} />
               <AnimatePresence>
                 {count > 0 && (
