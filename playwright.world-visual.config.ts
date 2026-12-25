@@ -13,22 +13,38 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   testMatch: 'visual.spec.ts',
-  timeout: 120_000,
+  // Evidence-based budget (run 51813689733): the desktop journey timed
+  // out inside page.screenshot under SwiftShader — software readback of
+  // the full desktop scene at DPR 2 is throughput-bound, not hung.
+  // 240 s + deviceScaleFactor 1 (below) bounds it honestly; mobile
+  // passed within the old budget and keeps its native scale.
+  timeout: 240_000,
   expect: { timeout: 10_000 },
   // Serial: two WebGL journeys software-rendering in parallel is exactly
   // the saturation failure mode the main config avoids with workers: 1.
   workers: 1,
-  retries: process.env.CI ? 1 : 0,
+  // No retries: a readback-bound capture repeats the same cost; a retry
+  // would only burn the strict 10-minute job budget twice.
+  retries: 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
     launchOptions: {
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      args: [
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        // CI containers ship a tiny /dev/shm; large screenshot buffers
+        // can stall the renderer without this.
+        '--disable-dev-shm-usage',
+      ],
     },
   },
   projects: [
-    { name: 'desktop-1440x900', use: { viewport: { width: 1440, height: 900 } } },
+    // deviceScaleFactor 1: quarter the raster/readback cost of the
+    // desktop scene under SwiftShader; composition evidence is identical.
+    { name: 'desktop-1440x900', use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
     { name: 'mobile-390x844', use: { viewport: { width: 390, height: 844 } } },
   ],
   webServer: {

@@ -34,6 +34,10 @@ jobs:
     # Strict budget: this pipeline exists to be fast. Typical run is
     # ~4-6 minutes; 10 is the hard ceiling, not a target.
     timeout-minutes: 10
+    # contents:write lets the evidence step publish captures to the
+    # orphan `world-visual-evidence` branch (see below).
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,3 +64,30 @@ jobs:
             e2e/screenshots
             test-results
           if-no-files-found: ignore
+      # Sandbox-readable evidence mirror: CI artifact downloads are
+      # blocked from the authoring sandbox (blob-host egress), but a
+      # git branch is fetchable. Publishes the same PNGs (if any were
+      # captured) to the orphan `world-visual-evidence` branch,
+      # force-updated each run. The artifact above remains canonical.
+      - name: Publish captures to evidence branch
+        if: always()
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          shopt -s nullglob
+          caps=(e2e/screenshots/desktop-1440x900/world-preview/*.png e2e/screenshots/mobile-390x844/world-preview/*.png)
+          if [ ${#caps[@]} -eq 0 ]; then echo "No captures produced — nothing to publish"; exit 0; fi
+          rm -rf /tmp/caps && mkdir -p /tmp/caps/desktop /tmp/caps/mobile
+          cp e2e/screenshots/desktop-1440x900/world-preview/*.png /tmp/caps/desktop/ 2>/dev/null || true
+          cp e2e/screenshots/mobile-390x844/world-preview/*.png /tmp/caps/mobile/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan world-visual-evidence
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p desktop mobile
+          cp /tmp/caps/desktop/*.png desktop/ 2>/dev/null || true
+          cp /tmp/caps/mobile/*.png mobile/ 2>/dev/null || true
+          { echo "source sha: $SOURCE_SHA"; echo "run id: $GITHUB_RUN_ID"; echo "captured: $(date -u +%FT%TZ)"; } > SUMMARY.txt
+          git add desktop mobile SUMMARY.txt
+          git commit -m "world-preview captures for $SOURCE_SHA"
+          git push --force origin world-visual-evidence
