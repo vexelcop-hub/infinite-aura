@@ -64,7 +64,7 @@
   color: #777966; margin-bottom: 14px;
   display: flex; align-items: center; gap: 12px;
 }
-.arrival-eyebrow::before { content: ''; width: 30px; height: 1px; background: #777966; }
+.arrival-eyebrow::before { content: ''; width: 34px; height: 1px; background: #777966; transform: rotate(-24deg); transform-origin: left center; }
 .arrival-title h1 {
   font-family: var(--font-head); font-weight: 800;
   font-size: clamp(2.9rem, 8.5vw, 7.2rem);
@@ -242,49 +242,39 @@
 }
 .wf-section .chapter-actions { justify-content: flex-start; }
 
-/* ---------- CSS portal fallback ---------- */
-.css-portal {
+/* ---------- CSS Fold fallback ---------- */
+.css-fold {
   position: fixed; inset: 0; z-index: 0; overflow: hidden;
   background: #eae8e1;
 }
-.css-portal__floor {
-  position: absolute; left: -10%; right: -10%; bottom: 0; height: 38%;
-  background: #ddd9cc;
-  clip-path: polygon(0 62%, 42% 38%, 58% 38%, 100% 62%, 100% 100%, 0 100%);
+.css-fold__ground {
+  position: absolute; left: -5%; right: -5%; bottom: 0; height: 42%;
+  background: #e6e2d6;
+  clip-path: polygon(0 30%, 34% 12%, 62% 20%, 100% 8%, 100% 100%, 0 100%);
 }
-.css-portal__frame {
-  position: absolute; left: 50%; top: 46%;
-  width: min(58vmin, 520px); height: min(74vmin, 640px);
-  transform: translate(-50%, -54%);
+.css-fold__canopy {
+  position: absolute; inset: 0;
+  background: #252525;
+  clip-path: polygon(0 0, 58% 0, 34% 44%, 30% 58%, 0 74%);
 }
-.css-portal__void {
-  position: absolute; inset: 18% 24% 8% 26%;
-  background: #171717;
-  clip-path: polygon(18% 0, 82% 4%, 100% 38%, 88% 100%, 30% 96%, 0 55%, 6% 18%);
+.css-fold__canopy::after {
+  content: ''; position: absolute; inset: 0;
+  background: #eae8e1;
+  clip-path: polygon(0 0, 58% 0, 38% 40%, 0 62%);
 }
-.seg { position: absolute; background: #f1efe7; box-shadow: inset 0 0 0 1px rgba(37,37,37,0.08); }
-.seg--tl { inset: 2% 52% 78% 8%; clip-path: polygon(0 100%, 22% 0, 100% 12%, 84% 100%); }
-.seg--top { inset: 0 28% 80% 40%; clip-path: polygon(6% 8%, 96% 0, 100% 100%, 12% 96%); background: #e2ded2; }
-.seg--tr { inset: 4% 6% 72% 62%; clip-path: polygon(10% 0, 100% 18%, 88% 100%, 0 88%); background: #252525; }
-.seg--right { inset: 26% 4% 22% 74%; clip-path: polygon(0 6%, 100% 0, 92% 100%, 14% 94%); }
-.seg--br { inset: 74% 24% 4% 56%; clip-path: polygon(8% 0, 100% 14%, 88% 100%, 0 84%); background: #dcd8cb; }
-.seg--bottom { inset: 82% 44% 2% 24%; clip-path: polygon(0 12%, 92% 0, 100% 88%, 12% 100%); background: #a5a5a1; }
-.seg--bl { inset: 66% 70% 8% 6%; clip-path: polygon(16% 0, 100% 10%, 86% 100%, 0 78%); }
-.seg--left { inset: 30% 76% 30% 5%; clip-path: polygon(12% 0, 100% 12%, 88% 100%, 0 86%); background: #e8e5db; }
-.fin { position: absolute; }
-.fin--a {
-  width: 44%; height: 12%; left: -8%; top: -6%;
-  background: #252525; transform: rotate(-18deg);
-  clip-path: polygon(0 60%, 100% 0, 96% 100%, 8% 100%);
+.css-fold__crease {
+  position: absolute; left: 30%; top: 41%;
+  width: 34vmin; height: 2px;
+  background: #b6a58d;
+  transform: rotate(38deg);
+  transform-origin: left center;
 }
-.fin--b {
-  width: 10%; height: 52%; right: -6%; top: 22%;
-  background: #f7f6f2; transform: rotate(9deg);
-  clip-path: polygon(20% 0, 100% 8%, 84% 100%, 0 92%);
-}
-.css-portal__slab {
-  position: absolute; width: 24vmin; height: 1.6vmin; left: 12%; top: 18%;
-  background: #252525; transform: rotate(-9deg);
+.css-fold__ridge {
+  position: absolute; right: 6%; bottom: 30%;
+  width: 38vmin; height: 2px;
+  background: rgba(37,37,37,0.35);
+  transform: rotate(-16deg);
+  transform-origin: right center;
 }
 
 /* ---------- responsive: mobile is its own composition ---------- */
@@ -306,7 +296,34 @@
   .chapter--two blockquote { font-size: clamp(1.55rem, 8vw, 2.4rem); }
   .chapter-actions .btn { flex: 1 1 200px; }
 }
-/* ---------- garment vitrines (Milestone 02) ---------- */
+/* ---------- arrival direct-to-shop escape ---------- */
+.arrival-skip {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+  color: rgba(37,37,37,0.62); text-decoration: none;
+  padding: 10px 2px; min-height: 44px;
+  border-bottom: 1px solid rgba(37,37,37,0.35);
+  transition: color 0.3s, border-color 0.3s;
+}
+.arrival-skip:hover { color: #252525; border-color: #252525; }
+
+/* ---------- finale quote ---------- */
+.chapter-quote {
+  font-family: var(--font-head); font-weight: 700;
+  font-size: clamp(1.15rem, 2.6vw, 1.7rem); line-height: 1.25; letter-spacing: -0.01em;
+  color: rgba(247,246,242,0.88); margin-bottom: 6px;
+}
+.chapter-quote em { font-style: normal; color: #b6a58d; }
+
+/* ---------- garment layer (perspective parent) ---------- */
+.garment-layer {
+  position: fixed; inset: 0; z-index: 12;
+  perspective: 1200px;
+  pointer-events: none;
+}
+
+/* ---------- garment vitrines (Milestone 03 — on the fold) ---------- */
 .garment-vitrine {
   position: fixed; left: 0; top: 0; z-index: 12;
   width: min(280px, 36vw);

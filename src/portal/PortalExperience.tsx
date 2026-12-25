@@ -76,7 +76,8 @@ export function PortalExperience() {
           const halfH = 190 * it.scale;
           const cx = Math.min(window.innerWidth - halfW, Math.max(halfW, it.x));
           const cy = Math.min(window.innerHeight - halfH, Math.max(halfH, it.y));
-          el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) scale(${it.scale})`;
+          // Lying in the fold → rising upright as you arrive alongside it.
+          el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) rotateX(${it.tiltX.toFixed(1)}deg) rotateY(${it.tiltY.toFixed(1)}deg) scale(${it.scale})`;
           el.style.opacity = String(it.opacity);
           el.style.pointerEvents = it.opacity > 0.55 ? 'auto' : 'none';
           el.style.visibility = it.opacity <= 0.01 ? 'hidden' : 'visible';
@@ -170,11 +171,10 @@ export function PortalExperience() {
       }
 
       ctx = gsap.context(() => {
+        // Two typographic beats only — the world does the talking.
         const ch1 = '.chapter--one';
-        const ch2 = '.chapter--two';
         const ch3 = '.chapter--three';
         const hint = '.scroll-hint';
-        gsap.set(ch2, { opacity: 0, y: 70 });
         gsap.set(ch3, { opacity: 0, y: 70 });
         const tl = gsap.timeline({
           defaults: { ease: 'none' },
@@ -187,10 +187,8 @@ export function PortalExperience() {
           },
         });
         tl.to(hint, { opacity: 0, duration: 0.06 }, 0)
-          .to(ch1, { opacity: 0, y: -60, duration: 0.18 }, 0.02)
-          .to(ch2, { opacity: 1, y: 0, duration: 0.2 }, 0.26)
-          .to(ch2, { opacity: 0, y: -60, duration: 0.16 }, 0.58)
-          .to(ch3, { opacity: 1, y: 0, duration: 0.2 }, 0.74);
+          .to(ch1, { opacity: 0, y: -60, duration: 0.16 }, 0.03)
+          .to(ch3, { opacity: 1, y: 0, duration: 0.2 }, 0.72);
         sceneRef.current?.setWorldProgress(0);
       }, rootRef);
       ScrollTrigger.refresh();
@@ -276,7 +274,10 @@ export function PortalExperience() {
                 <span>Enter</span>
                 <ArrowRight size={20} aria-hidden />
               </button>
-              <p className="arrival-enter__sub">Move your cursor — the portal notices.</p>
+              <p className="arrival-enter__sub">Move your cursor — the fold catches light.</p>
+              <a className="arrival-skip" href="#/shop">
+                Skip to shopping <ArrowRight size={13} aria-hidden />
+              </a>
             </div>
           </div>
 
@@ -328,21 +329,11 @@ export function PortalExperience() {
                   </h2>
                 </section>
 
-                <section className="chapter chapter--two">
-                  <p className="chapter-eyebrow">The First Environment</p>
-                  <blockquote>
-                    “Not just what you wear.
-                    <br />
-                    What you <em>become</em>.”
-                  </blockquote>
-                  <p className="chapter-copy">
-                    Porcelain halls give way to shadow and stone. Every silhouette here is a
-                    decision — the Infinite Aura world begins the moment you step through.
-                  </p>
-                </section>
-
                 <section className="chapter chapter--three">
-                  <p className="chapter-eyebrow">Beyond the frame — The Aura Shift</p>
+                  <p className="chapter-eyebrow">Beyond the fold — The Aura Shift</p>
+                  <p className="chapter-quote">
+                    Not just what you wear. <em>What you become.</em>
+                  </p>
                   <h2>
                     This is only
                     <br />
@@ -372,7 +363,8 @@ export function PortalExperience() {
                   </div>
                 </section>
               </div>
-              {/* Garment vitrines — projected into the 3D alcoves by PortalScene */}
+              {/* Garment vitrines — projected onto the fold by PortalScene */}
+              <div className="garment-layer" aria-hidden={false}>
               {GARMENTS.map((p, i) => (
                 <a
                   key={p.id}
@@ -398,6 +390,7 @@ export function PortalExperience() {
                   </span>
                 </a>
               ))}
+              </div>
               <p className="scroll-hint" aria-hidden="true">
                 Scroll to travel <span className="scroll-hint__line" />
               </p>
@@ -514,25 +507,16 @@ function WorldHud({
   );
 }
 
-/** CSS-only sculptural portal used when WebGL is unavailable or motion is reduced. */
+/** CSS-only Fold used when WebGL is unavailable or motion is reduced:
+ *  one porcelain plane rising from the left, folding overhead, its soft-black
+ *  underside and diagonal crease catching a single line of light. */
 function CssPortal() {
   return (
-    <div className="css-portal" aria-hidden="true">
-      <div className="css-portal__floor" />
-      <div className="css-portal__frame">
-        <span className="seg seg--tl" />
-        <span className="seg seg--top" />
-        <span className="seg seg--tr" />
-        <span className="seg seg--right" />
-        <span className="seg seg--br" />
-        <span className="seg seg--bottom" />
-        <span className="seg seg--bl" />
-        <span className="seg seg--left" />
-        <span className="css-portal__void" />
-        <span className="fin fin--a" />
-        <span className="fin fin--b" />
-      </div>
-      <span className="css-portal__slab" />
+    <div className="css-fold" aria-hidden="true">
+      <span className="css-fold__canopy" />
+      <span className="css-fold__crease" />
+      <span className="css-fold__ground" />
+      <span className="css-fold__ridge" />
     </div>
   );
 }

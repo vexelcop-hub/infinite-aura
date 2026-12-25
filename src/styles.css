@@ -523,6 +523,21 @@ h1, h2, h3, .display { font-family: var(--font-head); }
 .page-head h1 .thin { color: transparent; -webkit-text-stroke: 1.5px var(--obsidian); }
 .page-head__row { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-top: 18px; }
 .page-head__copy { color: var(--ink-60); max-width: 52ch; }
+/* THE CREASE on commerce pages — one diagonal light-line, the Fold's signature */
+.page-head { position: relative; }
+.page-head::after {
+  content: ''; position: absolute; right: clamp(24px, 9vw, 150px); top: 26%;
+  width: clamp(90px, 14vw, 190px); height: 1.5px;
+  background: var(--taupe); opacity: 0.65;
+  transform: rotate(-24deg); transform-origin: right center;
+  pointer-events: none;
+}
+.pdp__main::after {
+  content: ''; position: absolute; right: 14px; bottom: 22px; z-index: 2;
+  width: 74px; height: 1.5px; background: rgba(242,239,232,0.55);
+  transform: rotate(-24deg); transform-origin: right center;
+  pointer-events: none;
+}
 
 .shop-layout {
   display: grid; grid-template-columns: 264px 1fr; gap: clamp(28px, 4vw, 64px);

@@ -25,6 +25,21 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 03 — THE FOLD
+
+The wedge portal and architectural avenue have been replaced by **one
+continuous sculptural surface**: a parametric sheet that rises into an
+overhead canopy at arrival (the portal is the first fold), falls into valleys
+where garments rest, pleats, climbs a final crease, and curls back overhead
+at the terminus. Porcelain above, soft black beneath. A diagonal **Crease**
+ridge — lit by a travelling warm light and by a sun that changes direction as
+you progress — is the recurring signature, echoed as a fine diagonal line on
+the shop and product pages. Garments rise upright out of the fold as you
+arrive alongside them, perspective-matched to the surface, linking to their
+real product pages. The reduced-motion/no-WebGL fallback is a composed CSS
+Fold with the same garment presentation. Navigation, cart, shop and product
+pages are unchanged in behaviour.
+
 ## Milestone 02 — The World of Infinite Aura
 
 The First Environment is now a composed architectural avenue — runner inlay,
