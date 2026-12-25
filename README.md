@@ -25,6 +25,40 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 14 — Proof of Place: THE FOLD Becomes a Place
+
+Direction B from the Creative Reality Audit, prototyped on one segment
+(arrival forecourt → threshold → crossing → first garment niche):
+
+- **The Fold now stands formed before the visitor arrives.** The approach
+  morph is gone — the d=1 surface is baked as the base geometry; reveal
+  comes from camera movement, perspective and occlusion only.
+- **A site is built around it:** jointed mineral-slab forecourt paving
+  (distinct material family from the porcelain roof), lateral stone
+  terraces holding the landscape lines, a low distant ridge on the
+  horizon, and a raised threshold platform where the path passes beneath
+  the canopy lip.
+- **Construction becomes readable:** a longitudinal support spine under
+  the canopy landing on a plinth, and a stiffening rib tucked under the
+  canopy lip following its diagonal.
+- **First garment niche is a true architectural bay:** back panel, side
+  and head returns with real depth, projecting sill and plinth, built
+  against the valley slope. The M12 print/editorial label (real photo,
+  name, INR price, View Piece, gaze/touch/keyboard Discovery) aligns to
+  the bay mouth. Garments 02–05 are untouched prototypes-in-waiting.
+- **One sky for light and sight:** the visible dome and the PMREM
+  environment now use the same canvas sky. (The sourced HDRI proved to be
+  a snowy shoreline panorama — fine as unseen IBL, wrong as this place's
+  sky — so it is no longer loaded.) Shade is computed from architecture
+  overhead/around the camera, not scroll phase; the travelling shadowless
+  point lights (world fill, crease glint, gaze spotlight) are off.
+- **Composed camera:** establishing wide, approach, crossing, and
+  garment three-quarter keys replace the centred rail on this segment.
+
+Catalogue, routes, cart, checkout and payments untouched. Visual
+verification incomplete — no browser available in the sandbox; the
+segment needs screenshot evaluation before expansion.
+
 ## Milestone 13 — The Natural World: Photographic Authenticity
 
 Evidence-led corrections only (no browser was available for visual
