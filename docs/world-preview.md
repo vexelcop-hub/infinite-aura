@@ -159,8 +159,14 @@ too heavy in visual review, the 1K file ships for both (saves 3.4 MB).
 Creative iteration on the opening does **not** need the full browser
 suite. `.github/workflows/world-visual.yml` runs only the five-stage
 `#/world-preview` WebGL journey (desktop 1440×900 + mobile 390×844)
-plus lint/unit gating for world code, under a strict 10-minute
-timeout (typical run ~4–6 minutes).
+plus lint/unit gating for world code, under a 14-minute timeout
+(desktop SwiftShader readback + Lenis settle waits are slow;
+typical successful run ~6–9 minutes). Captures are also published
+to the orphan `world-visual-evidence` branch (force-updated per
+run) because CI artifact downloads can be egress-blocked; the
+artifact remains canonical. Settling waits on the scene progress
+signal (hairline `scaleX`) — Lenis smoothing lags instant jumps
+at software-render frame rates.
 
 **Manual trigger:** GitHub → **Actions** tab → **World Visual Capture**
 → **Run workflow** → Run. It also fires automatically on pushes
@@ -222,6 +228,57 @@ as an engineering foundation only; rendered desktop+mobile frames
 further aesthetic tuning. M03 made no speculative fixes — changes
 were documentation and this audit. The next milestone should start
 from actual frames.
+
+### M05 first visual review (2026-12-25) — verdicts on the M03 risks
+
+First genuine WebGL frames captured via the dedicated pipeline
+(run `51818729854` success, source `486fc49`; all 10 stages
+inspected — desktop 1440×900, mobile 390×844, SwiftShader; CI
+artifact downloads are egress-blocked from the authoring sandbox,
+so captures are also published to the `world-visual-evidence`
+branch by the workflow). The portal silhouette is genuinely
+sculptural and monumental (fin + blade read in frame 01 on both
+devices), and the journey/beats function end-to-end. Five ranked
+**verified** weaknesses remain:
+
+1. **Nature grade (highest impact):** near ground reads grey
+   gravel/concrete and far hills pale yellow-green — bright hazy
+   pastoral, not rich deep nature. Two evidence-based deepening
+   iterations (fog, sky intensity, terrain albedo) improved trees
+   and near hills but did not cure the ground/rim wash. Needs
+   dedicated terrain-texture/colour work, not more blind tweaks.
+2. **Crossing moment illegible:** at the throat crossing the bright
+   exit fills the frame on both devices; the "dark opening"
+   recognition beat never dominates. Look-keys aim out of the exit
+   and the 7 m passage is short against a 47° FOV. Needs camera/
+   look choreography iteration (next milestone). Capture fractions
+   for stage 04 corrected empirically (desktop ≈0.50, mobile ≈0.46).
+3. **Black soffit void:** lintel underside renders a near-black
+   trapezoid in frame 01 (both devices) — reads as a hole, not
+   shadow. Lining lightening did not affect it (it is the extrude
+   soffit); cause not confidently isolated, left unfixed rather
+   than speculatively tuned.
+4. **Porcelain striations:** vertical ribbing persists on inner
+   pylon faces at mouth distance (extrude-UV normal minification);
+   reduced (repeat 0.04, normalScale 0.4) but visible in frame 03.
+5. **Empty foregrounds / text contrast:** slab and near ground
+   occupy 35–50% of frames 02–04 as blank pale surfaces; finale
+   text sits washed over near-white ground in frame 05.
+
+M03 risk verdicts: hero read — **partially confirmed** (silhouette
+strong, UV ribbing confirmed at close range); throat light —
+**inverted** (no crush; exit glare is the problem now); mobile
+framing — **largely sound** (01 monumental; 05 text contrast weak);
+legacy geography echo — **unproven either way** (generic pastoral
+valley; distinctiveness not yet earned); background repetition —
+**manifests as featureless hills** rather than visible tiling.
+
+**M05 gate verdict:** still *not* approved as the INFINITE AURA 2.0
+foundation on visual quality — the engineering/pipeline foundation
+is proven (fail-closed WebGL capture works end-to-end, 10/10 frames
+retrievable), but the opening scene itself needs the grade and
+crossing-choreography work above before aesthetic approval. Home
+route remains unchanged; commerce untouched throughout.
 
 ## Files
 

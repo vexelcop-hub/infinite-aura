@@ -104,7 +104,10 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     { name: '01-initial-mysterious', desktop: 0.0, mobile: 0.0 },
     { name: '02-architectural-reveal', desktop: 0.28, mobile: 0.2 },
     { name: '03-platform-approach', desktop: 0.46, mobile: 0.39 },
-    { name: '04-crossing-dark-opening', desktop: 0.57, mobile: 0.53 },
+    // M05 empirical correction: at 0.57/0.53 the camera had already
+    // exited (frames show open valley + portal shadow, no throat).
+    // Throat interior sits ≈0.50 desktop / ≈0.46 mobile.
+    { name: '04-crossing-dark-opening', desktop: 0.5, mobile: 0.46 },
     { name: '05-first-world-glimpse', desktop: 0.85, mobile: 0.85 },
   ];
   for (const view of views) {
