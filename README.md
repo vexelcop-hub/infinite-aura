@@ -25,6 +25,24 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 05 — The Realism Pass
+
+A rendering-quality pass over Milestone 04 (no composition, choreography or
+commerce changes). Audit found the CG tells: no environment reflections,
+a metallic-glossy underside, uniform roughness on a 512px non-tiling canvas,
+a hemisphere wash flattening contrast, and a paper-thin sheet. Fixes:
+tileable 1024px plaster texture sets (colour + bump + correlated roughness,
+multi-octave mineral variation, anisotropy to 8×); fully dielectric
+materials (porcelain micro-textured mineral, underside a matte dark
+plaster — no metalness anywhere); a photographic sky PMREM built from a
+tiny custom gradient scene so grazing light behaves; hemisphere fill
+0.75 → 0.35 with a stronger sun for photographic contrast; shadow
+normal-bias; vertex-colour concavity AO recomputed with the surface so
+valleys and crease roots stay grounded while deformation scrolls; a
+material-thickness edge skirt; exposure that adapts across the crossing;
+garment photography graded (contrast/saturation, softened edges, grounding
+shadow). Geometry, light choreography and all interaction preserved.
+
 ## Milestone 04 — The Cinematic Experience
 
 An upgrade of THE FOLD, not a replacement (baseline checkpointed before work

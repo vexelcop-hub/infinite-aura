@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * THE FOLD — Milestone 03.
+ * THE FOLD — Milestone 05 (The Realism Pass).
  *
  * One continuous sculptural surface replaces the portal frame and the avenue.
  * A parametric sheet (custom BufferGeometry) runs from the arrival plain,
@@ -39,36 +39,119 @@ function mulberry32(seed: number) {
   };
 }
 
-/** Subtle plaster / woven noise texture, generated on a canvas (no assets). */
-function noiseTexture(base: string, speck: string, seed: number, blotch: string) {
-  const S = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, S, S);
-  const rand = mulberry32(seed);
-  // soft tonal blotches
-  for (let i = 0; i < 26; i++) {
-    const x = rand() * S, y = rand() * S, r = 40 + rand() * 130;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, blotch);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+interface PlasterSet {
+  map: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+  rough: THREE.CanvasTexture;
+}
+
+/**
+ * Tileable plaster/mineral texture set (colour + bump + roughness), painted
+ * on canvases at load — no assets. Multi-octave tonal blotches, faint trowel
+ * strokes and fine mineral grain, all drawn wrapped so the tile is seamless.
+ * Roughness variation is correlated with the relief so light breaks naturally
+ * across the surface instead of sliding uniformly.
+ */
+function plasterTextures(p: {
+  base: string;
+  light: string;
+  dark: string;
+  speckDark: string;
+  speckLight: string;
+  seed: number;
+  size: number;
+  anisotropy: number;
+  roughBase: number;
+}): PlasterSet {
+  const S = p.size;
+  const rand = mulberry32(p.seed);
+  const blotches: { x: number; y: number; r: number; light: boolean; a: number }[] = [];
+  for (let i = 0; i < 56; i++) {
+    blotches.push({ x: rand() * S, y: rand() * S, r: 26 + rand() * rand() * S * 0.22, light: rand() > 0.5, a: 0.03 + rand() * 0.05 });
   }
-  // fine grain
-  ctx.fillStyle = speck;
-  for (let i = 0; i < 9000; i++) {
-    ctx.globalAlpha = 0.03 + rand() * 0.07;
-    ctx.fillRect(rand() * S, rand() * S, 1 + rand() * 1.6, 1 + rand() * 1.6);
+  const strokes: { x: number; y: number; len: number; ang: number; a: number; light: boolean }[] = [];
+  for (let i = 0; i < 170; i++) {
+    strokes.push({ x: rand() * S, y: rand() * S, len: 14 + rand() * 70, ang: rand() * Math.PI, a: 0.015 + rand() * 0.03, light: rand() > 0.5 });
   }
-  ctx.globalAlpha = 1;
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+  const specks: { x: number; y: number; s: number; light: boolean; a: number }[] = [];
+  const nSpeck = S >= 1024 ? 30000 : 14000;
+  for (let i = 0; i < nSpeck; i++) {
+    specks.push({ x: rand() * S, y: rand() * S, s: 0.7 + rand() * 1.5, light: rand() > 0.45, a: 0.02 + rand() * 0.055 });
+  }
+  const wrapped = (fn: (ox: number, oy: number) => void) => {
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) fn(ox, oy);
+  };
+
+  function paint(mode: 'map' | 'bump' | 'rough') {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const ctx = c.getContext('2d')!;
+    if (mode === 'map') ctx.fillStyle = p.base;
+    else if (mode === 'bump') ctx.fillStyle = '#808080';
+    else {
+      const g = Math.round(p.roughBase * 255);
+      ctx.fillStyle = `rgb(${g},${g},${g})`;
+    }
+    ctx.fillRect(0, 0, S, S);
+
+    for (const b of blotches) {
+      const col = mode === 'map' ? (b.light ? p.light : p.dark) : mode === 'bump' ? (b.light ? '#ffffff' : '#000000') : (b.light ? '#f2f2f2' : '#8c8c8c');
+      const al = mode === 'rough' ? b.a * 1.4 : b.a;
+      wrapped((ox, oy) => {
+        const bx = b.x + ox, by = b.y + oy;
+        const g = ctx.createRadialGradient(bx, by, 0, bx, by, b.r);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = al;
+        ctx.fillStyle = g;
+        ctx.fillRect(bx - b.r, by - b.r, b.r * 2, b.r * 2);
+      });
+    }
+    ctx.globalAlpha = 1;
+
+    if (mode !== 'rough') {
+      ctx.lineWidth = S > 512 ? 2 : 1;
+      for (const st of strokes) {
+        const col = mode === 'map' ? (st.light ? p.light : p.dark) : (st.light ? '#c4c4c4' : '#404040');
+        ctx.globalAlpha = st.a * (mode === 'bump' ? 1.6 : 1);
+        ctx.strokeStyle = col;
+        const dx = Math.cos(st.ang) * st.len;
+        const dy = Math.sin(st.ang) * st.len;
+        wrapped((ox, oy) => {
+          ctx.beginPath();
+          ctx.moveTo(st.x + ox, st.y + oy);
+          ctx.lineTo(st.x + ox + dx, st.y + oy + dy);
+          ctx.stroke();
+        });
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    for (const sp of specks) {
+      const col = mode === 'map' ? (sp.light ? p.speckLight : p.speckDark) : mode === 'bump' ? (sp.light ? '#d8d8d8' : '#2e2e2e') : null;
+      if (!col) continue;
+      ctx.globalAlpha = sp.a * (mode === 'bump' ? 1.5 : 1);
+      ctx.fillStyle = col;
+      const xs = [sp.x];
+      if (sp.x < 3) xs.push(sp.x + S);
+      if (sp.x > S - 3) xs.push(sp.x - S);
+      const ys = [sp.y];
+      if (sp.y < 3) ys.push(sp.y + S);
+      if (sp.y > S - 3) ys.push(sp.y - S);
+      for (const x of xs) for (const y of ys) ctx.fillRect(x, y, sp.s, sp.s);
+    }
+    ctx.globalAlpha = 1;
+    return c;
+  }
+
+  const mk = (mode: 'map' | 'bump' | 'rough') => {
+    const t = new THREE.CanvasTexture(paint(mode));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = p.anisotropy;
+    if (mode === 'map') t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk('map'), bump: mk('bump'), rough: mk('rough') };
 }
 
 function dotTexture() {
@@ -126,7 +209,12 @@ export class PortalScene {
   private prelude = 0;
   private deformDirty = true;
   private foldGeo: THREE.BufferGeometry | null = null;
-  private foldXZ: Float32Array | null = null;
+  private gridNX = 0;
+  private gridNZ = 0;
+  private vLat: Int32Array | null = null;
+  private vOff: Float32Array | null = null;
+  private heightField: Float32Array | null = null;
+  private aoField: Float32Array | null = null;
   private start = performance.now();
 
   private static readonly HALF_W = 15;
@@ -143,7 +231,7 @@ export class PortalScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
@@ -155,7 +243,43 @@ export class PortalScene {
     this.scene.background = PORCELAIN.clone();
     this.scene.fog = new THREE.FogExp2(PORCELAIN.clone(), 0.02);
 
-    this.scene.add(new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#aca696'), 0.75));
+    this.scene.add(new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.35));
+
+    // photographic sky environment (PMREM from a tiny custom scene) so the
+    // porcelain answers grazing light like a real mineral surface
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new THREE.Scene();
+      const sc = document.createElement('canvas');
+      sc.width = 32; sc.height = 256;
+      const sctx = sc.getContext('2d')!;
+      const gr = sctx.createLinearGradient(0, 0, 0, 256);
+      gr.addColorStop(0, '#fff8ec');
+      gr.addColorStop(0.45, '#eae8e1');
+      gr.addColorStop(0.62, '#d9d3c3');
+      gr.addColorStop(1, '#7e796a');
+      sctx.fillStyle = gr;
+      sctx.fillRect(0, 0, 32, 256);
+      const skyTex = new THREE.CanvasTexture(sc);
+      skyTex.colorSpace = THREE.SRGBColorSpace;
+      envScene.add(new THREE.Mesh(
+        new THREE.SphereGeometry(50, 16, 12),
+        new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide }),
+      ));
+      const sunCol = new THREE.Color('#ffedd0').multiplyScalar(2.2);
+      const sunCard = new THREE.Mesh(
+        new THREE.PlaneGeometry(16, 16),
+        new THREE.MeshBasicMaterial({ map: dotTexture(), color: sunCol, transparent: true, depthWrite: false }),
+      );
+      sunCard.position.set(20, 28, 12);
+      sunCard.lookAt(0, 0, 0);
+      envScene.add(sunCard);
+      this.scene.environment = pmrem.fromScene(envScene, 0.06).texture;
+      this.scene.environmentIntensity = 0.35;
+      pmrem.dispose();
+    } catch {
+      // environment is an enhancement; the lights alone still carry the scene
+    }
 
     // the sun — travels with the visitor's progress
     this.keyLight = new THREE.DirectionalLight(new THREE.Color('#fff1da'), 2.4);
@@ -165,7 +289,8 @@ export class PortalScene {
     this.keyLight.shadow.mapSize.set(sz, sz);
     Object.assign(this.keyLight.shadow.camera, { left: -17, right: 17, top: 17, bottom: -10, far: 60 });
     this.keyLight.shadow.camera.updateProjectionMatrix();
-    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.bias = -0.00025;
+    this.keyLight.shadow.normalBias = 0.035;
     this.keyLight.target.position.set(0, 1, -6);
     this.scene.add(this.keyLight, this.keyLight.target);
 
@@ -273,63 +398,111 @@ export class PortalScene {
   private buildFold() {
     const NX = this.isMobile ? 44 : 60;
     const NZ = this.isMobile ? 170 : 230;
+    this.gridNX = NX;
+    this.gridNZ = NZ;
     const zF = PortalScene.Z_FRONT;
     const zB = PortalScene.Z_BACK;
+    const HW = PortalScene.HALF_W;
+    const latX = (i: number) => -HW + (2 * HW * i) / NX;
+    const latZ = (j: number) => zF + ((zB - zF) * j) / NZ;
+
     const positions: number[] = [];
     const uvs: number[] = [];
-    const P = (i: number, j: number) => {
-      const x = -PortalScene.HALF_W + (2 * PortalScene.HALF_W * i) / NX;
-      const z = zF + ((zB - zF) * j) / NZ;
-      return [x, this.surfaceHeight(x, z, 0.12), z] as const;
+    const colors: number[] = [];
+    const vLatArr: number[] = [];
+    const vOffArr: number[] = [];
+    const push = (i: number, j: number, yOff = 0) => {
+      const x = latX(i);
+      const z = latZ(j);
+      positions.push(x, 0, z);
+      uvs.push((x + HW) * 0.16, -z * 0.16 - yOff * 0.16);
+      colors.push(1, 1, 1);
+      vLatArr.push(j * (NX + 1) + i);
+      vOffArr.push(yOff);
     };
-    for (let j = 0; j < NZ; j++) {
-      for (let i = 0; i < NX; i++) {
-        const a = P(i, j), b = P(i + 1, j), c = P(i, j + 1), d = P(i + 1, j + 1);
-        // two triangles per cell — non-indexed so every facet is flat-shaded
-        for (const p of [a, b, c, b, d, c]) {
-          positions.push(p[0], p[1], p[2]);
-          uvs.push((p[0] + PortalScene.HALF_W) * 0.16, -p[2] * 0.16);
-        }
+    const quad = (i: number, j: number) => {
+      push(i, j); push(i + 1, j); push(i, j + 1);
+      push(i + 1, j); push(i + 1, j + 1); push(i, j + 1);
+    };
+    // porcelain face, then the soft-black underside — one geometry, two
+    // material groups, with vertex-colour ambient occlusion grounding every
+    // valley and crease (recomputed from surface concavity with the shape)
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) quad(i, j);
+    const sheetCount = positions.length / 3;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) quad(i, j);
+
+    // material edge: the sheet has thickness, so it never reads as paper
+    const SKIRT = -1.0;
+    const strip = (fixed: 'i' | 'j', at: number, n: number) => {
+      for (let k = 0; k < n; k++) {
+        const a: [number, number] = fixed === 'i' ? [at, k] : [k, at];
+        const b: [number, number] = fixed === 'i' ? [at, k + 1] : [k + 1, at];
+        push(a[0], a[1]); push(b[0], b[1]); push(a[0], a[1], SKIRT);
+        push(b[0], b[1]); push(b[0], b[1], SKIRT); push(a[0], a[1], SKIRT);
       }
-    }
+    };
+    strip('i', 0, NZ); // left edge
+    strip('i', NX, NZ); // right edge
+    const skirtCount = positions.length / 3 - sheetCount * 2;
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.computeVertexNormals();
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.addGroup(0, sheetCount, 0);
+    geo.addGroup(sheetCount, sheetCount, 1);
+    geo.addGroup(sheetCount * 2, skirtCount, 2);
     this.foldGeo = geo;
-    const posAttr = geo.getAttribute('position');
-    const xz = new Float32Array(posAttr.count * 2);
-    for (let vi = 0; vi < posAttr.count; vi++) {
-      xz[vi * 2] = posAttr.getX(vi);
-      xz[vi * 2 + 1] = posAttr.getZ(vi);
-    }
-    this.foldXZ = xz;
+    this.vLat = new Int32Array(vLatArr);
+    this.vOff = new Float32Array(vOffArr);
+    this.heightField = new Float32Array((NX + 1) * (NZ + 1));
+    this.aoField = new Float32Array((NX + 1) * (NZ + 1));
+    this.prelude = 0.12;
+    this.recomputeFold();
 
-    const porcelainTex = noiseTexture('#f4f1e9', '#8f897b', 101, 'rgba(190,182,160,0.10)');
-    const blackTex = noiseTexture('#2b2b2b', '#000000', 707, 'rgba(255,255,255,0.05)');
+    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    const TS = this.isMobile ? 512 : 1024;
+    const porc = plasterTextures({ base: '#e9e6dd', light: 'rgb(255,252,244)', dark: 'rgb(174,166,148)', speckDark: '#8f897b', speckLight: '#ffffff', seed: 101, size: TS, anisotropy: maxAniso, roughBase: 0.88 });
+    const under = plasterTextures({ base: '#2a2825', light: 'rgb(74,70,64)', dark: 'rgb(14,13,12)', speckDark: '#100f0e', speckLight: '#555149', seed: 707, size: TS, anisotropy: maxAniso, roughBase: 0.82 });
 
     const topMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#eae8e1'),
-      map: porcelainTex,
-      bumpMap: porcelainTex,
-      bumpScale: 0.22,
-      roughness: 0.92,
-      metalness: 0.02,
+      color: new THREE.Color('#ffffff'),
+      map: porc.map,
+      bumpMap: porc.bump,
+      bumpScale: 0.15,
+      roughnessMap: porc.rough,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 1.0,
+      vertexColors: true,
       side: THREE.FrontSide,
     });
     const underMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#2a2a2a'),
-      map: blackTex,
-      roughness: 0.34,
-      metalness: 0.32,
+      color: new THREE.Color('#ffffff'),
+      map: under.map,
+      bumpMap: under.bump,
+      bumpScale: 0.22,
+      roughnessMap: under.rough,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.85,
+      vertexColors: true,
       side: THREE.BackSide,
     });
-    const top = new THREE.Mesh(geo, topMat);
-    const under = new THREE.Mesh(geo, underMat);
-    top.receiveShadow = true;
-    top.castShadow = true;
-    under.receiveShadow = true;
-    this.scene.add(top, under);
+    const edgeMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#8a8474'),
+      bumpMap: porc.bump,
+      bumpScale: 0.2,
+      roughness: 0.95,
+      metalness: 0.0,
+      envMapIntensity: 0.7,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, [topMat, underMat, edgeMat]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
 
     // garment moments — anchored in valleys / on creases of the surface
     const defs: [number, number][] = [
@@ -358,10 +531,10 @@ export class PortalScene {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
       color: 0x9a9584,
-      size: 0.05,
+      size: 0.042,
       map: dotTexture(),
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.3,
       depthWrite: false,
       sizeAttenuation: true,
     });
@@ -389,17 +562,49 @@ export class PortalScene {
       (this.scene.fog as THREE.FogExp2).density = lerp(0.03, 0.02, p);
     }
     this.keyLight.position.set(lerp(17, 9, p), lerp(10, 14, p), lerp(28, 11, p));
-    this.keyLight.intensity = lerp(1.7, 2.4, p);
+    this.keyLight.intensity = lerp(1.9, 2.6, p);
   }
 
   private recomputeFold() {
-    if (!this.foldGeo || !this.foldXZ) return;
-    const attr = this.foldGeo.getAttribute('position');
+    if (!this.foldGeo || !this.vLat || !this.vOff || !this.heightField || !this.aoField) return;
+    const NX = this.gridNX;
+    const NZ = this.gridNZ;
+    const W = NX + 1;
+    const zF = PortalScene.Z_FRONT;
+    const zB = PortalScene.Z_BACK;
+    const HW = PortalScene.HALF_W;
     const d = this.prelude;
-    for (let vi = 0; vi < attr.count; vi++) {
-      attr.setY(vi, this.surfaceHeight(this.foldXZ[vi * 2], this.foldXZ[vi * 2 + 1], d));
+    const H = this.heightField;
+    const A = this.aoField;
+    for (let j = 0; j <= NZ; j++) {
+      const z = zF + ((zB - zF) * j) / NZ;
+      for (let i = 0; i <= NX; i++) {
+        H[j * W + i] = this.surfaceHeight(-HW + (2 * HW * i) / NX, z, d);
+      }
     }
-    attr.needsUpdate = true;
+    // concavity ambient occlusion: valley floors and crease roots darken,
+    // ridge tops stay clean — contact grounding without a post pass
+    for (let j = 0; j <= NZ; j++) {
+      for (let i = 0; i <= NX; i++) {
+        const c = H[j * W + i];
+        const l = H[j * W + Math.max(0, i - 1)];
+        const r = H[j * W + Math.min(NX, i + 1)];
+        const u = H[Math.max(0, j - 1) * W + i];
+        const dn = H[Math.min(NZ, j + 1) * W + i];
+        const concavity = (l + r + u + dn) * 0.25 - c;
+        A[j * W + i] = Math.min(1, Math.max(0.55, 1 - concavity * 3.2));
+      }
+    }
+    const pos = this.foldGeo.getAttribute('position') as THREE.BufferAttribute;
+    const col = this.foldGeo.getAttribute('color') as THREE.BufferAttribute;
+    for (let v = 0; v < pos.count; v++) {
+      const li = this.vLat[v];
+      pos.setY(v, H[li] + this.vOff[v]);
+      const a = A[li];
+      col.setXYZ(v, a, a, a);
+    }
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
     this.foldGeo.computeVertexNormals();
     this.deformDirty = false;
   }
@@ -433,8 +638,10 @@ export class PortalScene {
     // the sun sweeps across the fold as you pass beneath it
     this.keyLight.position.set(lerp(9, -5, e), lerp(14, 10, e), lerp(11, -22, e));
     this.keyLight.target.position.set(0, 1, lerp(-6, -20, e));
-    this.keyLight.intensity = lerp(2.4, 1.15, e);
+    this.keyLight.intensity = lerp(2.6, 1.25, e);
     this.worldLight.intensity = lerp(0, 26, smooth(clamp01((t - 0.45) / 0.55)));
+    // exposure adapts as the eyes cross from porcelain glare to the dark side
+    this.renderer.toneMappingExposure = lerp(1.02, 0.94, e);
     this.worldBase = this.camera.position.clone();
   }
 
@@ -455,9 +662,10 @@ export class PortalScene {
     // sun continues its arc — light direction is part of the story
     this.keyLight.position.set(lerp(-5, 9, smooth(clamp01((p - 0.45) / 0.55))), 11 - p * 3, lerp(-22, -88, e));
     this.keyLight.target.position.set(0, 1, this.camera.position.z - 6);
-    this.keyLight.intensity = lerp(1.15, 1.9, smooth(clamp01((p - 0.5) / 0.5)));
+    this.keyLight.intensity = lerp(1.25, 2.0, smooth(clamp01((p - 0.5) / 0.5)));
     this.worldLight.position.set(this.camera.position.x, 5, this.camera.position.z - 8);
-    this.worldLight.intensity = 26;
+    this.worldLight.intensity = 28;
+    this.renderer.toneMappingExposure = lerp(0.94, 1.0, smooth(p));
     this.worldBase = this.camera.position.clone();
   }
 
@@ -479,6 +687,7 @@ export class PortalScene {
 
   dispose() {
     this.disposed = true;
+    this.scene.environment?.dispose();
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resize);
     this.projectCallback = null;

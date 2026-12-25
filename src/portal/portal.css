@@ -501,6 +501,21 @@
   .prelude-skip { bottom: auto; top: 84px; }
 }
 
+/* ---------- Milestone 05: garment photographic grade ---------- */
+.garment-vitrine {
+  box-shadow: 0 34px 80px rgba(0, 0, 0, 0.52), 0 8px 24px rgba(0, 0, 0, 0.38);
+}
+.garment-vitrine__imgwrap { background: #201f1e; }
+.garment-vitrine__imgwrap img {
+  filter: contrast(1.05) saturate(0.94) brightness(1.012);
+  -webkit-mask-image: radial-gradient(118% 118% at 50% 42%, #000 76%, transparent 100%);
+  mask-image: radial-gradient(118% 118% at 50% 42%, #000 76%, transparent 100%);
+}
+.garment-vitrine__imgwrap::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,0.05), transparent 38%, rgba(0,0,0,0.14));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mask-line__inner { animation: none; transform: none; }
   .portal-loader__bar span, .scroll-hint__line::after { animation: none; }
