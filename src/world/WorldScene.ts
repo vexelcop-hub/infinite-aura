@@ -104,7 +104,7 @@ export class WorldScene {
     // camera needs the wider perspective to loom rather than present.
     this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 47, 1, 0.3, 1200);
     this.keys = buildCameraKeys(this.isMobile);
-    this.scene.fog = new THREE.Fog(new THREE.Color('#c9d2c2'), 140, 520);
+    this.scene.fog = new THREE.Fog(new THREE.Color('#aec09e'), 130, 460); // M05 v2: v1 deepening still washed pale in frames — deeper fog/terrain, sky 0.72
     this.scene.add(this.group);
 
     this.buildLights();
@@ -190,7 +190,7 @@ export class WorldScene {
         }
         this.scene.environmentRotation.set(0, WORLD_SKY_ROTATION_Y, 0);
         this.scene.background = tex;
-        this.scene.backgroundIntensity = 0.85;
+        this.scene.backgroundIntensity = 0.72;
         this.scene.backgroundRotation.set(0, WORLD_SKY_ROTATION_Y, 0);
         if (this.fallbackSky) {
           this.scene.remove(this.fallbackSky);
@@ -211,13 +211,13 @@ export class WorldScene {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
-    const cGrass = new THREE.Color('#5a6b42');
-    const cLush = new THREE.Color('#46582f');
-    const cDry = new THREE.Color('#8a825f');
+    const cGrass = new THREE.Color('#4b5d35');
+    const cLush = new THREE.Color('#3a4b25');
+    const cDry = new THREE.Color('#7a7150');
     const cEarth = new THREE.Color('#7d7260');
     const cWet = new THREE.Color('#5c5546');
     const cRock = new THREE.Color('#8b8d84');
-    const cForest = new THREE.Color('#37482c');
+    const cForest = new THREE.Color('#2c3c20');
     const cSite = new THREE.Color('#b3ab9c');
     const c = new THREE.Color();
     const CENTER_Z = -110;
@@ -495,10 +495,10 @@ export class WorldScene {
     const darkMat = new THREE.MeshStandardMaterial({
       // M05: warm soft-black — the M02 value rendered slate blue-grey
       // under hemisphere light, clashing with the warm shell.
-      color: new THREE.Color('#554e42'),
+      color: new THREE.Color('#6a6355'),
       roughness: 0.96,
       metalness: 0,
-      envMapIntensity: 0.1,
+      envMapIntensity: 0.16,
     });
     const lining = (w: number, h: number) => {
       const g = new THREE.PlaneGeometry(w, h);

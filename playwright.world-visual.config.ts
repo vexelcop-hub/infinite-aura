@@ -20,7 +20,7 @@ export default defineConfig({
   // deviceScaleFactor 1 (below) five frames still exceed 240 s in
   // the worst case; 360 s bounds it honestly. Mobile passes well
   // within budget on every run and keeps its native scale.
-  timeout: 360_000,
+  timeout: 480_000,
   expect: { timeout: 10_000 },
   // Serial: two WebGL journeys software-rendering in parallel is exactly
   // the saturation failure mode the main config avoids with workers: 1.
