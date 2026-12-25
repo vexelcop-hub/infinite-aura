@@ -62,8 +62,8 @@ export function PortalExperience() {
   const attRef = useRef(0);
   const attPrevRef = useRef(0);
   const soundOnRef = useRef(false);
-  const [destination, setDestination] = useState('02 · The Passage');
-  const destRef = useRef('02 · The Passage');
+  const [destination, setDestination] = useState('02 · Discover Your Aura');
+  const destRef = useRef('02 · Discover Your Aura');
   const phaseRef = useRef<Phase>('loading');
   const applyPhase = useCallback((p: Phase) => {
     phaseRef.current = p;
@@ -317,10 +317,14 @@ export function PortalExperience() {
     let ctx: gsap.Context | undefined;
     const raf = requestAnimationFrame(() => {
       ctx = gsap.context(() => {
-        const ch2 = '.chapter--two';
+        const chE = '.story-chapter--express';
+        const chD = '.story-chapter--define';
+        const chO = '.story-chapter--own';
+        const chP = '.story-chapter--possibilities';
         const ch3 = '.chapter--three';
         const hint = '.scroll-hint';
-        gsap.set([ch2, ch3], { autoAlpha: 0, y: 70 });
+        gsap.set([chE, chD, chO, chP, ch3], { autoAlpha: 0, y: 56 });
+        gsap.set(chO, { xPercent: -50 });
         gsap.timeline({
           defaults: { ease: 'none' },
           scrollTrigger: {
@@ -334,9 +338,15 @@ export function PortalExperience() {
           },
         })
           .to(hint, { autoAlpha: 0, duration: 0.06 }, 0)
-          .fromTo(ch2, { autoAlpha: 0, y: 40 }, { autoAlpha: 1, y: 0, duration: 0.14 }, 0.3)
-          .to(ch2, { autoAlpha: 0, y: -40, duration: 0.12 }, 0.52)
-          .to(ch3, { autoAlpha: 1, y: 0, duration: 0.2 }, 0.72);
+          .fromTo(chE, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.08)
+          .to(chE, { autoAlpha: 0, y: -28, duration: 0.06 }, 0.28)
+          .fromTo(chD, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.34)
+          .to(chD, { autoAlpha: 0, y: -28, duration: 0.06 }, 0.48)
+          .fromTo(chO, { autoAlpha: 0, y: 44 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.58)
+          .to(chO, { autoAlpha: 0, y: -30, duration: 0.06 }, 0.76)
+          .fromTo(chP, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.07 }, 0.78)
+          .to(chP, { autoAlpha: 0, y: -24, duration: 0.05 }, 0.9)
+          .fromTo(ch3, { autoAlpha: 0, y: 40 }, { autoAlpha: 1, y: 0, duration: 0.1 }, 0.88);
       }, rootRef);
       ScrollTrigger.refresh();
     });
@@ -438,19 +448,19 @@ export function PortalExperience() {
 
           <div className="arrival-bottom">
             <div className="arrival-title arrival-title-wrap">
-              <p className="arrival-eyebrow">Stillness</p>
+              <p className="arrival-eyebrow">Chapter 01 — The Aura Within</p>
               <h1 aria-label="Infinite Aura">
                 <span className="mask-line"><span className="mask-line__inner d1">INFINITE</span></span>
                 <span className="mask-line"><span className="mask-line__inner d2">AURA<sup>®</sup></span></span>
               </h1>
-              <p className="arrival-tag">The art of dressing is the new aura.</p>
+              <p className="arrival-tag">Your presence begins before a word is spoken.</p>
             </div>
           </div>
 
           {!useFallback && (
             <>
-              <p className="prelude-beat prelude-beat--one">Somewhere beyond the familiar.</p>
-              <p className="prelude-beat prelude-beat--two">Something is taking shape.</p>
+              <p className="prelude-beat prelude-beat--one">Discover your aura.</p>
+              <p className="prelude-beat prelude-beat--two">There is more to your style than what you already know.</p>
               <p className="prelude-hint" aria-hidden="true">
                 Scroll to begin <span className="prelude-hint__line" />
               </p>
@@ -495,6 +505,7 @@ export function PortalExperience() {
       {/* CROSSING UI */}
       {phase === 'crossing' && (
         <div className="crossing-ui">
+          <p className="crossing-caption" aria-hidden="true">02 · Discover Your Aura</p>
           <div className="crossing-track" aria-hidden="true">
             <div className="crossing-fill" ref={progressRef} />
           </div>
@@ -522,14 +533,27 @@ export function PortalExperience() {
           {!useFallback ? (
             <>
               <div className="world-chapters" aria-hidden={false}>
-                <p className="chapter chapter--two" aria-hidden="true">
-                  Not just what you wear.
+                <p className="story-chapter story-chapter--express" aria-hidden="true">
+                  <span className="story-eyebrow">03 — Express Yourself</span>
+                  <span className="story-line">Your style. Your choices. Your expression.</span>
+                </p>
+                <p className="story-chapter story-chapter--define" aria-hidden="true">
+                  <span className="story-eyebrow">04 — Define Your Presence</span>
+                  <span className="story-line">Wear what feels like you. Carry it with confidence.</span>
+                </p>
+                <p className="story-chapter story-chapter--own" aria-hidden="true">
+                  <span className="story-eyebrow">05 — Own Your Aura</span>
+                  <span className="story-line">Confidence isn’t borrowed. It’s carried.</span>
+                </p>
+                <p className="story-chapter story-chapter--possibilities" aria-hidden="true">
+                  <span className="story-eyebrow">06 — Infinite Possibilities</span>
+                  <span className="story-line">There is no single way to be you.</span>
                 </p>
 
                 <section className="chapter chapter--three">
-                  <p className="chapter-eyebrow">Beyond the fold — The Aura Shift</p>
+                  <p className="chapter-eyebrow">07 — Infinite Aura®</p>
                   <p className="chapter-quote">
-                    What you <em>become.</em>
+                    Not just what you wear. <em>What you become.</em>
                   </p>
                   <h2>
                     This is only
@@ -552,7 +576,7 @@ export function PortalExperience() {
                   </nav>
                   <div className="chapter-actions">
                     <button type="button" className="btn btn--bone" onClick={() => navigate('/shop')}>
-                      Shop Everything <ArrowUpRight size={16} />
+                      Explore the collection <ArrowUpRight size={16} />
                     </button>
                     <button type="button" className="btn btn--light-ghost" onClick={returnToPortal}>
                       <RotateCcw size={15} /> Return to the Portal
@@ -702,12 +726,13 @@ export function PortalExperience() {
 }
 
 const DESTINATIONS: { index: string; label: string; sub: string; p: number | null }[] = [
-  { index: '01', label: 'The Origin', sub: 'Return to the beginning', p: null },
-  { index: '02', label: 'The Passage', sub: 'Beneath the fold', p: 0.04 },
-  { index: '03', label: 'The Form', sub: 'Garments resting in the valleys', p: 0.3 },
-  { index: '04', label: 'The Movement', sub: 'Pleated tension', p: 0.5 },
-  { index: '05', label: 'The Details', sub: 'Accessories, close and quiet', p: 0.82 },
-  { index: '06', label: 'The Infinite', sub: 'The collections', p: 0.97 },
+  { index: '01', label: 'The Aura Within', sub: 'Return to the beginning', p: null },
+  { index: '02', label: 'Discover Your Aura', sub: 'The winding approach', p: 0.04 },
+  { index: '03', label: 'Express Yourself', sub: 'First garments, close', p: 0.16 },
+  { index: '04', label: 'Define Your Presence', sub: 'Silhouettes in sequence', p: 0.42 },
+  { index: '05', label: 'Own Your Aura', sub: 'The emotional peak', p: 0.66 },
+  { index: '06', label: 'Infinite Possibilities', sub: 'Accessories and openness', p: 0.82 },
+  { index: '07', label: 'Infinite Aura', sub: 'The complete collection', p: 0.97 },
 ];
 
 function journeySegments() {
@@ -720,12 +745,12 @@ function journeySegments() {
 }
 
 function destinationAt(p: number) {
-  if (p < 0.1) return '02 · The Passage';
-  if (p < 0.36) return '03 · The Form';
-  if (p < 0.54) return '04 · The Movement';
-  if (p < 0.74) return '03 · The Form';
-  if (p < 0.9) return '05 · The Details';
-  return '06 · The Infinite';
+  if (p < 0.1) return '02 · Discover Your Aura';
+  if (p < 0.36) return '03 · Express Yourself';
+  if (p < 0.58) return '04 · Define Your Presence';
+  if (p < 0.76) return '05 · Own Your Aura';
+  if (p < 0.9) return '06 · Infinite Possibilities';
+  return '07 · Infinite Aura®';
 }
 
 function WorldHud({

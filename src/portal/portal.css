@@ -687,6 +687,36 @@
     -14px 22px 44px rgba(0, 0, 0, 0.45);
 }
 
+/* ---------- Milestone 17: seven-chapter story beats ---------- */
+.story-chapter {
+  position: fixed; bottom: 20%; z-index: 14; max-width: 36ch;
+  pointer-events: none; opacity: 0; visibility: hidden;
+}
+.story-chapter--express { left: clamp(20px, 5vw, 64px); }
+.story-chapter--define { right: clamp(20px, 5vw, 64px); text-align: right; }
+.story-chapter--possibilities { left: clamp(20px, 5vw, 64px); }
+.story-chapter--own { left: 50%; bottom: 27%; text-align: center; max-width: 46ch; }
+.story-eyebrow {
+  display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.3em;
+  text-transform: uppercase; color: #eae8e1; opacity: 0.85; margin-bottom: 10px;
+  text-shadow: 0 1px 10px rgba(20, 20, 20, 0.55);
+}
+.story-line {
+  display: block; font-family: var(--font-head); font-weight: 700;
+  font-size: clamp(1.25rem, 2.6vw, 2rem); line-height: 1.25; letter-spacing: -0.01em;
+  color: #f7f6f2; text-shadow: 0 1px 14px rgba(20, 20, 20, 0.45);
+}
+.story-chapter--own .story-line { font-size: clamp(1.6rem, 3.4vw, 2.6rem); }
+.crossing-caption {
+  position: absolute; top: 78px; left: 50%; transform: translateX(-50%);
+  font-size: 10px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase;
+  color: rgba(37, 37, 37, 0.65); white-space: nowrap; pointer-events: none;
+}
+@media (max-width: 820px) {
+  .story-chapter { bottom: 15%; }
+  .story-chapter--own { bottom: 21%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mask-line__inner { animation: none; transform: none; }
   .portal-loader__bar span, .scroll-hint__line::after { animation: none; }

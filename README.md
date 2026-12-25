@@ -25,6 +25,32 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 17 — The Art of Realism: Seven Chapters of the Fashion Journey
+
+An immersive fashion journey in seven chapters — The Aura Within,
+Discover Your Aura, Express Yourself, Define Your Presence, Own Your
+Aura, Infinite Possibilities, Infinite Aura® — mapped onto the existing
+M16 world/camera/garments: chapter beats are scrubbed to the scroll
+positions where real garments are discovered (Ch03 at the first niche,
+Ch04 at the pleat/Raw sequence, Ch05 centred emotional peak, Ch06 at the
+accessories, Ch07 collection finale with "Explore the collection").
+HUD destinations follow the chapters; direct shop access is unchanged.
+
+Audit fixes P0–P5 included: corrected Hermite `h11` basis in
+`evalJourney` (velocity was discontinuous at keys; spline re-verified
+numerically — z-monotonic, ≥1.18 m clearance, +12°→−20°→+10° headings);
+PMREM sun card aligned to `SUN_OFFSET`; fog thinned (0.014→0.0055 open)
+so the hill rim and roof read at distance; shadeNow from the actual
+roof footprint; dead point lights removed; canopy geometry displaced
+with hash noise (detail 2 desktop / 1 mobile, 9 blobs/tree); grass cones
+replaced by crossed leaning-triangle tufts; terrain gains value-noise
+fBm, a jittered hill onset, 160²/128² segments and a near-white detail
+map over vertex colour; pavilion slab deepened to 1.15 m with edge
+beams, a third column (0.8 m section), and fascia/fin UVs; world camera
+heights varied and free gaze widened. Catalogue, M12 presentation, M14
+niche, Discovery, commerce and routes preserved. Visual verification
+incomplete — no browser in the sandbox.
+
 ## Milestone 16 — The Wandering World: Winding Route + Naturalistic Planting
 
 The straight processional rail becomes a winding landscape route:
