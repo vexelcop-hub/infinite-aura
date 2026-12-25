@@ -25,6 +25,27 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 09 — The Discovery: The World Notices You
+
+The first unforgettable encounter, built after an independent creative
+review diagnosed the journey's core flaw: everything was scheduled by
+scroll fraction; the world never responded to the visitor. Beyond the
+unchanged crossing, the Eclipse Oversized Tee now rests half-concealed
+in valley one (scroll alone only half-raises it, dim). Inside the
+world a warm presence light pools where the visitor's gaze lands on
+the surface (gaze ray marched against the heightfield — view-centred,
+not cursor-following). When that light rests on the garment, it wakes:
+rises fully, catches the light, its name and View Piece settle in, and
+— if sound is on — the ambience swells softly. Presentation is an
+architectural niche: edge-to-edge photo in a stone-hairline frame with
+light spill, rather than the floating card of the other discoveries
+(unchanged). Touch equivalent: first tap on the dim panel wakes it,
+second tap enters the product. Keyboard: focusing the piece wakes it;
+Enter always navigates. Reduced-motion/no-WebGL fallback unchanged —
+the garment remains a normal static link there, and in the 3D world
+View Piece works whether or not it was ever "found". The camera also
+settles gently as the chamber is entered. No commerce changes.
+
 ## Milestone 08 — The World To Explore
 
 The linear journey gains spatial freedom without becoming a game. Inside

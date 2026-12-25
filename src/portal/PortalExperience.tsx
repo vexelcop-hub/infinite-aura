@@ -47,6 +47,9 @@ export function PortalExperience() {
   const progressRef = useRef<HTMLDivElement>(null);
   const arrivalUiRef = useRef<HTMLDivElement>(null);
   const garmentRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const attRef = useRef(0);
+  const attPrevRef = useRef(0);
+  const soundOnRef = useRef(false);
   const [destination, setDestination] = useState('02 · The Passage');
   const destRef = useRef('02 · The Passage');
 
@@ -110,7 +113,8 @@ export function PortalExperience() {
       const now = a.ctx.currentTime;
       a.gain.gain.cancelScheduledValues(now);
       a.gain.gain.setTargetAtTime(soundOn ? 0 : 0.055, now, 0.8);
-      setSoundOn((v) => !v);
+      soundOnRef.current = !soundOn;
+      setSoundOn(!soundOn);
     } catch {
       setSoundOn(false);
     }
@@ -145,7 +149,21 @@ export function PortalExperience() {
           el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) rotateX(${it.tiltX.toFixed(1)}deg) rotateY(${it.tiltY.toFixed(1)}deg) scale(${it.scale})`;
           el.style.opacity = String(it.opacity);
           el.style.setProperty('--rise', it.rise.toFixed(3));
-          el.style.pointerEvents = it.opacity > 0.55 ? 'auto' : 'none';
+          if (i === 0) {
+            el.style.setProperty('--att', it.attention.toFixed(3));
+            attRef.current = it.attention;
+            const prevAtt = attPrevRef.current;
+            attPrevRef.current = it.attention;
+            // the world notices back: a soft swell as the garment wakes
+            if (prevAtt < 0.55 && it.attention >= 0.55 && soundOnRef.current && audioRef.current) {
+              const actx = audioRef.current;
+              const now = actx.ctx.currentTime;
+              actx.gain.gain.cancelScheduledValues(now);
+              actx.gain.gain.setTargetAtTime(0.09, now, 0.4);
+              actx.gain.gain.setTargetAtTime(0.055, now + 1.6, 1.2);
+            }
+          }
+          el.style.pointerEvents = it.opacity > (i === 0 ? 0.4 : 0.55) ? 'auto' : 'none';
           el.style.visibility = it.opacity <= 0.01 ? 'hidden' : 'visible';
         });
       });
@@ -562,8 +580,18 @@ export function PortalExperience() {
                   ref={(el) => {
                     garmentRefs.current[i] = el;
                   }}
-                  className="garment-vitrine"
+                  className={i === 0 ? 'garment-vitrine garment-vitrine--discovery' : 'garment-vitrine'}
                   href={`#/product/${p.id}`}
+                  onFocus={() => { if (i === 0) sceneRef.current?.setDiscoveryFocus(true); }}
+                  onBlur={() => { if (i === 0) sceneRef.current?.setDiscoveryFocus(false); }}
+                  onMouseEnter={() => { if (i === 0) sceneRef.current?.setDiscoveryFocus(true); }}
+                  onMouseLeave={() => { if (i === 0) sceneRef.current?.setDiscoveryFocus(false); }}
+                  onClick={(e) => {
+                    if (i === 0 && e.detail > 0 && attRef.current < 0.6) {
+                      e.preventDefault();
+                      sceneRef.current?.setDiscoveryFocus(true);
+                    }
+                  }}
                   aria-label={`View ${p.name} — ${p.collectionLabel}, ${p.category}`}
                   style={{ opacity: 0, visibility: 'hidden' }}
                 >

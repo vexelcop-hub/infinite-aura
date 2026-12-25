@@ -178,6 +178,7 @@ export interface ProjectedItem {
   rise: number; // 0 = lying in the fold, 1 = standing upright facing visitor
   tiltX: number; // deg
   tiltY: number; // deg
+  attention: number; // discovery garment only: 0 unseen → 1 fully noticed
 }
 
 interface Alcove {
@@ -208,6 +209,13 @@ export class PortalScene {
   private contactShadows: THREE.Mesh[] = [];
   private apronMat: THREE.MeshStandardMaterial | null = null;
   private sunDirV = new THREE.Vector3();
+  private attentionLight: THREE.PointLight;
+  private attPoint = new THREE.Vector3(0, 1, -14);
+  private attInit = false;
+  private discoveryAtt = 0;
+  private discoveryFocus = false;
+  private tmpDir = new THREE.Vector3();
+  private tmpHit = new THREE.Vector3();
   private dust: THREE.Points;
 
   private pointer = { x: 0, y: 0 };
@@ -320,6 +328,11 @@ export class PortalScene {
     this.worldLight = new THREE.PointLight(new THREE.Color('#d9e2ee'), 0, 40, 1.4);
     this.worldLight.position.set(0, 5, -16);
     this.scene.add(this.worldLight);
+
+    // presence light: a warm pool resting where the visitor is looking
+    // inside the world — the environment noticing them back
+    this.attentionLight = new THREE.PointLight(new THREE.Color('#ffd9a8'), 0, 16, 1.7);
+    this.scene.add(this.attentionLight);
 
     // photographic sky: gradient dome melting into the fog horizon + sun glow
     const skyC = document.createElement('canvas');
@@ -819,7 +832,7 @@ export class PortalScene {
     const p = this.worldProgress;
     const e = smooth(p);
     this.camera.position.z = lerp(-8, -93, e);
-    this.camera.position.y = 2.15 + Math.sin(p * Math.PI * 3) * 0.4 + Math.sin(p * Math.PI) * 0.45;
+    this.camera.position.y = 2.15 + Math.sin(p * Math.PI * 3) * 0.4 + Math.sin(p * Math.PI) * 0.45 + (1 - smooth(clamp01(p / 0.1))) * 0.55;
     this.camera.position.x = Math.sin(p * Math.PI * 2) * 0.85;
     this.lookTarget.set(
       Math.sin(p * Math.PI * 2 + 0.6) * 1.5,
@@ -838,6 +851,10 @@ export class PortalScene {
 
   reset() {
     this.crossing = 0;
+    this.discoveryAtt = 0;
+    this.discoveryFocus = false;
+    this.attInit = false;
+    this.attentionLight.intensity = 0;
     this.worldProgress = 0;
     this.worldBase = null;
     this.prelude = -1;
@@ -887,6 +904,39 @@ export class PortalScene {
     this.camera.updateProjectionMatrix();
   };
 
+  /** Marches the camera's gaze ray against the heightfield (d=1 in-world). */
+  private gazeHitPoint(out: THREE.Vector3): boolean {
+    this.camera.getWorldDirection(this.tmpDir);
+    const o = this.camera.position;
+    let prevT = 0.5;
+    for (let t = 0.5; t <= 60; t += 1) {
+      const x = o.x + this.tmpDir.x * t;
+      const y = o.y + this.tmpDir.y * t;
+      const z = o.z + this.tmpDir.z * t;
+      if (y <= this.surfaceHeight(x, z, 1) + 0.05) {
+        let lo = prevT;
+        let hi = t;
+        for (let k = 0; k < 5; k++) {
+          const mid = (lo + hi) / 2;
+          const mx = o.x + this.tmpDir.x * mid;
+          const my = o.y + this.tmpDir.y * mid;
+          const mz = o.z + this.tmpDir.z * mid;
+          if (my <= this.surfaceHeight(mx, mz, 1) + 0.05) hi = mid;
+          else lo = mid;
+        }
+        out.set(o.x + this.tmpDir.x * hi, o.y + this.tmpDir.y * hi, o.z + this.tmpDir.z * hi);
+        return true;
+      }
+      prevT = t;
+    }
+    return false;
+  }
+
+  /** Touch / keyboard / hover attention for the discovery garment. */
+  setDiscoveryFocus(on: boolean) {
+    this.discoveryFocus = on;
+  }
+
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
@@ -932,6 +982,35 @@ export class PortalScene {
       this.camera.rotateX(-this.pointerSmooth.y * 0.14);
     }
 
+    // THE DISCOVERY: attention rests where the gaze lands; the first
+    // garment wakes as the visitor's looking finds it — not by scroll alone
+    if (this.crossing >= 1 && this.alcoves.length) {
+      const anchor0 = this.alcoves[0].anchor;
+      const hit = this.gazeHitPoint(this.tmpHit);
+      if (hit) {
+        if (!this.attInit) {
+          this.attPoint.copy(this.tmpHit);
+          this.attInit = true;
+        } else {
+          this.attPoint.lerp(this.tmpHit, 0.18);
+        }
+      }
+      const dz0 = this.camera.position.z - anchor0.z;
+      const inRange = dz0 > -2 && dz0 < 34;
+      let attTarget = 0;
+      if (hit && inRange) {
+        attTarget = clamp01(1 - (this.attPoint.distanceTo(anchor0) - 1.4) / 3.4);
+      }
+      if (this.discoveryFocus && inRange) attTarget = 1;
+      this.discoveryAtt += (attTarget - this.discoveryAtt) * (attTarget > this.discoveryAtt ? 0.045 : 0.025);
+      this.attentionLight.position.copy(this.attPoint);
+      this.attentionLight.position.y += 1.1;
+      this.attentionLight.intensity = hit ? 2.2 + this.discoveryAtt * 9 : Math.max(0, this.attentionLight.intensity - 0.08);
+    } else {
+      this.discoveryAtt *= 0.9;
+      this.attentionLight.intensity = 0;
+    }
+
     // the crease glints: a warm light rides the ridge ahead of the camera
     const sAhead = -this.camera.position.z + 11;
     const cx = this.creaseX(sAhead);
@@ -956,12 +1035,17 @@ export class PortalScene {
       const w = this.container.clientWidth || window.innerWidth;
       const h = this.container.clientHeight || window.innerHeight;
       this.camera.updateMatrixWorld();
-      const items: ProjectedItem[] = this.alcoves.map((a) => {
+      const items: ProjectedItem[] = this.alcoves.map((a, idx) => {
         const v = a.anchor.clone().project(this.camera);
         const dz = this.camera.position.z - a.anchor.z;
-        const opacity = clamp01((26 - dz) / 10) * clamp01((dz + 2.5) / 4.5) * (v.z < 1 ? 1 : 0);
+        let opacity = clamp01((26 - dz) / 10) * clamp01((dz + 2.5) / 4.5) * (v.z < 1 ? 1 : 0);
         const dist = this.camera.position.distanceTo(a.anchor);
-        const rise = clamp01((17 - dz) / 9);
+        const distRise = clamp01((17 - dz) / 9);
+        // THE DISCOVERY garment: scroll alone only half-raises it — dim and
+        // partially concealed; the visitor's attention completes the rise
+        const att = idx === 0 ? this.discoveryAtt : 0;
+        const rise = idx === 0 ? Math.max(Math.min(distRise, 0.45), att) : distRise;
+        if (idx === 0) opacity *= 0.55 + 0.45 * att;
         // lying in the fold → standing upright as you arrive alongside it
         const layBack = (1 - rise) * 62 * Math.max(0.35, a.normal.y);
         const yaw = (1 - rise) * -a.normal.x * 26;
@@ -973,6 +1057,7 @@ export class PortalScene {
           rise,
           tiltX: -layBack,
           tiltY: yaw,
+          attention: att,
         };
       });
       this.projectCallback(items);
