@@ -338,14 +338,14 @@ export function PortalExperience() {
           },
         })
           .to(hint, { autoAlpha: 0, duration: 0.06 }, 0)
-          .fromTo(chE, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.08)
-          .to(chE, { autoAlpha: 0, y: -28, duration: 0.06 }, 0.28)
-          .fromTo(chD, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.34)
-          .to(chD, { autoAlpha: 0, y: -28, duration: 0.06 }, 0.48)
-          .fromTo(chO, { autoAlpha: 0, y: 44 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.58)
-          .to(chO, { autoAlpha: 0, y: -30, duration: 0.06 }, 0.76)
-          .fromTo(chP, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.07 }, 0.78)
-          .to(chP, { autoAlpha: 0, y: -24, duration: 0.05 }, 0.9)
+          .fromTo(chE, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.06)
+          .to(chE, { autoAlpha: 0, y: -28, duration: 0.06 }, 0.3)
+          .fromTo(chD, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.32)
+          .to(chD, { autoAlpha: 0, y: -28, duration: 0.06 }, 0.52)
+          .fromTo(chO, { autoAlpha: 0, y: 44 }, { autoAlpha: 1, y: 0, duration: 0.08 }, 0.55)
+          .to(chO, { autoAlpha: 0, y: -30, duration: 0.06 }, 0.78)
+          .fromTo(chP, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 0.07 }, 0.8)
+          .to(chP, { autoAlpha: 0, y: -24, duration: 0.05 }, 0.92)
           .fromTo(ch3, { autoAlpha: 0, y: 40 }, { autoAlpha: 1, y: 0, duration: 0.1 }, 0.88);
       }, rootRef);
       ScrollTrigger.refresh();
@@ -727,12 +727,12 @@ export function PortalExperience() {
 
 const DESTINATIONS: { index: string; label: string; sub: string; p: number | null }[] = [
   { index: '01', label: 'The Aura Within', sub: 'Return to the beginning', p: null },
-  { index: '02', label: 'Discover Your Aura', sub: 'The winding approach', p: 0.04 },
-  { index: '03', label: 'Express Yourself', sub: 'First garments, close', p: 0.16 },
-  { index: '04', label: 'Define Your Presence', sub: 'Silhouettes in sequence', p: 0.42 },
-  { index: '05', label: 'Own Your Aura', sub: 'The emotional peak', p: 0.66 },
-  { index: '06', label: 'Infinite Possibilities', sub: 'Accessories and openness', p: 0.82 },
-  { index: '07', label: 'Infinite Aura', sub: 'The complete collection', p: 0.97 },
+  { index: '02', label: 'Discover Your Aura', sub: 'The winding approach', p: 0.035 },
+  { index: '03', label: 'Express Yourself', sub: 'First garments, close', p: 0.14 },
+  { index: '04', label: 'Define Your Presence', sub: 'Silhouettes in sequence', p: 0.4 },
+  { index: '05', label: 'Own Your Aura', sub: 'The emotional peak', p: 0.6 },
+  { index: '06', label: 'Infinite Possibilities', sub: 'Accessories and openness', p: 0.84 },
+  { index: '07', label: 'Infinite Aura', sub: 'The complete collection', p: 0.96 },
 ];
 
 function journeySegments() {
@@ -740,16 +740,16 @@ function journeySegments() {
   const vh = window.innerHeight / 100;
   const pre = ((isMob ? 340 : 300) - 100) * vh;
   const cr = (isMob ? 200 : 170) * vh;
-  const wo = 420 * vh;
+  const wo = 460 * vh;
   return { pre, cr, wo, total: pre + cr + wo };
 }
 
 function destinationAt(p: number) {
-  if (p < 0.1) return '02 · Discover Your Aura';
-  if (p < 0.36) return '03 · Express Yourself';
-  if (p < 0.58) return '04 · Define Your Presence';
-  if (p < 0.76) return '05 · Own Your Aura';
-  if (p < 0.9) return '06 · Infinite Possibilities';
+  if (p < 0.09) return '02 · Discover Your Aura';
+  if (p < 0.31) return '03 · Express Yourself';
+  if (p < 0.53) return '04 · Define Your Presence';
+  if (p < 0.79) return '05 · Own Your Aura';
+  if (p < 0.92) return '06 · Infinite Possibilities';
   return '07 · Infinite Aura®';
 }
 

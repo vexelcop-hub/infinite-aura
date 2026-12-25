@@ -286,9 +286,10 @@ export class PortalScene {
   private uCross = 0;
   private journeyPos = new THREE.Vector3(0, 3.55, 40);
   private journeyLook = new THREE.Vector3(0, 2.35, -32);
-  private journeyKeys: { u: number; pos: THREE.Vector3; look: THREE.Vector3 }[] = [];
-  private posTan: THREE.Vector3[] = [];
-  private lookTan: THREE.Vector3[] = [];
+  private journeyKeys: { u: number; arc: number; pos: THREE.Vector3; look: THREE.Vector3 }[] = [];
+  private arcPosTan: THREE.Vector3[] = [];
+  private arcLookTan: THREE.Vector3[] = [];
+  private scrollTan: number[] = [];
   private lastTime = performance.now();
   private foldGeo: THREE.BufferGeometry | null = null;
   private gridNX = 0;
@@ -825,6 +826,10 @@ export class PortalScene {
         [-20, 32, 1.25], [-24, 25, 0.95],
         [21, -6, 1.1], [-21, -16, 1.35], [19, -30, 1.2],
         [10.5, -44, 1.15],
+        // Milestone 19: two framing trees join the planting — one west of
+        // the pleat switchback as its backdrop, one beyond the eastern
+        // shoulder bend for depth on the final approach.
+        [-14, -52, 1.25], [26, -66, 1.3],
         [-26, -40, 1.4], [26, 36, 1.0], [-34, -62, 1.6], [34, -78, 1.5], [-18, -96, 1.3],
       ];
       const trunkGeo = new THREE.CylinderGeometry(0.09, 0.32, 3.6, 7);
@@ -1374,13 +1379,15 @@ export class PortalScene {
   }
 
   // ------------------------------------------------------------ the one journey path
-  // Camera and look-target follow a single monotone-cubic spline over the
-  // whole journey (u = scroll fraction). Position, velocity and orientation
-  // are continuous at every internal knot by construction — there are no
-  // segment hand-offs left to jump.
+  // Milestone 19: the route is designed in plan (x, z) as a walker meets
+  // the place, arc-length parameterized, then mapped from scroll by
+  // distance travelled (two-stage Hermite in evalJourney). Position,
+  // velocity and orientation are continuous at every key by construction
+  // — there are no segment hand-offs left to jump, and reverse scrolling
+  // retraces the same path exactly.
   private get preVh() { return this.isMobile ? 240 : 200; }
   private get crossVh() { return this.isMobile ? 200 : 170; }
-  private readonly worldVh = 420;
+  private readonly worldVh = 460;
 
   private scalarTangents(xs: number[], ys: number[], startScale = 0.9, endStop = true) {
     const n = xs.length;
@@ -1402,71 +1409,192 @@ export class PortalScene {
     return m;
   }
 
+  // Vector tangents for the journey spline: at each key the direction is
+  // the bisector of the incoming/outgoing secants — so the camera turns
+  // the way the plan route turns, with no per-axis sign flips — and the
+  // horizontal magnitude is the mean secant speed; the vertical
+  // component is the mean secant slope. The final key rests (tangent 0)
+  // so the journey settles to a stop; the first key keeps 0.9x secant.
+  private vectorTangents(ts: number[], P: THREE.Vector3[]) {
+    const n = P.length;
+    const T: THREE.Vector3[] = new Array(n);
+    const sec = (i: number) => {
+      const dt = Math.max(1e-6, ts[i + 1] - ts[i]);
+      return new THREE.Vector3((P[i + 1].x - P[i].x) / dt, (P[i + 1].y - P[i].y) / dt, (P[i + 1].z - P[i].z) / dt);
+    };
+    T[0] = sec(0).multiplyScalar(0.9);
+    T[n - 1] = new THREE.Vector3();
+    for (let i = 1; i < n - 1; i++) {
+      const vin = sec(i - 1);
+      const vout = sec(i);
+      const hin = Math.hypot(vin.x, vin.z);
+      const hout = Math.hypot(vout.x, vout.z);
+      if (hin < 1e-9 || hout < 1e-9) {
+        T[i] = new THREE.Vector3((vin.x + vout.x) / 2, (vin.y + vout.y) / 2, (vin.z + vout.z) / 2);
+        continue;
+      }
+      const thin = Math.atan2(vin.x, -vin.z);
+      const thout = Math.atan2(vout.x, -vout.z);
+      let d = thout - thin;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d <= -Math.PI) d += 2 * Math.PI;
+      if (Math.abs(Math.abs(d) - Math.PI) < 1e-6) {
+        const cy = vin.z * vout.x - vin.x * vout.z;
+        d = cy < 0 ? Math.PI : -Math.PI;
+      }
+      const thm = thin + d / 2;
+      const sh = (hin + hout) / 2;
+      T[i] = new THREE.Vector3(Math.sin(thm) * sh, (vin.y + vout.y) / 2, -Math.cos(thm) * sh);
+    }
+    return T;
+  }
+
   private buildJourneyKeys() {
     const total = this.preVh + this.crossVh + this.worldVh;
     this.uPre = this.preVh / total;
     this.uCross = (this.preVh + this.crossVh) / total;
     const startZ = this.isMobile ? 44 : 40;
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-    // world easing whose initial velocity matches the crossing's exit
-    // velocity (0.624 of segment average) and which settles to rest
-    const worldEase = (p: number) => {
-      const p2 = p * p;
-      const p3 = p2 * p;
-      return (2 * p3 - 3 * p2 + p) * 0.624 + (-2 * p3 + 3 * p2);
-    };
     // Eye height follows the ground the visitor walks on: every key from
     // the crossing onward sits a believable 1.75 m above the actual sheet
     // at its own (x, z), so the route rises and dips with valleys and
     // pleats instead of floating at a fixed altitude over them.
     const eyeAt = (x: number, z: number, h = 1.75) => this.surfaceHeight(x, z, 1) + h;
-    const worldPt = (p: number, x: number, lx: number, ly: number, ahead: number) => {
-      const z = lerp(-8, -93, worldEase(p));
-      return { u: this.uCross + p * (1 - this.uCross), pos: V(x, eyeAt(x, z), z), look: V(lx, ly, z - ahead) };
-    };
-    // Milestone 18 — the natural journey. One visitor route with three
-    // purposeful bends, each tied to a landmark (measured heading stays
-    // within -6 deg..+19 deg of forward; the M16/M17 keys swung
-    // -34 deg..+55 deg in a left-right slalom):
-    //  1. a single descending arc from the west overlook (-14, 7.5 m) to
-    //     the threshold (z=14.6) — the pavilion grows progressively with
-    //     its roof diagonal leading the eye; no forecourt swoop.
-    //  2. entry under the front fascia left of centre, drifting right
-    //     beneath the roof (crease and fins pass overhead-left), exiting
-    //     toward the first garment pocket and arcing around the Eclipse
-    //     niche on its east side at ~3 m (its bay mouth faces south-east).
-    //  3. one long curve east across the valley floor and the pleat
-    //     furrow near x=0 to the Raw Selvedge side, then settling back
-    //     to centre between the Signet/Chain pair and straightening
-    //     into the terminus. Gaze biases ~10-12 m ahead toward the next
-    //     garment or architectural feature; the path itself never
-    //     slaloms between pockets.
-    // Desktop and mobile share this same physical route (only the
-    // overlook start distance differs); scroll fractions differ.
-    this.journeyKeys = [
-      { u: 0, pos: V(-14, 7.5, startZ + 16), look: V(3, 4.0, -24) },
-      { u: this.uPre * 0.5, pos: V(-9.3, 5.1, lerp(startZ + 16, 14.6, 0.5)), look: V(-2, 4.4, -14) },
-      { u: this.uPre, pos: V(-7.6, 2.7, 14.6), look: V(-4.5, 4.4, -12) },
-      { u: (this.uPre + this.uCross) / 2, pos: V(-7.9, eyeAt(-7.9, 3.2, 1.95), 3.2), look: V(-8.5, 5.4, -18) },
-      { u: this.uCross, pos: V(-6.2, eyeAt(-6.2, -8, 1.8), -8), look: V(-5.0, 3.4, -24) },
-      worldPt(0.16, -3.35, -3.3, 1.6, 12.3),
-      worldPt(0.32, 0.2, -2.2, 2.0, 12.3),
-      worldPt(0.46, -0.2, -2.4, 1.9, 10.5),
-      worldPt(0.6, 1.4, 2.4, 2.0, 9.5),
-      worldPt(0.72, 1.3, 0.8, 2.0, 10),
-      worldPt(0.84, 0.9, 0.9, 2.0, 11.7),
-      worldPt(0.93, 0.3, -0.6, 2.2, 14.2),
-      worldPt(1, 0, 0, 2.6, 17),
+    // Milestone 19 — THE WORLD OF INFINITE AURA. The route is designed
+    // in plan first, as a walker meets the place, then mapped to scroll
+    // by distance travelled. A descending eastern arc brings the
+    // pavilion in across the plain; the crossing threads the roof from
+    // east-of-centre to mid-span and exits toward the first garment
+    // pocket; the world route then makes the journey's one true
+    // switchback — east around the Eclipse niche, west across the
+    // pleat furrow past Pivot and Raw, bending back east to Raw's side
+    // (the gaze rests on Raw through the turn), then along the eastern
+    // shoulder and around the final bend to settle between Signet and
+    // Chain straight into the terminus rise. Heading therefore varies
+    // widely (-58...+46 deg) but curvature stays gentle (min radius
+    // ~2.8 m) because every turn is laid out as a wide arc in plan.
+    type RK = { x: number; z: number; look: [number, number, number]; y: number; seg: 'pre' | 'cross' | 'world'; frac: number };
+    const raw: RK[] = [
+      { x: -14, z: startZ + 16, look: [3, 4.0, -24], y: 7.5, seg: 'pre', frac: 0 },
+      { x: -7, z: 40, look: [-1, 4.6, -14], y: 4.9, seg: 'pre', frac: 0.3 },
+      { x: 0, z: 31, look: [-1, 5, -14], y: 3.3, seg: 'pre', frac: 0.54 },
+      { x: 6, z: 23, look: [-2, 5.5, -14], y: eyeAt(6, 23, 2.4), seg: 'pre', frac: 0.71 },
+      { x: 8.5, z: 17, look: [-2, 5.5, -14], y: eyeAt(8.5, 17, 2.1), seg: 'pre', frac: 0.84 },
+      { x: 7.5, z: 8, look: [-2, 5, -16], y: eyeAt(7.5, 8, 1.85), seg: 'pre', frac: 1 },
+      { x: 5.5, z: -3, look: [-3, 4.4, -20], y: eyeAt(5.5, -3, 1.8), seg: 'cross', frac: 0.5 },
+      { x: -1, z: -13, look: [-4, 3.6, -27], y: eyeAt(-1, -13), seg: 'cross', frac: 1 },
+      { x: -3.5, z: -18.5, look: [-2, 3.8, -28], y: eyeAt(-3.5, -18.5), seg: 'world', frac: 0 },
+      { x: -5, z: -23, look: [-1, 3.2, -33], y: eyeAt(-5, -23), seg: 'world', frac: 0 },
+      { x: -2.5, z: -27, look: [-2, 2.4, -38], y: eyeAt(-2.5, -27), seg: 'world', frac: 0 },
+      { x: 1.6, z: -32.2, look: [-2, 2.2, -43], y: eyeAt(1.6, -32.2), seg: 'world', frac: 0 },
+      { x: 0.9, z: -34.8, look: [-2.8, 2, -50], y: eyeAt(0.9, -34.8), seg: 'world', frac: 0 },
+      { x: 0.6, z: -38.5, look: [-2.8, 2, -50], y: eyeAt(0.6, -38.5), seg: 'world', frac: 0 },
+      { x: 2.2, z: -41.5, look: [-3, 2, -52], y: eyeAt(2.2, -41.5), seg: 'world', frac: 0 },
+      { x: 2.2, z: -44.5, look: [-3.4, 1.9, -50], y: eyeAt(2.2, -44.5), seg: 'world', frac: 0 },
+      { x: 1, z: -48.5, look: [-1.5, 2.2, -60], y: eyeAt(1, -48.5), seg: 'world', frac: 0 },
+      { x: -1, z: -53, look: [-0.5, 2.2, -63], y: eyeAt(-1, -53), seg: 'world', frac: 0 },
+      { x: 1.5, z: -58, look: [3.4, 1.9, -64], y: eyeAt(1.5, -58), seg: 'world', frac: 0 },
+      { x: 5, z: -63, look: [2, 2.2, -74], y: eyeAt(5, -63), seg: 'world', frac: 0 },
+      { x: 8.5, z: -71, look: [0, 2.5, -82], y: eyeAt(8.5, -71), seg: 'world', frac: 0 },
+      { x: 7, z: -76, look: [-1, 2.2, -84], y: eyeAt(7, -76), seg: 'world', frac: 0 },
+      { x: 3, z: -79, look: [-2, 2, -87], y: eyeAt(3, -79), seg: 'world', frac: 0 },
+      { x: 1, z: -80.6, look: [-2.5, 2, -88], y: eyeAt(1, -80.6), seg: 'world', frac: 0 },
+      { x: -0.8, z: -82.8, look: [-2, 2, -90], y: eyeAt(-0.8, -82.8), seg: 'world', frac: 0 },
+      { x: -0.6, z: -85.8, look: [-1, 2, -95], y: eyeAt(-0.6, -85.8), seg: 'world', frac: 0 },
+      { x: 0, z: -88, look: [-1.2, 2, -98], y: eyeAt(0, -88), seg: 'world', frac: 0 },
+      { x: 0, z: -91, look: [-0.5, 2.2, -102], y: eyeAt(0, -91), seg: 'world', frac: 0 },
+      { x: 0, z: -94.5, look: [-0.3, 3, -107], y: eyeAt(0, -94.5), seg: 'world', frac: 0 },
+      { x: 0, z: -97, look: [0, 4, -112], y: eyeAt(0, -97), seg: 'world', frac: 0 },
     ];
-    const us = this.journeyKeys.map((k) => k.u);
-    const tx = this.scalarTangents(us, this.journeyKeys.map((k) => k.pos.x));
-    const ty = this.scalarTangents(us, this.journeyKeys.map((k) => k.pos.y));
-    const tz = this.scalarTangents(us, this.journeyKeys.map((k) => k.pos.z));
-    const lx = this.scalarTangents(us, this.journeyKeys.map((k) => k.look.x));
-    const ly = this.scalarTangents(us, this.journeyKeys.map((k) => k.look.y));
-    const lz = this.scalarTangents(us, this.journeyKeys.map((k) => k.look.z));
-    this.posTan = this.journeyKeys.map((_, i) => V(tx[i], ty[i], tz[i]));
-    this.lookTan = this.journeyKeys.map((_, i) => V(lx[i], ly[i], lz[i]));
+    const pts = raw.map((k) => V(k.x, k.y, k.z));
+    const looks = raw.map((k) => V(k.look[0], k.look[1], k.look[2]));
+    const n = raw.length;
+    // Two-pass arc-length parameterization: the position spline is built
+    // in distance space, so curvature is a property of the plan route,
+    // not of how the scroll happens to be sliced.
+    const evalH = (ts: number[], PT: THREE.Vector3[], LT: THREE.Vector3[], u: number, outP: THREE.Vector3, outL: THREE.Vector3) => {
+      let i = 0;
+      while (i < n - 2 && u > ts[i + 1]) i++;
+      const h = Math.max(1e-6, ts[i + 1] - ts[i]);
+      const t = clamp01((u - ts[i]) / h);
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const h00 = 2 * t3 - 3 * t2 + 1;
+      const h10 = t3 - 2 * t2 + t;
+      const h01 = -2 * t3 + 3 * t2;
+      const h11 = t3 - t2;
+      const pa = PT[i];
+      const pb = PT[i + 1];
+      const la = LT[i];
+      const lb = LT[i + 1];
+      outP.set(
+        h00 * pts[i].x + h10 * h * pa.x + h01 * pts[i + 1].x + h11 * h * pb.x,
+        h00 * pts[i].y + h10 * h * pa.y + h01 * pts[i + 1].y + h11 * h * pb.y,
+        h00 * pts[i].z + h10 * h * pa.z + h01 * pts[i + 1].z + h11 * h * pb.z,
+      );
+      outL.set(
+        h00 * looks[i].x + h10 * h * la.x + h01 * looks[i + 1].x + h11 * h * lb.x,
+        h00 * looks[i].y + h10 * h * la.y + h01 * looks[i + 1].y + h11 * h * lb.y,
+        h00 * looks[i].z + h10 * h * la.z + h01 * looks[i + 1].z + h11 * h * lb.z,
+      );
+    };
+    const arcFractions = (ts: number[], PT: THREE.Vector3[], LT: THREE.Vector3[]) => {
+      const N = 800;
+      const tmpP = new THREE.Vector3();
+      const tmpL = new THREE.Vector3();
+      const cum = [0];
+      const prev = pts[0].clone();
+      for (let s = 1; s <= N; s++) {
+        evalH(ts, PT, LT, s / N, tmpP, tmpL);
+        cum.push(cum[s - 1] + tmpP.distanceTo(prev));
+        prev.copy(tmpP);
+      }
+      const tot = cum[N];
+      const fr = ts.map((t) => {
+        const pos = t * N;
+        const i0 = Math.min(N - 1, Math.floor(pos));
+        const f = pos - i0;
+        return (cum[i0] * (1 - f) + cum[i0 + 1] * f) / tot;
+      });
+      return { fr, tot };
+    };
+    const chord = [0];
+    for (let i = 1; i < n; i++) chord.push(chord[i - 1] + pts[i - 1].distanceTo(pts[i]));
+    const tp = chord.map((c) => c / chord[n - 1]);
+    let PT = this.vectorTangents(tp, pts);
+    let LT = this.vectorTangents(tp, looks);
+    const pass1 = arcFractions(tp, PT, LT);
+    PT = this.vectorTangents(pass1.fr, pts);
+    LT = this.vectorTangents(pass1.fr, looks);
+    const pass2 = arcFractions(pass1.fr, PT, LT);
+    const arcFr = pass2.fr;
+    const totalArc = pass2.tot;
+    PT = this.vectorTangents(arcFr, pts);
+    LT = this.vectorTangents(arcFr, looks);
+    // Scroll anchors: prelude/crossing by segment fraction; the world by
+    // a composed walking-speed plan (metres per 100 vh of scroll) — slow
+    // through the roof exit and the pleat bend where garments wake,
+    // brisker on the open Raw/shoulder legs, settling at the terminus.
+    const WORLD_FROM = 7;
+    const speedFor = (i: number) => (i <= 11 ? 17 : i <= 15 ? 16 : i <= 17 ? 21 : i <= 27 ? 20 : 16);
+    const scrolls = raw.map((k) => {
+      if (k.seg === 'pre') return this.uPre * k.frac;
+      if (k.seg === 'cross') return this.uPre + (this.uCross - this.uPre) * k.frac;
+      return 0;
+    });
+    const vhCum = [0];
+    for (let i = WORLD_FROM; i < n - 1; i++) {
+      vhCum.push(vhCum[i - WORLD_FROM] + (((arcFr[i + 1] - arcFr[i]) * totalArc) / speedFor(i)) * 100);
+    }
+    const vhScale = this.worldVh / vhCum[vhCum.length - 1];
+    for (let k = 0; k < vhCum.length; k++) {
+      scrolls[WORLD_FROM + k] = this.uCross + (1 - this.uCross) * ((vhCum[k] * vhScale) / this.worldVh);
+    }
+    scrolls[WORLD_FROM] = this.uCross;
+    this.journeyKeys = pts.map((p, i) => ({ u: scrolls[i], arc: arcFr[i], pos: p, look: looks[i] }));
+    this.arcPosTan = PT;
+    this.arcLookTan = LT;
+    this.scrollTan = this.scalarTangents(scrolls, arcFr);
     this.evalJourney(0, this.journeyPos, this.journeyLook);
   }
 
@@ -1474,12 +1602,31 @@ export class PortalScene {
     const keys = this.journeyKeys;
     if (!keys.length) return;
     const u = clamp01(uRaw);
+    // Stage 1 — scroll fraction -> arc-length fraction: a monotone
+    // scalar Hermite over the key anchors. This is where the composed
+    // pacing lives.
     let i = 0;
     while (i < keys.length - 2 && u > keys[i + 1].u) i++;
     const a = keys[i];
     const b = keys[i + 1];
-    const h = Math.max(1e-6, b.u - a.u);
-    const t = clamp01((u - a.u) / h);
+    const hs = Math.max(1e-6, b.u - a.u);
+    const tsc = clamp01((u - a.u) / hs);
+    const ts2 = tsc * tsc;
+    const ts3 = ts2 * tsc;
+    const arc = clamp01(
+      (2 * ts3 - 3 * ts2 + 1) * a.arc +
+        (ts3 - 2 * ts2 + tsc) * hs * this.scrollTan[i] +
+        (-2 * ts3 + 3 * ts2) * b.arc +
+        (ts3 - ts2) * hs * this.scrollTan[i + 1],
+    );
+    // Stage 2 — arc-length fraction -> position/look: the plan route
+    // itself, arc-length parameterized in buildJourneyKeys.
+    let j = 0;
+    while (j < keys.length - 2 && arc > keys[j + 1].arc) j++;
+    const ka = keys[j];
+    const kb = keys[j + 1];
+    const h = Math.max(1e-6, kb.arc - ka.arc);
+    const t = clamp01((arc - ka.arc) / h);
     const t2 = t * t;
     const t3 = t2 * t;
     const h00 = 2 * t3 - 3 * t2 + 1;
@@ -1491,17 +1638,19 @@ export class PortalScene {
     // h10 here, forcing velocity to zero at each key; measured knot
     // velocity jumps were ~360-390 units/u. Restored in M18 — see README.)
     const h11 = t3 - t2;
-    const pa = this.posTan[i], pb = this.posTan[i + 1];
-    const la = this.lookTan[i], lb = this.lookTan[i + 1];
+    const pa = this.arcPosTan[j];
+    const pb = this.arcPosTan[j + 1];
+    const la = this.arcLookTan[j];
+    const lb = this.arcLookTan[j + 1];
     outPos.set(
-      h00 * a.pos.x + h10 * h * pa.x + h01 * b.pos.x + h11 * h * pb.x,
-      h00 * a.pos.y + h10 * h * pa.y + h01 * b.pos.y + h11 * h * pb.y,
-      h00 * a.pos.z + h10 * h * pa.z + h01 * b.pos.z + h11 * h * pb.z,
+      h00 * ka.pos.x + h10 * h * pa.x + h01 * kb.pos.x + h11 * h * pb.x,
+      h00 * ka.pos.y + h10 * h * pa.y + h01 * kb.pos.y + h11 * h * pb.y,
+      h00 * ka.pos.z + h10 * h * pa.z + h01 * kb.pos.z + h11 * h * pb.z,
     );
     outLook.set(
-      h00 * a.look.x + h10 * h * la.x + h01 * b.look.x + h11 * h * lb.x,
-      h00 * a.look.y + h10 * h * la.y + h01 * b.look.y + h11 * h * lb.y,
-      h00 * a.look.z + h10 * h * la.z + h01 * b.look.z + h11 * h * lb.z,
+      h00 * ka.look.x + h10 * h * la.x + h01 * kb.look.x + h11 * h * lb.x,
+      h00 * ka.look.y + h10 * h * la.y + h01 * kb.look.y + h11 * h * lb.y,
+      h00 * ka.look.z + h10 * h * la.z + h01 * kb.look.z + h11 * h * lb.z,
     );
   }
 

@@ -25,6 +25,56 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 19 — The World of Infinite Aura: A Route Designed in Plan
+
+M18 made the camera honest; M19 makes the journey a place you walk.
+The route is now designed first in plan (x, z) — 30 keys as a walker
+meets the site — arc-length parameterised (two-pass), then mapped from
+scroll by distance travelled: a monotone scalar Hermite carries scroll
+fraction to arc-length fraction, where the composed pacing lives, and
+the plan spline itself is evaluated in arc-length space with vector
+bisector tangents (direction = mid-angle of incoming/outgoing secants,
+magnitude = mean secant speed), so the camera turns the way the route
+turns. The standard Hermite end-basis from M18 is preserved; position,
+velocity and orientation remain continuous at every key and reverse
+scrolling retraces the path exactly.
+
+The walk: a descending eastern arc across the plain brings the
+pavilion in diagonally; the crossing threads the roof east-of-centre,
+drifting to mid-span beneath the crease, and exits toward the first
+garment pocket; the world route then makes the journey's one true
+switchback — east around the Eclipse niche, west across the pleat
+furrow past Pivot and Raw, bending back east so the gaze rests on Raw
+through the turn, then along the eastern shoulder and around a final
+bend to settle between Signet and Chain straight into the terminus
+rise. Every turn is laid out as a wide arc in plan, so heading varies
+widely (−58°…+46°) while curvature stays gentle. Pacing is by design,
+not by scroll slice: the world section is mapped from a walking-speed
+plan (slowest, 16 m/100 vh, through the roof exit and the pleat bend
+where garments wake; brisker 20–21 m/100 vh on the open Raw/shoulder
+legs; settling to rest at the terminus). Two framing trees join the
+planting (west of the switchback, beyond the shoulder bend).
+
+Verified against the production keys parsed from source (desktop +
+mobile independently): arc 174.2 m / 177.9 m, heading −58°…+46°,
+total variation ~639°, minimum turning radius 2.8 m / 2.9 m (at the
+pleat apex), knot velocity jump zero by construction (finite-difference
+probes across every key scale linearly to zero), z never reverses,
+minimum ground clearance 1.48 m, roof headroom ≥9.4 m, pitch −7°…+9°,
+speeds 9.6–32.8 m/100 vh (median ~20–22) with no stalls. Garment
+encounters (world p): Eclipse closest 3.2 m, seen from 16 m at
+p≈0.03, full rise ~0.12–0.20 (Ch03); Pivot 4.7 m, from 16 m at p≈0.25
+(Ch04); Raw 2.0 m, from 16 m at p≈0.43 with the gaze resting on it
+through the bend (Ch05); Signet 4.3 m and Chain 2.7 m from 16 m at
+p≈0.67–0.69, passing close near p≈0.83–0.88 (Ch06). Chapter beats and
+HUD destinations retimed to these encounters (Ch03 0.06–0.30, Ch04
+0.32–0.52, Ch05 0.55–0.78, Ch06 0.80–0.92, Ch07 from 0.88); world
+scroll lengthened 420→460 vh so the longer route keeps a composed
+pace. Catalogue, commerce, routes, Discovery behaviour, keyboard/
+touch/reduced-motion unchanged. Visual verification incomplete — no
+browser in the sandbox; the felt quality of the switchback and bends
+is unverified by rendered inspection.
+
 ## Milestone 18 — The Natural Journey: A Visitor Route, Not a Camera Spline
 
 The M16/M17 camera route was audited numerically against the production
