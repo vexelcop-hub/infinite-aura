@@ -14,7 +14,7 @@ interface CartCtx {
   isOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
-  add: (product: Product, size?: string, qty?: number) => void;
+  add: (product: Product, size?: string, qty?: number, opts?: { openDrawer?: boolean }) => void;
   remove: (productId: string, size: string) => void;
   setQty: (productId: string, size: string, qty: number) => void;
   clear: () => void;
@@ -25,13 +25,33 @@ const Ctx = createContext<CartCtx | null>(null);
 const KEY = 'infinite-aura-cart-v1';
 
 function load(): CartItem[] {
+  // Stored carts are untrusted: validate every entry (known product, real
+  // size, sane quantity), merge duplicates, clamp to the 1-9 rule.
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as CartItem[];
-    return Array.isArray(parsed)
-      ? parsed.filter((i) => PRODUCTS.some((p) => p.id === i.productId) && i.qty > 0)
-      : [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const byKey = new Map<string, CartItem>();
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue;
+      const { productId, size, qty } = entry as Partial<CartItem>;
+      const product =
+        typeof productId === 'string' ? PRODUCTS.find((p) => p.id === productId) : undefined;
+      if (!product) continue;
+      const s =
+        typeof size === 'string' && product.sizes.includes(size) ? size : product.defaultSize;
+      const q = typeof qty === 'number' && Number.isFinite(qty) ? Math.floor(qty) : 0;
+      if (q <= 0) continue;
+      const key = `${product.id}|${s}`;
+      const prev = byKey.get(key);
+      byKey.set(key, {
+        productId: product.id,
+        size: s,
+        qty: Math.min(9, (prev?.qty ?? 0) + q),
+      });
+    }
+    return [...byKey.values()];
   } catch {
     return [];
   }
@@ -61,30 +81,38 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const add = useCallback((product: Product, size?: string, qty = 1) => {
-    const s = size ?? product.defaultSize;
-    setItems((prev) => {
-      const found = prev.find((i) => i.productId === product.id && i.size === s);
-      if (found) {
-        return prev.map((i) =>
-          i.productId === product.id && i.size === s ? { ...i, qty: Math.min(9, i.qty + qty) } : i,
-        );
-      }
-      return [...prev, { productId: product.id, size: s, qty }];
-    });
-    setIsOpen(true);
-  }, []);
+  const add = useCallback(
+    (product: Product, size?: string, qty = 1, opts?: { openDrawer?: boolean }) => {
+      const s = size ?? product.defaultSize;
+      const addQty = Math.min(9, Math.max(1, Number.isFinite(qty) ? Math.floor(qty) : 1));
+      setItems((prev) => {
+        const found = prev.find((i) => i.productId === product.id && i.size === s);
+        if (found) {
+          return prev.map((i) =>
+            i.productId === product.id && i.size === s
+              ? { ...i, qty: Math.min(9, i.qty + addQty) }
+              : i,
+          );
+        }
+        return [...prev, { productId: product.id, size: s, qty: addQty }];
+      });
+      if (opts?.openDrawer !== false) setIsOpen(true);
+    },
+    [],
+  );
 
   const remove = useCallback((productId: string, size: string) => {
     setItems((prev) => prev.filter((i) => !(i.productId === productId && i.size === size)));
   }, []);
 
   const setQty = useCallback((productId: string, size: string, qty: number) => {
+    if (!Number.isFinite(qty)) return;
+    const q = Math.floor(qty);
     setItems((prev) =>
-      qty <= 0
+      q <= 0
         ? prev.filter((i) => !(i.productId === productId && i.size === size))
         : prev.map((i) =>
-            i.productId === productId && i.size === size ? { ...i, qty: Math.min(9, qty) } : i,
+            i.productId === productId && i.size === size ? { ...i, qty: Math.min(9, q) } : i,
           ),
     );
   }, []);

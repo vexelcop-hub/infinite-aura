@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, Truck, X } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -11,12 +11,45 @@ export function CartDrawer() {
   const progress = Math.min(1, subtotal / FREE_SHIPPING_THRESHOLD);
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
 
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  // Modal behaviour: Escape closes, Tab is trapped inside the drawer,
+  // focus lands on the close button on open and returns to the invoker.
   useEffect(() => {
+    if (!isOpen) return;
+    prevFocusRef.current = document.activeElement as HTMLElement | null;
+    drawerRef.current?.querySelector<HTMLElement>('[data-drawer-close]')?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeCart();
+      if (e.key === 'Escape') {
+        closeCart();
+        return;
+      }
+      if (e.key !== 'Tab' || !drawerRef.current) return;
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusable.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
-    if (isOpen) window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      prevFocusRef.current?.focus?.();
+    };
   }, [isOpen, closeCart]);
 
   return (
@@ -33,6 +66,7 @@ export function CartDrawer() {
             onClick={closeCart}
           />
           <motion.aside
+            ref={drawerRef}
             className="drawer"
             role="dialog"
             aria-modal="true"
@@ -46,7 +80,7 @@ export function CartDrawer() {
               <h2>
                 Your Bag <span>({count})</span>
               </h2>
-              <button type="button" className="icon-btn" onClick={closeCart} aria-label="Close bag">
+              <button type="button" className="icon-btn" data-drawer-close onClick={closeCart} aria-label="Close bag">
                 <X size={22} />
               </button>
             </div>

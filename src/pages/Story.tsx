@@ -6,12 +6,15 @@ import { navigate } from '../utils/router';
 
 export function Story() {
   useEffect(() => {
-    if (window.location.hash.includes('philosophy')) {
-      const t = window.setTimeout(() => {
+    const scrollToPhilosophy = () => {
+      if (!window.location.hash.includes('philosophy')) return;
+      window.setTimeout(() => {
         document.getElementById('philosophy')?.scrollIntoView({ behavior: 'smooth' });
       }, 380);
-      return () => window.clearTimeout(t);
-    }
+    };
+    scrollToPhilosophy();
+    window.addEventListener('hashchange', scrollToPhilosophy);
+    return () => window.removeEventListener('hashchange', scrollToPhilosophy);
   }, []);
 
   return (

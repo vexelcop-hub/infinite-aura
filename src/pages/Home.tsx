@@ -119,7 +119,6 @@ export function Home() {
               ref={heroImg}
               src="/images/hero.jpg"
               alt="Two models in oversized dark and olive outfits in a sunlit concrete space"
-              fetchPriority="high"
             />
             <p className="hero__caption">INFINITE AURA® — Campaign</p>
           </div>

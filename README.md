@@ -25,6 +25,58 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 26 — Frontend Completion & Quality Gate
+
+A pre-launch audit of every route, component and interaction, followed by
+fixes and a permanent automated gate. **67 unit/integration tests now pass**
+(`npm run quality` = lint + tests + production build), plus jsdom axe checks.
+Browser E2E (Playwright, 85 instances across 5 viewports) is configured and
+runs in GitHub Actions — it is honestly **not executed in this sandbox**
+(Chromium download is blocked by the egress allowlist; `--list` collects all
+85 cleanly, launch fails with "Executable doesn't exist").
+
+Defects found by audit and fixed:
+
+- **Router fragment bug:** Footer's Philosophy link (`#/story#philosophy`)
+  parsed as path `story#philosophy` and fell through to the portal home.
+  `parseRoute` now strips secondary fragments; Story also scrolls on
+  same-route hashchange. Regression-tested at unit and App level.
+- **Checkout honesty:** a valid submission previously produced a fake
+  "order confirmed, receipt emailed" screen with no backend. It now ends in
+  an honest preview notice (no payment taken, no order created, bag left
+  intact), payment copy no longer claims live redirects, and duplicate
+  submissions are guarded. Form labels are now properly associated
+  (`htmlFor`/ids) with errors wired via `aria-describedby`.
+- **Cart hardening:** stored carts are sanitised on load (unknown products
+  dropped, bogus sizes fall back, quantities merged and clamped 1–9);
+  `add`/`setQty` clamp and ignore non-finite quantities.
+- **Buy Now** no longer opens the drawer over the checkout page.
+- **Accessibility:** Shop heading order h1→h3 corrected (found by axe);
+  false `tablist` roles on filter chips/gallery thumbs replaced with
+  pressed/group semantics; size and payment radiogroups gained roving
+  tabindex + arrow keys; cart drawer got real modal focus management
+  (initial focus, Tab trap, focus return); accordion panels gained
+  `aria-controls`/regions; size-guide table gained `scope="col"`.
+- **Polish:** newsletter success no longer claims a subscription exists;
+  PDP free-shipping hint now accounts for quantity; removed the React 18
+  `fetchPriority` console warning, an unused Bodoni italic font load, dead
+  `.rating` CSS and a dead Header constant; quantity buttons 32px → 36px.
+
+Test coverage: router/format/catalogue integrity (incl. every referenced
+image must exist on disk), cart operations + persistence + corruption
+recovery, Shop filter/search/sort, PDP size/qty/gallery/BuyNow/404, drawer
+quantities/focus/Escape, checkout validation/shipping math/honest notice,
+header menu+search, newsletter honesty, App route smoke, and axe structural
+checks (jsdom cannot evaluate contrast — the CI browser suite reports those
+as annotations for design review rather than silently passing them).
+
+Performance measured, architecture preserved: initial JS 455 kB (153 kB
+gzip) with the 642 kB portal chunk still lazy-loaded only on the portal
+route; all new tooling is dev-only. Remaining backend dependencies are
+documented in code and the milestone report: payment processing, order
+creation/receipts, newsletter storage, and real social handles. Nothing
+about pricing, catalogue, placements or the journey changed.
+
 ## Milestone 25 — Beyond the Architectural Render
 
 The user inspected the live preview and named the problem: **B — architectural

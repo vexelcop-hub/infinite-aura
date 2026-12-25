@@ -116,13 +116,12 @@ export function Shop({
       </div>
 
       {/* mobile / tablet category chips */}
-      <div className="chip-row" role="tablist" aria-label="Filter by category">
+      <div className="chip-row" role="group" aria-label="Filter by category">
         {CATEGORIES.map((c) => (
           <button
             key={c}
             type="button"
-            role="tab"
-            aria-selected={activeCategory === c}
+            aria-pressed={activeCategory === c}
             className={`chip ${activeCategory === c ? 'chip--active' : ''}`}
             onClick={() => setActiveCategory(c)}
           >
@@ -134,7 +133,7 @@ export function Shop({
       <div className="shop-layout">
         <aside className="shop-side" aria-label="Product filters">
           <div className="shop-group shop-search">
-            <h3>Search</h3>
+            <h2>Search</h2>
             <Search size={16} aria-hidden />
             <label htmlFor="shop-search" className="sr-only">
               Search products
@@ -149,7 +148,7 @@ export function Shop({
           </div>
 
           <div className="shop-group">
-            <h3>Collection</h3>
+            <h2>Collection</h2>
             <div className="pill-list">
               <button
                 type="button"
@@ -174,7 +173,7 @@ export function Shop({
           </div>
 
           <div className="shop-group">
-            <h3>Category</h3>
+            <h2>Category</h2>
             <div className="pill-list">
               {CATEGORIES.map((c) => (
                 <button
@@ -227,7 +226,7 @@ export function Shop({
           {results.length === 0 ? (
             <div className="empty-state" role="status">
               <SearchX size={36} strokeWidth={1.4} />
-              <h3>No pieces match — yet</h3>
+              <h2>No pieces match — yet</h2>
               <p>Try a different category, collection or search term.</p>
               <button type="button" className="btn btn--dark" onClick={clearAll}>
                 Clear Filters

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { cloneElement, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Banknote, CheckCircle2, CreditCard, Info, Lock, Smartphone } from 'lucide-react';
+import { Banknote, CreditCard, Info, Lock, Smartphone } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from '../data/products';
 import { inr } from '../utils/format';
@@ -34,13 +34,13 @@ const PAY_OPTIONS: { id: PayMethod; title: string; desc: string; icon: React.Rea
   {
     id: 'upi',
     title: 'UPI — GPay, PhonePe, Paytm',
-    desc: 'Instant and free — you’ll be redirected to your UPI app to complete payment.',
+    desc: 'Instant payment via your UPI app — GPay, PhonePe or Paytm.',
     icon: <Smartphone size={20} />,
   },
   {
     id: 'card',
     title: 'Credit / Debit Card',
-    desc: 'Visa, Mastercard, RuPay & net banking via Razorpay — secure by design.',
+    desc: 'Visa, Mastercard, RuPay & net banking.',
     icon: <CreditCard size={20} />,
   },
   {
@@ -56,18 +56,26 @@ function Field({
   error,
   children,
   full,
+  htmlFor,
 }: {
   label: string;
   error?: string;
   children: React.ReactNode;
   full?: boolean;
+  htmlFor: string;
 }) {
+  const errorId = error ? `${htmlFor}-error` : undefined;
+  const control = error
+    ? cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+        'aria-describedby': errorId,
+      })
+    : children;
   return (
     <div className={`field ${full ? 'full' : ''}`}>
-      <label>{label}</label>
-      {children}
+      <label htmlFor={htmlFor}>{label}</label>
+      {control}
       {error && (
-        <p className="field-error" role="alert">
+        <p id={errorId} className="field-error" role="alert">
           {error}
         </p>
       )}
@@ -76,14 +84,16 @@ function Field({
 }
 
 export function Checkout() {
-  const { items, resolve, subtotal, clear, count } = useCart();
+  const { items, resolve, subtotal, count, openCart } = useCart();
   const [form, setForm] = useState<Form>(INITIAL);
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
   const [pay, setPay] = useState<PayMethod>('upi');
   const [placing, setPlacing] = useState(false);
-  const [orderId, setOrderId] = useState<string | null>(null);
-  const [placedTotal, setPlacedTotal] = useState(0);
-  const [placedCount, setPlacedCount] = useState(0);
+  // Milestone 26: no payment backend is connected, so a valid submission
+  // ends in an honest preview notice — never a fake order confirmation.
+  // The bag is deliberately left untouched (nothing was bought).
+  const [previewNotice, setPreviewNotice] = useState(false);
+  const payRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
   const total = subtotal + shipping;
@@ -108,20 +118,26 @@ export function Checkout() {
 
   const placeOrder = (e: React.FormEvent) => {
     e.preventDefault();
+    if (placing || previewNotice) return; // duplicate submissions are ignored
     if (!validate()) {
       document.querySelector('.checkout-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     setPlacing(true);
     window.setTimeout(() => {
-      const id = `IA-${Date.now().toString().slice(-6)}`;
-      setOrderId(id);
-      setPlacedTotal(total);
-      setPlacedCount(count);
-      clear();
       setPlacing(false);
+      setPreviewNotice(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 900);
+    }, 600);
+  };
+
+  const onPayKeyDown = (index: number) => (e: React.KeyboardEvent) => {
+    if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+    const next = (index + dir + PAY_OPTIONS.length) % PAY_OPTIONS.length;
+    setPay(PAY_OPTIONS[next].id);
+    payRefs.current[next]?.focus();
   };
 
   const summaryItems = useMemo(
@@ -132,7 +148,7 @@ export function Checkout() {
     [items, resolve],
   );
 
-  if (orderId) {
+  if (previewNotice) {
     return (
       <main>
         <div className="confirm">
@@ -142,30 +158,24 @@ export function Checkout() {
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 260, damping: 18 }}
           >
-            <CheckCircle2 size={40} />
+            <Info size={40} />
           </motion.div>
           <p className="eyebrow eyebrow--olive" style={{ justifyContent: 'center' }}>
-            Order placed
+            Preview checkout
           </p>
-          <h1 style={{ marginTop: 14 }}>It’s <span className="serif">yours now.</span></h1>
-          <p className="confirm__order">ORDER {orderId}</p>
+          <h1 style={{ marginTop: 14 }}>Not placed — <span className="serif">by design.</span></h1>
           <p>
-            Thank you, {form.name.split(' ')[0] || 'friend'}. Your order is confirmed — we’ll
-            email your receipt and tracking link to {form.email} as soon as your pieces leave
-            the studio.
-          </p>
-          <p>
-            <strong style={{ color: 'var(--obsidian)' }}>
-              {placedCount} {placedCount === 1 ? 'piece' : 'pieces'} · {inr(placedTotal)}
-            </strong>{' '}
-            · {PAY_OPTIONS.find((p) => p.id === pay)?.title.split('—')[0]}
+            INFINITE AURA is still in preview and no payment processor is connected yet — so
+            no payment was taken and no order was created. Your details validated locally,
+            exactly as a live checkout will. Your bag is untouched ({count}{' '}
+            {count === 1 ? 'piece' : 'pieces'} · {inr(total)}).
           </p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap', marginTop: 22 }}>
             <button type="button" className="btn btn--dark" onClick={() => navigate('/shop')}>
               Continue Shopping
             </button>
-            <button type="button" className="btn btn--ghost" onClick={() => navigate('/')}>
-              Back Home
+            <button type="button" className="btn btn--ghost" onClick={openCart}>
+              View your bag
             </button>
           </div>
         </div>
@@ -203,29 +213,29 @@ export function Checkout() {
                 <span className="checkout__step">1</span> Contact &amp; Delivery
               </h2>
               <div className="form-grid">
-                <Field label="Full name" error={errors.name}>
-                  <input value={form.name} onChange={set('name')} placeholder="Aarav Sharma" autoComplete="name" aria-invalid={!!errors.name} />
+                <Field label="Full name" htmlFor="co-name" error={errors.name}>
+                  <input id="co-name" value={form.name} onChange={set('name')} placeholder="Aarav Sharma" autoComplete="name" aria-invalid={!!errors.name} />
                 </Field>
-                <Field label="Mobile number" error={errors.phone}>
-                  <input value={form.phone} onChange={set('phone')} placeholder="98765 43210" inputMode="tel" autoComplete="tel" aria-invalid={!!errors.phone} />
+                <Field label="Mobile number" htmlFor="co-phone" error={errors.phone}>
+                  <input id="co-phone" value={form.phone} onChange={set('phone')} placeholder="98765 43210" inputMode="tel" autoComplete="tel" aria-invalid={!!errors.phone} />
                 </Field>
-                <Field label="Email address" error={errors.email} full>
-                  <input type="email" value={form.email} onChange={set('email')} placeholder="you@email.com" autoComplete="email" aria-invalid={!!errors.email} />
+                <Field label="Email address" htmlFor="co-email" error={errors.email} full>
+                  <input id="co-email" type="email" value={form.email} onChange={set('email')} placeholder="you@email.com" autoComplete="email" aria-invalid={!!errors.email} />
                 </Field>
-                <Field label="Address" error={errors.address} full>
-                  <input value={form.address} onChange={set('address')} placeholder="Flat, street, landmark…" autoComplete="street-address" aria-invalid={!!errors.address} />
+                <Field label="Address" htmlFor="co-address" error={errors.address} full>
+                  <input id="co-address" value={form.address} onChange={set('address')} placeholder="Flat, street, landmark…" autoComplete="street-address" aria-invalid={!!errors.address} />
                 </Field>
-                <Field label="City" error={errors.city}>
-                  <input value={form.city} onChange={set('city')} placeholder="Thiruvananthapuram" autoComplete="address-level2" aria-invalid={!!errors.city} />
+                <Field label="City" htmlFor="co-city" error={errors.city}>
+                  <input id="co-city" value={form.city} onChange={set('city')} placeholder="Thiruvananthapuram" autoComplete="address-level2" aria-invalid={!!errors.city} />
                 </Field>
-                <Field label="PIN code" error={errors.pincode}>
-                  <input value={form.pincode} onChange={set('pincode')} placeholder="695001" inputMode="numeric" autoComplete="postal-code" aria-invalid={!!errors.pincode} />
+                <Field label="PIN code" htmlFor="co-pincode" error={errors.pincode}>
+                  <input id="co-pincode" value={form.pincode} onChange={set('pincode')} placeholder="695001" inputMode="numeric" autoComplete="postal-code" aria-invalid={!!errors.pincode} />
                 </Field>
-                <Field label="State" error={errors.state}>
-                  <input value={form.state} onChange={set('state')} placeholder="Kerala" autoComplete="address-level1" aria-invalid={!!errors.state} />
+                <Field label="State" htmlFor="co-state" error={errors.state}>
+                  <input id="co-state" value={form.state} onChange={set('state')} placeholder="Kerala" autoComplete="address-level1" aria-invalid={!!errors.state} />
                 </Field>
-                <Field label="Order note (optional)">
-                  <input value={form.note} onChange={set('note')} placeholder="Delivery instructions…" />
+                <Field label="Order note (optional)" htmlFor="co-note">
+                  <input id="co-note" value={form.note} onChange={set('note')} placeholder="Delivery instructions…" />
                 </Field>
               </div>
             </section>
@@ -235,14 +245,17 @@ export function Checkout() {
                 <span className="checkout__step">2</span> Payment Method
               </h2>
               <div className="pay-options" role="radiogroup" aria-label="Payment method">
-                {PAY_OPTIONS.map((o) => (
+                {PAY_OPTIONS.map((o, i) => (
                   <button
                     key={o.id}
+                    ref={(el) => { payRefs.current[i] = el; }}
                     type="button"
                     role="radio"
+                    tabIndex={pay === o.id ? 0 : -1}
                     aria-checked={pay === o.id}
                     className={`pay-option ${pay === o.id ? 'pay-option--active' : ''}`}
                     onClick={() => setPay(o.id)}
+                    onKeyDown={onPayKeyDown(i)}
                   >
                     <span className="pay-option__radio" />
                     <span style={{ color: 'var(--olive)' }}>{o.icon}</span>
@@ -256,8 +269,9 @@ export function Checkout() {
               <div className="demo-note">
                 <Info size={18} />
                 <p>
-                  <strong>Before you place your order.</strong> Check the summary — items,
-                  shipping and total — then confirm. Your receipt will be emailed to you.
+                  <strong>Preview checkout.</strong> Check the summary — items, shipping and
+                  total — to see exactly how a live order will look. In this preview no
+                  payment is taken and no order is created.
                 </p>
               </div>
               <button type="submit" className="btn btn--dark btn--full" disabled={placing} style={{ marginTop: 26 }}>
@@ -302,7 +316,7 @@ export function Checkout() {
               </div>
               <div className="row">
                 <span>Taxes (included)</span>
-                <span>₹0</span>
+                <span>{inr(0)}</span>
               </div>
               <div className="row row--total">
                 <span>Total</span>

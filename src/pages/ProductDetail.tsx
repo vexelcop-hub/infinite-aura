@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
@@ -10,7 +10,7 @@ import {
   ShoppingBag,
   Truck,
 } from 'lucide-react';
-import { PRODUCTS, type Product } from '../data/products';
+import { FREE_SHIPPING_THRESHOLD, PRODUCTS, type Product } from '../data/products';
 import { useCart } from '../context/CartContext';
 import { inr } from '../utils/format';
 import { navigate, shopUrl } from '../utils/router';
@@ -18,9 +18,10 @@ import { ProductCard } from '../components/ProductCard';
 import { Reveal } from '../components/Reveal';
 
 function Accordion({ title, children, open, onToggle }: { title: string; children: React.ReactNode; open: boolean; onToggle: () => void }) {
+  const panelId = useId();
   return (
     <div className="accordion__item">
-      <button type="button" className="accordion__btn" onClick={onToggle} aria-expanded={open}>
+      <button type="button" className="accordion__btn" id={`${panelId}-btn`} onClick={onToggle} aria-expanded={open} aria-controls={panelId}>
         {title}
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.3 }}>
           <ChevronDown size={18} />
@@ -29,6 +30,9 @@ function Accordion({ title, children, open, onToggle }: { title: string; childre
       <AnimatePresence initial={false}>
         {open && (
           <motion.div
+            id={panelId}
+            role="region"
+            aria-labelledby={`${panelId}-btn`}
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -52,6 +56,7 @@ export function ProductDetail({ id }: { id: string }) {
   const [qty, setQtyLocal] = useState(1);
   const [showGuide, setShowGuide] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>('details');
+  const sizeRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     setImgIndex(0);
@@ -86,6 +91,17 @@ export function ProductDetail({ id }: { id: string }) {
     );
   }
 
+  const onSizeKeyDown = (index: number) => (e: React.KeyboardEvent) => {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const next = (index + dir + product.sizes.length) % product.sizes.length;
+    setSize(product.sizes[next]);
+    setSizeError(false);
+    sizeRefs.current[next]?.focus();
+  };
+  const tabbableSize = size ?? product.sizes[0];
+
   const off = product.compareAt ? Math.round(((product.compareAt - product.price) / product.compareAt) * 100) : 0;
   const needsSize = product.sizes.length > 1;
 
@@ -95,7 +111,8 @@ export function ProductDetail({ id }: { id: string }) {
       document.getElementById('size-options')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    add(product, size ?? product.defaultSize, qty);
+    // Buy Now goes straight to checkout — the drawer must not open over it.
+    add(product, size ?? product.defaultSize, qty, { openDrawer: !buyNow });
     if (buyNow) navigate('/checkout');
   };
 
@@ -132,13 +149,12 @@ export function ProductDetail({ id }: { id: string }) {
             {product.badge && <span className="tag tag--dark">{product.badge}</span>}
             {off > 0 && <span className="tag tag--olive">−{off}% today</span>}
           </div>
-          <div className="pdp__thumbs" role="tablist" aria-label="Product images">
+          <div className="pdp__thumbs" role="group" aria-label="Product images">
             {product.gallery.map((g, i) => (
               <button
                 key={g + i}
                 type="button"
-                role="tab"
-                aria-selected={imgIndex === i}
+                aria-pressed={imgIndex === i}
                 aria-label={`View image ${i + 1}`}
                 className={`pdp__thumb ${imgIndex === i ? 'pdp__thumb--active' : ''}`}
                 onClick={() => setImgIndex(i)}
@@ -165,7 +181,7 @@ export function ProductDetail({ id }: { id: string }) {
             </p>
             {off > 0 && <span className="tag tag--olive" style={{ position: 'static' }}>Save {off}%</span>}
           </div>
-          <p className="pdp__tax">MRP inclusive of all taxes · EMI &amp; COD at checkout</p>
+          <p className="pdp__tax">MRP inclusive of all taxes</p>
 
           <p className="pdp__desc">{product.description}</p>
 
@@ -182,17 +198,20 @@ export function ProductDetail({ id }: { id: string }) {
               )}
             </div>
             <div className="size-row" role="radiogroup" aria-label="Choose a size" aria-invalid={sizeError}>
-              {product.sizes.map((s) => (
+              {product.sizes.map((s, i) => (
                 <button
                   key={s}
+                  ref={(el) => { sizeRefs.current[i] = el; }}
                   type="button"
                   role="radio"
+                  tabIndex={s === tabbableSize ? 0 : -1}
                   aria-checked={size === s}
                   className={`size-btn ${size === s ? 'size-btn--active' : ''}`}
                   onClick={() => {
                     setSize(s);
                     setSizeError(false);
                   }}
+                  onKeyDown={onSizeKeyDown(i)}
                 >
                   {s}
                 </button>
@@ -216,10 +235,10 @@ export function ProductDetail({ id }: { id: string }) {
                   <table>
                     <thead>
                       <tr>
-                        <th>Size</th>
-                        <th>Chest</th>
-                        <th>Length</th>
-                        <th>Shoulder</th>
+                        <th scope="col">Size</th>
+                        <th scope="col">Chest</th>
+                        <th scope="col">Length</th>
+                        <th scope="col">Shoulder</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -248,7 +267,7 @@ export function ProductDetail({ id }: { id: string }) {
               </button>
             </div>
             <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>
-              {product.price >= 4999 ? 'Qualifies for free shipping' : `Add ${inr(4999 - product.price)} more for free shipping`}
+              {product.price * qty >= FREE_SHIPPING_THRESHOLD ? 'Qualifies for free shipping' : `Add ${inr(FREE_SHIPPING_THRESHOLD - product.price * qty)} more for free shipping`}
             </span>
           </div>
 

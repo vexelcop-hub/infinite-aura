@@ -35,8 +35,11 @@ export function Newsletter() {
           <div className="newsletter__done" role="status">
             <CheckCircle2 size={26} />
             <div>
-              <strong>You’re in.</strong>
-              <p>Welcome to the Inner Circle — we’ll write to {email.trim()} when something new lands.</p>
+              <strong>Thank you for your interest.</strong>
+              <p>
+                The Inner Circle list isn’t connected yet — this preview can’t subscribe{' '}
+                {email.trim()} or email you. It opens with the live store.
+              </p>
             </div>
           </div>
         ) : (

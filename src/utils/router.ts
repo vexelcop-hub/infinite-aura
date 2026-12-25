@@ -7,7 +7,10 @@ export type Route =
   | { name: 'story' };
 
 export function parseRoute(hash: string): Route {
-  const raw = hash.replace(/^#/, '') || '/';
+  // Strip any secondary fragment (#/story#philosophy): the router owns the
+  // first '#', in-page anchors live after the second. Without this the
+  // segment parses as 'story#philosophy' and falls through to home.
+  const raw = (hash.replace(/^#/, '') || '/').split('#')[0] || '/';
   const [path, qs] = raw.split('?');
   const params = new URLSearchParams(qs ?? '');
   const segments = path.split('/').filter(Boolean);

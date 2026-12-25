@@ -352,8 +352,6 @@ h1, h2, h3, .display { font-family: var(--font-head); }
 .product-meta__top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .product-meta .eyebrow { font-size: 10px; }
 .product-meta .eyebrow::before { display: none; }
-.rating { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--olive); white-space: nowrap; }
-.rating__count { color: var(--ink-40); font-weight: 500; }
 .product-name {
   font-family: var(--font-head); font-weight: 700; font-size: 1.08rem; text-align: left;
   margin-top: 6px; line-height: 1.25; letter-spacing: -0.01em;
@@ -506,7 +504,7 @@ h1, h2, h3, .display { font-family: var(--font-head); }
 .qty {
   display: inline-flex; align-items: center; border: 1px solid var(--line);
 }
-.qty button { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.qty button { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; }
 .qty button:hover { background: var(--obsidian); color: var(--bone); }
 .qty span { min-width: 28px; text-align: center; font-weight: 700; font-size: 14px; }
 .drawer__foot { padding: 20px 24px 24px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; background: var(--bone); }
@@ -557,7 +555,7 @@ h1, h2, h3, .display { font-family: var(--font-head); }
   max-width: var(--wrap); margin: 0 auto; width: 100%; align-items: start;
 }
 .shop-side { position: sticky; top: calc(var(--header-h) + 24px); display: flex; flex-direction: column; gap: 34px; }
-.shop-group h3 { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-60); margin-bottom: 14px; font-family: var(--font-body); font-weight: 700; }
+.shop-group h2 { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-60); margin-bottom: 14px; font-family: var(--font-body); font-weight: 700; }
 .pill-list { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .side-link {
   font-size: 15px; font-weight: 600; padding: 6px 0; color: var(--ink-60);
@@ -592,7 +590,7 @@ h1, h2, h3, .display { font-family: var(--font-head); }
   border: 1px dashed var(--ink-40); padding: 64px 28px; text-align: center;
   display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--ink-60);
 }
-.empty-state h3 { font-size: 1.4rem; color: var(--obsidian); text-transform: uppercase; letter-spacing: -0.01em; }
+.empty-state h2 { font-size: 1.4rem; color: var(--obsidian); text-transform: uppercase; letter-spacing: -0.01em; }
 
 /* ============ product detail ============ */
 .crumbs {

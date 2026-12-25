@@ -4,12 +4,6 @@ import { Menu, Search, ShoppingBag, X } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { navigate, shopUrl, type Route } from '../utils/router';
 
-const LINKS = [
-  { label: 'Collections', href: '#collections', route: 'home' },
-  { label: 'Shop', href: '#/shop', route: 'shop' },
-  { label: 'Our Story', href: '#/story', route: 'story' },
-];
-
 export function Header({ route }: { route: Route }) {
   const { count, openCart } = useCart();
   const [scrolled, setScrolled] = useState(false);
@@ -61,6 +55,7 @@ export function Header({ route }: { route: Route }) {
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={menuOpen}
+            aria-controls="mobile-nav"
           >
             {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -103,6 +98,7 @@ export function Header({ route }: { route: Route }) {
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="Search products"
               aria-expanded={searchOpen}
+              aria-controls="header-search"
             >
               <Search size={20} />
             </button>
@@ -129,6 +125,7 @@ export function Header({ route }: { route: Route }) {
         <AnimatePresence>
           {searchOpen && (
             <motion.form
+              id="header-search"
               className="header-search"
               onSubmit={submitSearch}
               initial={{ height: 0, opacity: 0 }}
@@ -156,6 +153,7 @@ export function Header({ route }: { route: Route }) {
         <AnimatePresence>
           {menuOpen && (
             <motion.nav
+              id="mobile-nav"
               className="mobile-nav"
               aria-label="Mobile"
               initial={{ height: 0, opacity: 0 }}
@@ -172,8 +170,7 @@ export function Header({ route }: { route: Route }) {
               <button type="button" onClick={() => navigate('/story')}>
                 Our Story <span>03</span>
               </button>
-              {LINKS.length > 0 &&
-                ['streetwear', 'gym', 'denim', 'accessories'].map((c) => (
+              {['streetwear', 'gym', 'denim', 'accessories'].map((c) => (
                   <button
                     key={c}
                     type="button"

@@ -14,7 +14,6 @@ import '@fontsource/bodoni-moda/600.css';
 import '@fontsource/bodoni-moda/700.css';
 import '@fontsource/bodoni-moda/800.css';
 import '@fontsource/bodoni-moda/600-italic.css';
-import '@fontsource/bodoni-moda/700-italic.css';
 import './styles.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
