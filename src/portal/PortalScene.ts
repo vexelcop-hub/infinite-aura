@@ -780,7 +780,10 @@ export class PortalScene {
         const h = this.terrainHeight(wx, wz);
         tp.setY(vi, h);
         const n = 0.5 + 0.5 * Math.sin(wx * 0.09 + wz * 0.05) * Math.sin(wx * 0.027 - wz * 0.041 + 2.0);
-        cTmp.lerpColors(cGrass, cDry, n);
+        const n2 = 0.5 + 0.5 * Math.sin(wx * 0.33 + wz * 0.21) * Math.sin(wx * 0.19 - wz * 0.27);
+        cTmp.lerpColors(cGrass, cDry, Math.min(1, n * 0.75 + n2 * 0.35));
+        const slope = Math.hypot(this.terrainHeight(wx + 1.5, wz) - h, this.terrainHeight(wx, wz + 1.5) - h);
+        cTmp.lerp(cEarth, Math.min(1, Math.max(0, (slope - 0.35) * 1.6)) * 0.5);
         const siteD = Math.hypot(Math.max(Math.abs(wx) - 30, 0), wz > 55 ? wz - 55 : (wz < -50 ? -50 - wz : 0));
         const siteF = smooth((siteD - 4) / 36);
         cTmp.lerp(cEarth, (1 - siteF) * 0.55);
@@ -798,62 +801,98 @@ export class PortalScene {
       this.scene.add(terrain);
     }
 
-    // Composed vegetation: a few distinctive trees framing the roof,
-    // shrub clusters where planting meets the terraces/foundations, and
-    // instanced grass with a subtle wind sway. Deterministic scatter.
+    // Composed vegetation (M16): clustered trees with tapered trunks,
+    // three instanced branches each and six irregular canopy blobs along
+    // them; shrubs in natural clusters at the terraces/foundations; grass
+    // with density clearings and non-uniform tuft silhouettes. All placed
+    // on the actual ground height (terrain, or sheet where inside it).
     {
       const rand = mulberry32(777);
       const dummy = new THREE.Object3D();
       const cGreen = new THREE.Color();
+      const upV = new THREE.Vector3(0, 1, 0);
       const treePts: [number, number, number][] = [
-        [19, 22, 1.5], [-20, 34, 1.25], [21, -6, 1.1], [-21, -16, 1.35], [19, -30, 1.2],
-        [-26, -40, 1.4], [26, 34, 1.0], [-34, -62, 1.6], [34, -78, 1.5], [-18, -96, 1.3],
+        [19, 24, 1.45], [22.5, 19, 1.05], [16.5, 15, 0.85],
+        [-20, 32, 1.25], [-24, 25, 0.95],
+        [21, -6, 1.1], [-21, -16, 1.35], [19, -30, 1.2],
+        [10.5, -44, 1.15],
+        [-26, -40, 1.4], [26, 36, 1.0], [-34, -62, 1.6], [34, -78, 1.5], [-18, -96, 1.3],
       ];
-      const trunkGeo = new THREE.CylinderGeometry(0.13, 0.3, 3.4, 7);
-      trunkGeo.translate(0, 1.7, 0);
-      const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), roughness: 1.0 }), treePts.length);
-      const canopyGeo = new THREE.IcosahedronGeometry(1.7, 1);
-      const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.3 }), treePts.length * 3);
-      const blobs: [number, number, number][] = [[0, 4.7, 0], [1.25, 3.9, 0.45], [-1.15, 4.05, -0.35]];
-      let ci = 0;
+      const trunkGeo = new THREE.CylinderGeometry(0.09, 0.32, 3.6, 7);
+      trunkGeo.translate(0, 1.8, 0);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), roughness: 1.0 });
+      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePts.length);
+      const branchGeo = new THREE.CylinderGeometry(0.035, 0.09, 1, 6);
+      branchGeo.translate(0, 0.5, 0);
+      const branches = new THREE.InstancedMesh(branchGeo, trunkMat, treePts.length * 3);
+      const canopyGeo = new THREE.IcosahedronGeometry(1.5, 1);
+      const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.3 }), treePts.length * 6);
+      let bi = 0; let ci = 0;
       treePts.forEach(([tx, tz, ts], ti) => {
-        const ty = this.terrainHeight(tx, tz) - 0.05;
+        const inSheet = Math.abs(tx) < 15 && tz < 48 && tz > -112;
+        const ty = inSheet ? this.surfaceHeight(tx, tz, 1) - 0.08 : this.terrainHeight(tx, tz) - 0.05;
+        const thick = 0.8 + rand() * 0.7; const hVar = 0.85 + rand() * 0.45;
         dummy.position.set(tx, ty, tz);
-        dummy.rotation.set((rand() - 0.5) * 0.08, rand() * Math.PI, (rand() - 0.5) * 0.08);
-        dummy.scale.set(ts, ts, ts); dummy.updateMatrix();
+        dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI, (rand() - 0.5) * 0.1);
+        dummy.scale.set(ts * thick, ts * hVar, ts * thick); dummy.updateMatrix();
         trunks.setMatrixAt(ti, dummy.matrix);
-        for (const [ox, oy, oz] of blobs) {
-          dummy.position.set(tx + ox * ts, ty + oy * ts, tz + oz * ts);
-          dummy.rotation.set(rand() * 0.6, rand() * Math.PI, rand() * 0.6);
-          dummy.scale.set(ts * (1.25 + rand() * 0.3), ts * 0.82, ts * (1.25 + rand() * 0.3));
-          dummy.updateMatrix();
-          canopies.setMatrixAt(ci, dummy.matrix);
-          cGreen.setHSL(0.26 + rand() * 0.04, 0.32 + rand() * 0.15, 0.3 + rand() * 0.12);
-          canopies.setColorAt(ci, cGreen);
-          ci++;
+        const topY = ty + 3.3 * ts * hVar;
+        for (let b = 0; b < 3; b++) {
+          const az = (b / 3) * Math.PI * 2 + rand() * 1.2;
+          const tilt = 0.55 + rand() * 0.45;
+          const dir = new THREE.Vector3(Math.cos(az) * Math.sin(tilt), Math.cos(tilt), Math.sin(az) * Math.sin(tilt)).normalize();
+          const blen = (1.7 + rand() * 0.9) * ts;
+          const start = new THREE.Vector3(tx + (rand() - 0.5) * 0.2, topY - rand() * 0.7 * ts, tz + (rand() - 0.5) * 0.2);
+          dummy.position.copy(start);
+          dummy.quaternion.setFromUnitVectors(upV, dir);
+          dummy.scale.set(thick, blen, thick); dummy.updateMatrix();
+          branches.setMatrixAt(bi++, dummy.matrix);
+          dummy.quaternion.identity();
+          for (let q = 0; q < 2; q++) {
+            const along = q === 0 ? blen * 0.62 : blen * 0.98;
+            dummy.position.set(
+              start.x + dir.x * along + (rand() - 0.5) * 0.7 * ts,
+              start.y + dir.y * along + (rand() - 0.5) * 0.4 * ts,
+              start.z + dir.z * along + (rand() - 0.5) * 0.7 * ts,
+            );
+            dummy.rotation.set(rand() * 0.8, rand() * Math.PI, rand() * 0.8);
+            const cs = ts * (0.75 + rand() * 0.75);
+            dummy.scale.set(cs * (1.1 + rand() * 0.5), cs * (0.62 + rand() * 0.3), cs * (1.1 + rand() * 0.5));
+            dummy.updateMatrix();
+            canopies.setMatrixAt(ci, dummy.matrix);
+            cGreen.setHSL(0.25 + rand() * 0.05, 0.3 + rand() * 0.18, 0.26 + rand() * 0.16);
+            canopies.setColorAt(ci, cGreen);
+            ci++;
+          }
         }
       });
-      trunks.castShadow = true; canopies.castShadow = true; canopies.receiveShadow = true;
-      trunks.instanceMatrix.needsUpdate = true; canopies.instanceMatrix.needsUpdate = true;
+      branches.count = bi; canopies.count = ci;
+      trunks.castShadow = true; branches.castShadow = true; canopies.castShadow = true; canopies.receiveShadow = true;
+      for (const m of [trunks, branches, canopies]) m.instanceMatrix.needsUpdate = true;
       if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-      this.scene.add(trunks, canopies);
+      this.scene.add(trunks, branches, canopies);
 
+      const shrubCenters: [number, number][] = [[-22, 20], [23, 6], [-22, -24], [18, -38], [-19, -58], [22, -70], [-23, -84]];
       const shrubs = new THREE.InstancedMesh(
         new THREE.IcosahedronGeometry(0.55, 1),
         new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.25 }),
-        44,
+        shrubCenters.length * 8,
       );
-      for (let i = 0; i < 44; i++) {
-        const side = i % 2 === 0 ? -1 : 1;
-        const sx = side * (21.5 + rand() * 3);
-        const sz = 26 - i * 1.45 + (rand() - 0.5) * 2;
-        dummy.position.set(sx, this.terrainHeight(sx, sz) + 0.18, sz);
-        dummy.rotation.set(0, rand() * Math.PI, 0);
-        const ss = 0.8 + rand() * 1.1;
-        dummy.scale.set(ss, ss * 0.62, ss); dummy.updateMatrix();
-        shrubs.setMatrixAt(i, dummy.matrix);
-        cGreen.setHSL(0.27 + rand() * 0.03, 0.35, 0.26 + rand() * 0.1);
-        shrubs.setColorAt(i, cGreen);
+      let si = 0;
+      for (const [sx0, sz0] of shrubCenters) {
+        for (let i = 0; i < 8; i++) {
+          const sx = sx0 + (rand() - 0.5) * 7; const sz = sz0 + (rand() - 0.5) * 7;
+          const inSheet = Math.abs(sx) < 15 && sz < 48 && sz > -112;
+          const sy = (inSheet ? this.surfaceHeight(sx, sz, 1) : this.terrainHeight(sx, sz)) + 0.16;
+          dummy.position.set(sx, sy, sz);
+          dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+          dummy.scale.set(0.8 + rand() * 1.3, 0.45 + rand() * 0.5, 0.8 + rand() * 1.3);
+          dummy.updateMatrix();
+          shrubs.setMatrixAt(si, dummy.matrix);
+          cGreen.setHSL(0.26 + rand() * 0.05, 0.32 + rand() * 0.14, 0.24 + rand() * 0.13);
+          shrubs.setColorAt(si, cGreen);
+          si++;
+        }
       }
       shrubs.instanceMatrix.needsUpdate = true;
       if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
@@ -873,15 +912,21 @@ export class PortalScene {
       const grassMax = this.isMobile ? 900 : 2200;
       const grass = new THREE.InstancedMesh(grassGeo, grassMat, grassMax);
       let placed = 0; let attempts = 0;
-      while (placed < grassMax && attempts < grassMax * 5) {
+      while (placed < grassMax && attempts < grassMax * 6) {
         attempts++;
-        const gx = -48 + rand() * 96; const gz = -85 + rand() * 145;
+        let gx = -48 + rand() * 96; let gz = -85 + rand() * 145;
+        if (placed % 3 === 0) {
+          const tp2 = treePts[Math.floor(rand() * treePts.length)];
+          gx = tp2[0] + (rand() - 0.5) * 9; gz = tp2[1] + (rand() - 0.5) * 9;
+        }
         if (Math.abs(gx) < 16.5 && gz > -112 && gz < 48) continue;
         if (Math.abs(gx) < 11 && gz > -16) continue;
+        const patch = Math.sin(gx * 0.08 + 1.3) * Math.sin(gz * 0.06 - 0.7);
+        if (patch < -0.45 && rand() < 0.75) continue;
         dummy.position.set(gx, this.terrainHeight(gx, gz) - 0.02, gz);
         dummy.rotation.set(0, rand() * Math.PI, (rand() - 0.5) * 0.25);
-        const gs = 0.7 + rand() * 1.1;
-        dummy.scale.set(gs, gs * (0.8 + rand() * 0.7), gs); dummy.updateMatrix();
+        dummy.scale.set(0.6 + rand() * 1.5, 0.6 + rand() * 1.1, 0.6 + rand() * 1.5);
+        dummy.updateMatrix();
         grass.setMatrixAt(placed, dummy.matrix);
         cGreen.setHSL(0.24 + rand() * 0.06, 0.38, 0.3 + rand() * 0.16);
         grass.setColorAt(placed, cGreen);
@@ -1315,16 +1360,27 @@ export class PortalScene {
     // leading lines, Fold against the ridge), approach (threshold edge in the
     // foreground), crossing (right of the lip, looking up-left at the rib and
     // spine), garment three-quarter (first niche framed inside its valley).
+    // Milestone 16 — the wandering route. Position and look are composed
+    // together per turn (never a lateral offset on a straight line):
+    //  1. establishing wide from the west clearing, roof diagonal in frame;
+    //  2. a long rightward swing across the forecourt (turn one), then back
+    //     left into an angled pavilion approach;
+    //  3. under the lip, swinging right while looking up-left at rib/fins;
+    //  4. a left pocket alongside the first niche (garment three-quarter);
+    //  5. a rightward clearing sweep revealing the pleat-zone garment;
+    //  6. alternating valley swings to the Details pocket and terminus.
+    // Lateral excursions stay within |x| <= 6.5 where the sheet is low, so
+    // the spline never clips the valleys it travels through.
     this.journeyKeys = [
-      { u: 0, pos: V(-9.5, 6.8, startZ + 16), look: V(2.5, 4.2, -26) },
-      { u: this.uPre * 0.45, pos: V(-5.2, 4.4, lerp(startZ + 16, baseZ, 0.45)), look: V(1.2, 3.4, -16) },
-      { u: this.uPre, pos: V(-1.6, 2.7, baseZ), look: V(0.6, 3.2, -5) },
-      { u: (this.uPre + this.uCross) / 2, pos: V(1.5, 2.15, (baseZ - 8) / 2), look: V(-2.2, 3.6, -20) },
-      { u: this.uCross, pos: V(0.7, 2.05, -8), look: V(-2.6, 2.2, -36) },
-      worldPt(0.18, -1.1, 2.0, -2.9, 2.1, 17),
-      worldPt(0.38, -0.7, 2.05, -1.0, 2.3, 18),
-      worldPt(0.58, 0.5, 2.2, 0.7, 2.45, 18),
-      worldPt(0.78, -0.3, 2.1, -0.4, 2.32, 17),
+      { u: 0, pos: V(-14, 7.5, startZ + 16), look: V(3, 4.0, -24) },
+      { u: this.uPre * 0.45, pos: V(6.5, 4.2, lerp(startZ + 16, baseZ, 0.45)), look: V(-3, 3.6, -10) },
+      { u: this.uPre, pos: V(-2, 2.7, baseZ), look: V(0.5, 3.4, -6) },
+      { u: (this.uPre + this.uCross) / 2, pos: V(3.5, 2.15, (baseZ - 8) / 2), look: V(-3, 4.2, -20) },
+      { u: this.uCross, pos: V(-1.5, 2.05, -8), look: V(-3, 2.2, -34) },
+      worldPt(0.18, -5.5, 2.0, -3.8, 2.05, 17),
+      worldPt(0.38, 4.8, 2.1, -3.2, 2.0, 18),
+      worldPt(0.58, -4.5, 2.1, -1.0, 2.4, 18),
+      worldPt(0.78, 3.8, 2.1, 0.0, 2.4, 17),
       worldPt(1, 0, 2.16, 0, 2.42, 17),
     ];
     const us = this.journeyKeys.map((k) => k.u);

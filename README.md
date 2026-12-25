@@ -25,6 +25,29 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 16 — The Wandering World: Winding Route + Naturalistic Planting
+
+The straight processional rail becomes a winding landscape route:
+establishing wide from the west clearing → a long rightward swing across
+the forecourt → angled pavilion approach → rightward swing under the lip
+looking up-left at the underside → left pocket alongside the first
+niche → rightward clearing sweep revealing the pleat-zone garment →
+alternating valley swings to the Details pocket. Position and look
+targets are composed per turn; a numerical replica of the C1 spline
+verifies z-monotonic travel, ≥1.11 m clearance above the sheet/roof
+underside throughout, and heading swings of +12° → −24° → +11°.
+No branching controls — pockets are experienced through path + gaze.
+
+Vegetation is rebuilt for naturalism: trees are clustered specimens with
+tapered trunks (independent thickness/height variation), three instanced
+branches each, and six irregular canopy blobs along branch ends — no
+repeated three-sphere silhouette. Shrubs grow in seven clusters at
+terraces/foundations; grass tufts vary non-uniformly in scale, cluster
+near trees, and thin out in organic clearings. Terrain colour gains a
+fine octave and slope-exposed earth. The M15 pavilion, M12/M14 garment
+presentation, Discovery, catalogue and commerce are preserved. Visual
+verification incomplete — no browser in the sandbox.
+
 ## Milestone 15 — The Living Fold: Monumental Roof in a Living Landscape
 
 Hybrid direction: nature is the world, architecture is the destination,
