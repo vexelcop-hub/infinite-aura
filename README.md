@@ -25,6 +25,59 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 25 — Beyond the Architectural Render
+
+The user inspected the live preview and named the problem: **B — architectural
+3D render**. This milestone audits why, in three ranked causes, and fixes only
+what measurement justifies. No browser exists in this sandbox (M24 evidence
+stands), so nothing here was seen rendered — instead, the pipeline was
+measured. The one genuinely judgement-dependent choice (tone mapping) ships
+as a live-browser experiment, below.
+
+**1. Rendering configuration.** The basics were already correct: ACES tone
+mapping, sRGB output, physical light units (three r188 defaults), PCFSoft
+shadows at 2048², MSAA + pixel-ratio caps, PMREM environment from the same
+canvas as the visible dome, linear fog. The flatness came from stacking:
+PMREM image-based light already models sky ambient, yet a HemisphereLight
+(0.24) and an opposing fill (0.15) were added on top — a triple ambient wash
+that erases sun modelling, the core of the CAD-viewport look. Hemisphere and
+fill now only lift the shade floor (0.07–0.11 / 0.05–0.08); the environment
+remains the ambient. The PMREM sun card was also only 2.2× the sky canvas
+(max 1.0) — real sun/sky luminance ratios are orders higher, so the
+environment carried no directional highlight and porcelain answered like
+matte plastic. Now ×6: a defined specular sun, still far from HDR extremes.
+Fog colour is now the dome's own equator colour (#e3dbc6, computed from the
+canvas stops at v=0.5) so fogged terrain melts into sky without a seam band.
+
+**2. Assets.** Native-resolution sampling of the photographic porcelain set:
+albedo p5–p95 spans only 223–238 (6% luminance) and roughness 0.84–0.91
+(stdev 0.023) — a measurably uniform surface that responds identically
+everywhere. Roughness contrast was expanded ×2.6 around the unchanged mean
+(stdev now 0.058; underside ×2.2) and porcelain albedo micro-contrast ×1.5,
+both sizes. Terrain detail/bump textures also gained the 16× anisotropy every
+other texture already had (they were defaulting to 1× — grazing-angle blur).
+The unreferenced 1.2 MB `sky.hdr` (never loaded; a snowy shoreline panorama
+rejected as this place's sky in M14) was removed; git history retains it.
+
+**3. Vegetation response.** Canopy/shrub facets responded uniformly because
+every vertex of a crown carried the same material response. Crowns and
+shrubs now carry a per-vertex gradient (dark interior → lit top, riding the
+existing grain hash), and grass blades run dark base → lit tip. Silhouettes,
+placements and counts are untouched — only material response changed.
+
+**Photographic experiment (live browser).** Tone mapping is the one choice
+that cannot be settled without eyes. Add `?tone=agx` or `?tone=neutral` to
+the preview URL (before the `#` route, e.g. `…/?tone=agx#/`) to A/B against
+the default ACES in the real browser. AgX preserves highlight hue better;
+ACES is softer. Default path is unchanged and carries no experiment cost
+beyond one query parse at startup.
+
+Preservation is hash-proven (route, splines, surfaces, terrain, fold setup,
+cluster planting byte-identical); lint/build pass; preview HTTP 200. Chunk
+642.4 kB (+0.7 kB). Whether M25 actually reads as *photographed* is for the
+user's next look at the live preview — the experiment hook exists precisely
+so that judgement stays with human eyes.
+
 ## Milestone 24 — The Reality Test
 
 First priority was establishing whether the world can actually be rendered

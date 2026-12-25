@@ -24,7 +24,10 @@ const APRON_Y = -0.74;
 /** Fixed physical sun direction: the key light keeps this offset from its
  *  target for the whole journey, so shadows never sweep arbitrarily. */
 const SUN_OFFSET = new THREE.Vector3(14, 18, 18);
-const HORIZON_FOG = new THREE.Color('#d9d0ba');
+// Milestone 25: matched to the sky dome's own equator colour
+// (canvas stops #eae3d3→#e0d7bf at v=0.5 ≈ #e3dbc6) so fogged terrain
+// melts into the visible sky with no seam band.
+const HORIZON_FOG = new THREE.Color('#e3dbc6');
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -316,6 +319,12 @@ export class PortalScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Milestone 25 photographic experiment (live-browser A/B, see README):
+    // ?tone=agx or ?tone=neutral overrides the ACES default for comparison.
+    // No cost on the default path beyond one query parse at startup.
+    const toneParam = new URLSearchParams(window.location.search).get('tone');
+    if (toneParam === 'agx') this.renderer.toneMapping = THREE.AgXToneMapping;
+    else if (toneParam === 'neutral') this.renderer.toneMapping = THREE.NeutralToneMapping;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.renderer.domElement.style.display = 'block';
@@ -327,7 +336,7 @@ export class PortalScene {
     this.scene.background = PORCELAIN.clone();
     this.scene.fog = new THREE.Fog(PORCELAIN.clone(), 70, 340);
 
-    this.hemiLight = new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.22);
+    this.hemiLight = new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.10);
     this.scene.add(this.hemiLight);
 
     // photographic sky environment (PMREM from a tiny custom scene) so the
@@ -340,7 +349,12 @@ export class PortalScene {
         new THREE.SphereGeometry(50, 16, 12),
         new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide }),
       ));
-      const sunCol = new THREE.Color('#ffedd0').multiplyScalar(2.2);
+      // Milestone 25: the env sun was only 2.2x the sky canvas (max 1.0) —
+      // real sun/sky luminance ratio is orders higher, so the PMREM
+      // environment carried almost no directional highlight and the
+      // porcelain answered light like matte CAD plastic. x6 restores a
+      // defined specular sun while staying far from HDR extremes.
+      const sunCol = new THREE.Color('#ffedd0').multiplyScalar(6.0);
       const sunCard = new THREE.Mesh(
         new THREE.PlaneGeometry(16, 16),
         new THREE.MeshBasicMaterial({ map: dotTexture(), color: sunCol, transparent: true, depthWrite: false }),
@@ -835,7 +849,7 @@ export class PortalScene {
       }
       terrGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
       terrGeo.computeVertexNormals();
-      const terrBump = under.bump.clone(); terrBump.repeat.set(56, 56); terrBump.needsUpdate = true;
+      const terrBump = under.bump.clone(); terrBump.repeat.set(90, 90); terrBump.anisotropy = maxAniso; terrBump.needsUpdate = true;
       const detC = document.createElement('canvas'); detC.width = detC.height = 256;
       const dctx = detC.getContext('2d')!;
       dctx.fillStyle = '#c9c3b6'; dctx.fillRect(0, 0, 256, 256);
@@ -849,7 +863,7 @@ export class PortalScene {
       dctx.globalAlpha = 1;
       const terrDetail = new THREE.CanvasTexture(detC);
       terrDetail.wrapS = terrDetail.wrapT = THREE.RepeatWrapping;
-      terrDetail.repeat.set(90, 90); terrDetail.colorSpace = THREE.SRGBColorSpace;
+      terrDetail.repeat.set(90, 90); terrDetail.colorSpace = THREE.SRGBColorSpace; terrDetail.anisotropy = maxAniso;
       const terrain = new THREE.Mesh(terrGeo, new THREE.MeshStandardMaterial({
         map: terrDetail, vertexColors: true, bumpMap: terrBump, bumpScale: 0.12, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.25,
       }));
@@ -951,6 +965,10 @@ export class PortalScene {
         const g = new THREE.IcosahedronGeometry(1.5, detail);
         const cp = g.getAttribute('position') as THREE.BufferAttribute;
         const vv = new THREE.Vector3();
+        // Milestone 25: per-vertex crown gradient (dark interior → lit top,
+        // riding the same grain hash as the displacement) so facets stop
+        // responding uniformly — the low-poly CGI tell. Silhouette unchanged.
+        const cols = new Float32Array(cp.count * 3);
         for (let vi = 0; vi < cp.count; vi++) {
           vv.set(cp.getX(vi), cp.getY(vi), cp.getZ(vi)).normalize();
           const sr = Math.sin(vv.x * 12.9898 + vv.y * 78.233 + vv.z * 37.719 + seed) * 43758.5453;
@@ -958,11 +976,15 @@ export class PortalScene {
           const lump = 0.9 + 0.2 * Math.sin(vv.x * 3.4 + seed) * Math.sin(vv.y * 2.9 + seed * 2.1) + 0.11 * Math.sin(vv.z * 5.3 - seed);
           const rr = 1.5 * lump * grain;
           cp.setXYZ(vi, vv.x * rr, vv.y * rr * squash, vv.z * rr);
+          const sh = (0.60 + 0.40 * ((vv.y + 1) / 2)) * grain;
+          cols[vi * 3] = sh; cols[vi * 3 + 1] = sh; cols[vi * 3 + 2] = sh;
         }
+        g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
         g.computeVertexNormals();
         return g;
       };
-      const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.42 });
+      // Milestone 25: vertexColors multiplies the crown gradient above.
+      const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.42, vertexColors: true });
       const canopyMeshes = [
         new THREE.InstancedMesh(mkCanopyGeo(0, this.isMobile ? 1 : 2, 0.82), canopyMat, treePts.length * 12),
         new THREE.InstancedMesh(mkCanopyGeo(37.7, 1, 0.74), canopyMat, treePts.length * 12),
@@ -1050,9 +1072,21 @@ export class PortalScene {
       this.scene.add(...trunkMeshes, ...branchMeshes, ...canopyMeshes);
 
       const shrubCenters: [number, number][] = [[-22, 20], [23, 6], [-22, -24], [18, -38], [-19, -58], [22, -70], [-23, -84]];
+      const shrubGeo = new THREE.IcosahedronGeometry(0.55, 1);
+      {
+        // Milestone 25: same crown-gradient treatment as the canopy.
+        const sp = shrubGeo.getAttribute('position') as THREE.BufferAttribute;
+        const scol = new Float32Array(sp.count * 3);
+        for (let vi = 0; vi < sp.count; vi++) {
+          const ny = clamp01((sp.getY(vi) / 0.55 + 1) / 2);
+          const sh = 0.58 + 0.47 * ny;
+          scol[vi * 3] = sh; scol[vi * 3 + 1] = sh; scol[vi * 3 + 2] = sh;
+        }
+        shrubGeo.setAttribute('color', new THREE.BufferAttribute(scol, 3));
+      }
       const shrubs = new THREE.InstancedMesh(
-        new THREE.IcosahedronGeometry(0.55, 1),
-        new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.25 }),
+        shrubGeo,
+        new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.25, vertexColors: true }),
         shrubCenters.length * 8,
       );
       let si = 0;
@@ -1082,13 +1116,17 @@ export class PortalScene {
       // 5-blade star, a flat 3-blade fan, and a dense 7-blade tuft — so the
       // sward reads as growth, not one stencil repeated 2,200 times.
       const mkTuft = (blades: { dx: number; dz: number; gw: number; gh: number; lean: number }[]) => {
-        const gp: number[] = [];
+        const gp: number[] = []; const gc: number[] = [];
         for (const bl of blades) {
           const px = -bl.dz; const pz = bl.dx;
           gp.push(px * bl.gw, 0, pz * bl.gw, -px * bl.gw, 0, -pz * bl.gw, bl.dx * bl.lean, bl.gh, bl.dz * bl.lean);
+          // Milestone 25: dark base → lit tip so blades ground into the
+          // soil instead of reading as uniform spikes.
+          gc.push(0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 1.12, 1.12, 1.12);
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
         g.computeVertexNormals();
         return g;
       };
@@ -1110,7 +1148,7 @@ export class PortalScene {
           }),
         ]),
       ];
-      const grassMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.2, side: THREE.DoubleSide });
+      const grassMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.2, vertexColors: true, side: THREE.DoubleSide });
       grassMat.onBeforeCompile = (shader) => {
         shader.uniforms.uWindTime = this.windUniform;
         shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader.replace(
@@ -1980,8 +2018,11 @@ export class PortalScene {
     const shade = Math.min(1, Math.max(canopy, valley * 0.85));
     const open = 1 - shade;
     this.scene.environmentIntensity = lerp(0.36, 0.55, open);
-    this.hemiLight.intensity = lerp(0.2, 0.24, open);
-    this.fillLight.intensity = lerp(0.11, 0.15, open);
+    // Milestone 25: the PMREM environment already supplies sky ambient;
+    // hemisphere + fill stacked on top flattened all sun modelling (the
+    // architectural-render look). They now only lift the shade floor.
+    this.hemiLight.intensity = lerp(0.07, 0.11, open);
+    this.fillLight.intensity = lerp(0.05, 0.08, open);
     this.keyLight.intensity = lerp(1.7, 2.15, open);
     // one fixed sun direction for the whole journey; the shadow frustum
     // travels with a target ahead of the visitor, the direction never does
