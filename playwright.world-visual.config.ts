@@ -31,14 +31,12 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
     launchOptions: {
-      args: [
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-        // CI containers ship a tiny /dev/shm; large screenshot buffers
-        // can stall the renderer without this.
-        '--disable-dev-shm-usage',
-      ],
+      // M05: desktop screenshots hung even at 240s with the ANGLE flag
+      // pair (runs 51813689733/51814964089) while the flag-free main
+      // suite has captured WebGL frames reliably for many milestones.
+      // Keep SwiftShader backend selection, drop the legacy --use-gl
+      // pairing and the unsafe-fallback flag Playwright does not need.
+      args: ['--use-angle=swiftshader', '--disable-dev-shm-usage'],
     },
   },
   projects: [

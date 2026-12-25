@@ -34,10 +34,12 @@ for (const route of ROUTES) {
 
 // Milestone 01 "The Impossible Portal": isolated `#/world-preview` capture
 // series at the brief's recognition-success scroll fractions —
-// initial mysterious framing (0.0), architectural reveal (0.2), platform
-// approach (0.5), crossing dark opening (0.65), first-world-almost-revealed
-// (0.85). Compared against the previous run's CI artifact; CI-only here
-// (the sandbox has no WebGL).
+// initial mysterious framing (0.0), architectural reveal (0.18), platform
+// approach (0.42), crossing dark opening (0.52), first-world-almost-revealed
+// (0.8). Fractions re-aligned in M05 from the first real frames: the old
+// set (0.2/0.5/0.65) landed past the portal on mobile and at the pylons'
+// feet on desktop, missing every intended stage. Compared against the
+// previous run's CI artifact; CI-only here (the sandbox has no WebGL).
 //
 // CI cleanup: this WebGL journey runs on desktop + mobile viewports only —
 // rendering the same scene across all five projects bought no extra
@@ -78,10 +80,10 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
   };
   const views = [
     { name: '01-initial-mysterious', fraction: 0.0 },
-    { name: '02-architectural-reveal', fraction: 0.2 },
-    { name: '03-platform-approach', fraction: 0.5 },
-    { name: '04-crossing-dark-opening', fraction: 0.65 },
-    { name: '05-first-world-glimpse', fraction: 0.85 },
+    { name: '02-architectural-reveal', fraction: 0.18 },
+    { name: '03-platform-approach', fraction: 0.42 },
+    { name: '04-crossing-dark-opening', fraction: 0.52 },
+    { name: '05-first-world-glimpse', fraction: 0.8 },
   ];
   for (const view of views) {
     await settleAt(maxScroll * view.fraction);

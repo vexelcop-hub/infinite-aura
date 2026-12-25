@@ -136,26 +136,32 @@ export function buildCameraKeys(isMobile: boolean): CameraKeys {
   // frame edges (blade tip crops out right, fin near the top) instead of
   // presenting itself whole like an architectural render. The reveal at
   // key 1–2 then communicates the true scale as the camera swings in.
+  //
+  // M05 pacing (from first real frames): the M02 spacing completed the
+  // crossing by ~40% of the scroll, leaving a long empty valley drift —
+  // and the capture fractions missed the stages entirely. Early keys
+  // move south, late keys pull in, so the throat crossing sits at
+  // u≈0.45–0.56 (desktop) / 0.40–0.53 (mobile). Passage keys unchanged.
   const pos = isMobile
     ? [
-        eye(7, 42, 2.6),
-        eye(-7, 26, 3.2),
+        eye(7, 50, 2.6),
+        eye(-8, 32, 3.2),
         eye(3, 14, 2.4),
         PL(0, 2.4, 11),
         PL(0, 2.4, -3),
         PL(1.5, 2.8, -20),
-        eye(10, -44, 7),
-        eye(6, -62, 5.5),
+        eye(9, -38, 6.5),
+        eye(6, -52, 5),
       ]
     : [
-        eye(11, 46, 2.1),
-        eye(-10, 29, 3.0),
+        eye(11, 58, 2.1),
+        eye(-14, 38, 3.0),
         eye(4.5, 16, 2.3),
         PL(0, 2.4, 11),
         PL(0, 2.4, -3),
         PL(1.5, 2.8, -20),
-        eye(13, -48, 8),
-        eye(8, -68, 6),
+        eye(11, -40, 7),
+        eye(7, -56, 5.5),
       ];
 
   const look = [

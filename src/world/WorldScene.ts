@@ -94,14 +94,17 @@ export class WorldScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    // M05 grade correction (from first real frames): the M02 values
+    // washed the scene to pale desert — exposure down, fog pushed back
+    // and deepened, ambient fill reduced (see buildLights/terrain).
+    this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
     // M02: 47° desktop (was a flat 40° telephoto) — nearer, lower opening
     // camera needs the wider perspective to loom rather than present.
     this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 47, 1, 0.3, 1200);
     this.keys = buildCameraKeys(this.isMobile);
-    this.scene.fog = new THREE.Fog(new THREE.Color('#dde2d6'), 80, 430);
+    this.scene.fog = new THREE.Fog(new THREE.Color('#c9d2c2'), 140, 520);
     this.scene.add(this.group);
 
     this.buildLights();
@@ -124,7 +127,7 @@ export class WorldScene {
   }
 
   private buildLights() {
-    const sun = new THREE.DirectionalLight(new THREE.Color('#fff1dd'), 3.0);
+    const sun = new THREE.DirectionalLight(new THREE.Color('#fff1dd'), 3.2);
     sun.position.copy(WORLD_SUN_DIR).multiplyScalar(140);
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.isMobile ? 1024 : 2048, this.isMobile ? 1024 : 2048);
@@ -138,7 +141,7 @@ export class WorldScene {
     sun.shadow.normalBias = 0.03;
     sun.target.position.set(0, 0, -20);
     this.scene.add(sun, sun.target);
-    const hemi = new THREE.HemisphereLight(new THREE.Color('#bcd3e8'), new THREE.Color('#77795f'), 0.35);
+    const hemi = new THREE.HemisphereLight(new THREE.Color('#bcd3e8'), new THREE.Color('#77795f'), 0.22);
     this.scene.add(hemi);
   }
 
@@ -181,13 +184,13 @@ export class WorldScene {
         try {
           const rt = pmrem.fromEquirectangular(tex);
           this.scene.environment = rt.texture;
-          this.scene.environmentIntensity = 0.45;
+          this.scene.environmentIntensity = 0.4;
         } finally {
           pmrem.dispose();
         }
         this.scene.environmentRotation.set(0, WORLD_SKY_ROTATION_Y, 0);
         this.scene.background = tex;
-        this.scene.backgroundIntensity = 1.0;
+        this.scene.backgroundIntensity = 0.85;
         this.scene.backgroundRotation.set(0, WORLD_SKY_ROTATION_Y, 0);
         if (this.fallbackSky) {
           this.scene.remove(this.fallbackSky);
@@ -208,13 +211,13 @@ export class WorldScene {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
-    const cGrass = new THREE.Color('#67754f');
-    const cLush = new THREE.Color('#53653d');
-    const cDry = new THREE.Color('#98906f');
+    const cGrass = new THREE.Color('#5a6b42');
+    const cLush = new THREE.Color('#46582f');
+    const cDry = new THREE.Color('#8a825f');
     const cEarth = new THREE.Color('#7d7260');
     const cWet = new THREE.Color('#5c5546');
     const cRock = new THREE.Color('#8b8d84');
-    const cForest = new THREE.Color('#42513a');
+    const cForest = new THREE.Color('#37482c');
     const cSite = new THREE.Color('#b3ab9c');
     const c = new THREE.Color();
     const CENTER_Z = -110;
@@ -256,7 +259,7 @@ export class WorldScene {
       vertexColors: true,
       roughness: 1,
       metalness: 0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.22,
     });
     const terrain = new THREE.Mesh(geo, mat);
     terrain.position.set(0, 0, CENTER_Z);
@@ -346,9 +349,10 @@ export class WorldScene {
           `/textures/porcelain-${name}${suffix}.jpg`,
           (t) => {
             t.wrapS = t.wrapT = THREE.RepeatWrapping;
-            // M02: larger feature scale (~14 m tiles) — the old 0.12 repeat
-            // tiled visibly across 30 m faces and read as flat concrete.
-            t.repeat.set(0.07, 0.07);
+            // M02/M05: larger feature scale — first real frames showed
+            // the 0.07 repeat still striating at glancing angles
+            // (extrude-UV minification). 0.04 ≈ one tile per 25 m.
+            t.repeat.set(0.04, 0.04);
             t.anisotropy = this.maxAnisotropy;
             if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             resolve(t);
@@ -369,10 +373,13 @@ export class WorldScene {
       map: map ?? undefined,
       normalMap: normalMap ?? undefined,
       roughnessMap: roughnessMap ?? undefined,
-      color: new THREE.Color('#f5f2ea'),
+      color: new THREE.Color('#faf8f4'),
       roughness: 0.92,
       metalness: 0,
-      clearcoat: 0.22,
+      // M05: softer normal response — the striations were normal-map
+      // streaking at grazing angles on extrude UVs, not surface detail.
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      clearcoat: 0.3,
       clearcoatRoughness: 0.55,
       envMapIntensity: 0.55,
       vertexColors: true,
@@ -396,7 +403,7 @@ export class WorldScene {
       const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
       const cols = new Float32Array(posAttr.count * 3);
       const rand = mulberry32(5177);
-      const base = new THREE.Color('#cfc8b8');
+      const base = new THREE.Color('#ddd8cc');
       const top = new THREE.Color('#ffffff');
       const c = new THREE.Color();
       for (let i = 0; i < posAttr.count; i++) {
@@ -486,11 +493,12 @@ export class WorldScene {
 
     // Dark throat lining (soft-black plaster) inside the passage.
     const darkMat = new THREE.MeshStandardMaterial({
-      // M02: deeper soft-black so the crossing reads as a true dark throat.
-      color: new THREE.Color('#3d3a33'),
+      // M05: warm soft-black — the M02 value rendered slate blue-grey
+      // under hemisphere light, clashing with the warm shell.
+      color: new THREE.Color('#554e42'),
       roughness: 0.96,
       metalness: 0,
-      envMapIntensity: 0.18,
+      envMapIntensity: 0.1,
     });
     const lining = (w: number, h: number) => {
       const g = new THREE.PlaneGeometry(w, h);
@@ -514,29 +522,10 @@ export class WorldScene {
     ceiling.position.set(0, 23.2, 0);
     ceiling.rotation.z = -0.175;
 
-    // M02 inner reveal: a recessed second frame inside the throat — the
-    // passage gains layered depth (daylight falls differently on each
-    // shell) instead of reading as one flat slot.
-    for (const sx of [-1, 1]) {
-      const jamb = new THREE.Mesh(
-        weatherGeometry(new THREE.BoxGeometry(1.4, 21, 3.4)),
-        porcelainFallback,
-      );
-      jamb.position.set(sx * 8.3, 10.5, -1.4);
-      jamb.castShadow = true;
-      jamb.receiveShadow = true;
-      portal.add(jamb);
-      parts.push(jamb);
-    }
-    const revealHeader = new THREE.Mesh(
-      weatherGeometry(new THREE.BoxGeometry(18, 2.2, 3.4)),
-      porcelainFallback,
-    );
-    revealHeader.position.set(0, 21.3, -1.4);
-    revealHeader.castShadow = true;
-    revealHeader.receiveShadow = true;
-    portal.add(revealHeader);
-    parts.push(revealHeader);
+    // M05: the M02 recessed inner frame was removed — in the first real
+    // frames its shadowed boxes read as foreign slate inserts and a
+    // black header void, fighting the porcelain shell. Layered depth
+    // now comes from the passage bevels and lining alone.
 
     // Plinth + broad threshold steps.
     const stoneMat = new THREE.MeshStandardMaterial({
@@ -712,7 +701,9 @@ export class WorldScene {
         const gz = cz + (rand() - 0.5) * 3.6;
         if (Math.hypot(gx, gz) < 24) continue;
         if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < 6) continue;
-        const scale = 4.5 + rand() * 4.5;
+        // M05: was 4.5–9× — giant magenta blooms at frame edges in the
+        // captures. 2.2–3.5× reads as flowering groundcover instead.
+        const scale = 2.2 + rand() * 1.3;
         const source = sources[idx % sources.length];
         const list = bySource.get(source) ?? [];
         list.push({ x: gx, y: terrainHeightAt(gx, gz) - 0.02 * scale, z: gz, rotY: rand() * Math.PI * 2, scale });

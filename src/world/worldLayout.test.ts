@@ -89,7 +89,9 @@ describe('camera choreography', () => {
 
     // Mid-journey the camera is inside the passage: near the portal axis
     // and between the front (z=+3.5 local) and back (local z=−3.5) faces.
-    const mid = at(pos, 0.52);
+    // Sample point follows the M05 pacing (crossing u≈0.50–0.60 desktop,
+    // 0.46–0.57 mobile by arc length); assertions unchanged.
+    const mid = at(pos, isMobile ? 0.51 : 0.55);
     const local = mid.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -PORTAL.rotY);
     expect(Math.abs(local.x)).toBeLessThan(6);
     expect(local.z).toBeGreaterThan(-8);
