@@ -5,14 +5,13 @@ import { ProductCard } from '../components/ProductCard';
 import { Reveal } from '../components/Reveal';
 import { navigate } from '../utils/router';
 
-type SortKey = 'featured' | 'price-asc' | 'price-desc' | 'name' | 'rating';
+type SortKey = 'featured' | 'price-asc' | 'price-desc' | 'name';
 
 const SORTS: { value: SortKey; label: string }[] = [
   { value: 'featured', label: 'Featured' },
   { value: 'price-asc', label: 'Price: Low to High' },
   { value: 'price-desc', label: 'Price: High to Low' },
   { value: 'name', label: 'Name A–Z' },
-  { value: 'rating', label: 'Top Rated' },
 ];
 
 const COLLECTION_LABEL: Record<string, string> = {
@@ -59,9 +58,6 @@ export function Shop({
       case 'name':
         sorted.sort((a, b) => a.name.localeCompare(b.name));
         break;
-      case 'rating':
-        sorted.sort((a, b) => b.rating - a.rating);
-        break;
       default:
         sorted.sort((a, b) => Number(b.featured ?? false) - Number(a.featured ?? false));
     }
@@ -81,35 +77,42 @@ export function Shop({
   return (
     <main>
       <div className="page-head">
-        <p className="eyebrow eyebrow--olive">Shop — Season 001</p>
+        <p className="eyebrow eyebrow--olive">Shop — Discover Your Aura</p>
         <h1>
           {headingCollection ? (
             headingCollection.includes(' ') ? (
               <>
                 {headingCollection.split(' ')[0]}{' '}
-                <span className="thin">{headingCollection.split(' ').slice(1).join(' ')}</span>
+                <span className="serif">{headingCollection.split(' ').slice(1).join(' ')}</span>
               </>
             ) : (
               <>
-                The <span className="thin">{headingCollection}</span>
+                The <span className="serif">{headingCollection}</span>
               </>
             )
           ) : (
             <>
-              Shop <span className="thin">All</span>
+              Shop <span className="serif">all</span>
             </>
           )}
         </h1>
         <div className="page-head__row">
           <p className="page-head__copy">
             {headingCollection
-              ? `The ${headingCollection} mood of The Aura Shift — heavyweight, honest and made to be lived in.`
-              : 'Every icon of the Aura Shift in one place. Filter by mood or category, sort by price, find your uniform.'}
+              ? `${headingCollection} — heavyweight, honest and made to be lived in.`
+              : 'Every piece in one place. Filter by collection or category, sort by price — and find the ones that already feel like you.'}
           </p>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => navigate('/story')}>
-            About the Shift
+            Our Story
           </button>
         </div>
+        <figure className="page-head__media">
+          <img
+            src="/images/campaign-crease.jpg"
+            alt="Close-up of a folded porcelain wall traced by a diagonal line of light"
+            loading="lazy"
+          />
+        </figure>
       </div>
 
       {/* mobile / tablet category chips */}
@@ -141,12 +144,12 @@ export function Shop({
               className="input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search the drop…"
+              placeholder="Search pieces…"
             />
           </div>
 
           <div className="shop-group">
-            <h3>Collection — The Aura Shift</h3>
+            <h3>Collection</h3>
             <div className="pill-list">
               <button
                 type="button"
@@ -224,7 +227,7 @@ export function Shop({
           {results.length === 0 ? (
             <div className="empty-state" role="status">
               <SearchX size={36} strokeWidth={1.4} />
-              <h3>Nothing matches that aura</h3>
+              <h3>No pieces match — yet</h3>
               <p>Try a different category, collection or search term.</p>
               <button type="button" className="btn btn--dark" onClick={clearAll}>
                 Clear Filters
@@ -258,11 +261,11 @@ export function Shop({
               Start with the Eclipse Tee
             </h2>
             <p style={{ color: 'var(--ink-60)', maxWidth: '52ch', margin: '0 auto 24px' }}>
-              The piece the whole label is built around — 240 GSM, boxy, un-logo’d. It goes with
-              every aura shift you’ll ever make.
+              The piece the label is built around — 240 GSM, boxy and logo-free. The easiest
+              place to start.
             </p>
             <button type="button" className="btn btn--dark" onClick={() => navigate('/product/eclipse-oversized-tee')}>
-              Shop the Icon
+              Shop the Eclipse Tee
             </button>
           </div>
         </div>

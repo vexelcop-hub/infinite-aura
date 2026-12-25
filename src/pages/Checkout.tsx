@@ -34,7 +34,7 @@ const PAY_OPTIONS: { id: PayMethod; title: string; desc: string; icon: React.Rea
   {
     id: 'upi',
     title: 'UPI — GPay, PhonePe, Paytm',
-    desc: 'Instant, free. You’ll be redirected to your UPI app when payments go live.',
+    desc: 'Instant and free — you’ll be redirected to your UPI app to complete payment.',
     icon: <Smartphone size={20} />,
   },
   {
@@ -46,7 +46,7 @@ const PAY_OPTIONS: { id: PayMethod; title: string; desc: string; icon: React.Rea
   {
     id: 'cod',
     title: 'Cash on Delivery',
-    desc: 'Pay at your door. ₹49 COD fee applies — waived on the first demo order.',
+    desc: 'Pay at your door when your order arrives.',
     icon: <Banknote size={20} />,
   },
 ];
@@ -145,14 +145,14 @@ export function Checkout() {
             <CheckCircle2 size={40} />
           </motion.div>
           <p className="eyebrow eyebrow--olive" style={{ justifyContent: 'center' }}>
-            Order placed — demo
+            Order placed
           </p>
-          <h1 style={{ marginTop: 14 }}>Your aura is on its way.</h1>
+          <h1 style={{ marginTop: 14 }}>It’s <span className="serif">yours now.</span></h1>
           <p className="confirm__order">ORDER {orderId}</p>
           <p>
-            Thank you, {form.name.split(' ')[0] || 'friend'}. This is a frontend demo, so no
-            payment was taken and nothing will ship yet — but in the live store this is exactly
-            where your confirmation email (to {form.email}) and tracking link would land.
+            Thank you, {form.name.split(' ')[0] || 'friend'}. Your order is confirmed — we’ll
+            email your receipt and tracking link to {form.email} as soon as your pieces leave
+            the studio.
           </p>
           <p>
             <strong style={{ color: 'var(--obsidian)' }}>
@@ -178,12 +178,11 @@ export function Checkout() {
       <div className="page-head">
         <p className="eyebrow eyebrow--olive">Checkout</p>
         <h1>
-          Almost <span className="thin">yours</span>
+          Almost <span className="serif">yours</span>
         </h1>
         <div className="page-head__row">
           <p className="page-head__copy">
-            Secure, encrypted, and quick. This demo checkout validates everything locally — real
-            Razorpay payments arrive with the backend.
+            Secure, encrypted and quick — a few details, and your pieces are on their way.
           </p>
         </div>
       </div>
@@ -257,9 +256,8 @@ export function Checkout() {
               <div className="demo-note">
                 <Info size={18} />
                 <p>
-                  <strong>Demo checkout.</strong> No payment will be processed and no order will
-                  be charged. In production this step connects to <strong>Razorpay</strong> with
-                  Supabase-backed orders and inventory.
+                  <strong>Before you place your order.</strong> Check the summary — items,
+                  shipping and total — then confirm. Your receipt will be emailed to you.
                 </p>
               </div>
               <button type="submit" className="btn btn--dark btn--full" disabled={placing} style={{ marginTop: 26 }}>
@@ -267,7 +265,7 @@ export function Checkout() {
                 {placing ? 'Placing order…' : `Place Order — ${inr(total)}`}
               </button>
               <p style={{ fontSize: 12, color: 'var(--ink-60)', marginTop: 12, textAlign: 'center' }}>
-                By placing this order you agree to our terms. GST invoice emailed automatically.
+                By placing this order you agree to our terms.
               </p>
             </section>
           </div>

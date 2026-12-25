@@ -1,4 +1,4 @@
-import { ArrowUpRight, Instagram, Twitter, Youtube } from 'lucide-react';
+import { Instagram, Twitter, Youtube } from 'lucide-react';
 import { navigate, shopUrl } from '../utils/router';
 
 export function Footer() {
@@ -10,10 +10,10 @@ export function Footer() {
           <p className="footer__logo">
             INFINITE AURA<sup>®</sup>
           </p>
-          <p className="footer__tag">THE ART OF DRESSING IS THE NEW AURA.</p>
+          <p className="footer__tag">NOT JUST WHAT YOU WEAR. WHAT YOU BECOME.</p>
           <p className="footer__blurb">
-            A premium independent label born in India — luxury restraint, streetwear energy,
-            denim honesty and accessories with intent.
+            An independent label designed in India — heavyweight streetwear, training
+            essentials, honest denim and accessories with intent.
           </p>
           <div className="footer__socials">
             <a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="INFINITE AURA on Instagram">
@@ -45,10 +45,10 @@ export function Footer() {
         </nav>
 
         <div className="footer__col">
-          <h3>Care</h3>
+          <h3>Good to know</h3>
           <p>Free shipping over ₹4,999</p>
-          <p>7-day easy returns</p>
-          <p>Ships in 24–48h from Mumbai</p>
+          <p>Returns within 7 days</p>
+          <p>Dispatched from our studio</p>
           <p>support@infiniteaura.in</p>
         </div>
       </div>
@@ -60,10 +60,9 @@ export function Footer() {
       <div className="footer__bottom">
         <p>© {year} INFINITE AURA®. All rights reserved.</p>
         <p className="footer__demo">
-          Frontend demo — payments &amp; accounts arrive with our Supabase + Razorpay backend.
-          <a href="#/story"> What’s next <ArrowUpRight size={13} /></a>
+          INFINITE AURA® — Discover your aura. Define your presence.
         </p>
-        <p>Made in India. Worn everywhere.</p>
+        <p>Designed in India.</p>
       </div>
     </footer>
   );

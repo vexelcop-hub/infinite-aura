@@ -17,14 +17,14 @@ export function Story() {
   return (
     <main>
       <section className="story-hero" aria-labelledby="story-title">
-        <p className="eyebrow eyebrow--olive">Our Story — Est. India</p>
+        <p className="eyebrow eyebrow--olive">Our Story — Designed in India</p>
         <h1 id="story-title">
-          <LineReveal>An aura is</LineReveal>
+          <LineReveal>Discover your</LineReveal>
           <LineReveal delay={0.08}>
-            <span className="hollow">earned,</span>
+            <span className="hollow">aura.</span>
           </LineReveal>
           <LineReveal delay={0.16}>
-            never <span className="olive">worn.</span>
+            Define your <span className="serif">presence.</span>
           </LineReveal>
         </h1>
       </section>
@@ -32,7 +32,7 @@ export function Story() {
       <div className="story-grid">
         <Reveal className="fig-a">
           <figure style={{ height: '100%' }}>
-            <img src="/images/campaign.jpg" alt="Models in Infinite Aura outfits walking through a concrete colonnade" loading="lazy" />
+            <img src="/images/campaign-valley.jpg" alt="Mist rolling through a green valley at sunrise, a winding path below" loading="lazy" />
           </figure>
         </Reveal>
         <Reveal className="fig-b" delay={0.1}>
@@ -49,25 +49,25 @@ export function Story() {
 
       <section className="story-copy" id="philosophy" aria-labelledby="philosophy-title">
         <Reveal>
-          <p className="eyebrow eyebrow--olive">The Philosophy</p>
+          <p className="eyebrow eyebrow--olive">01 — The Aura Within</p>
           <h2 id="philosophy-title" style={{ marginTop: 16 }}>
-            The art of dressing is the new aura
+            Not just what you wear. <span className="serif">What you become.</span>
           </h2>
           <p>
-            Infinite Aura® began with a simple frustration: India had world-class tailors,
-            mills and craftsmanship — but few labels building with true intent. Streetwear that
-            respects the body. Gym wear that respects the athlete. Denim that respects the
-            decade you’ll spend in it. Accessories that finish, rather than shout.
+            INFINITE AURA® began with a simple frustration: plenty of clothing, little of it
+            made with intent. Streetwear that respects the body. Training pieces that respect
+            the athlete. Denim that respects the years you’ll spend in it. Accessories that
+            finish a look, rather than shout over it.
           </p>
           <p>
-            So we built one. Every piece starts as a silhouette study, gets cut in heavyweight
-            fabric, and is wash-tested, stitch-checked and worn hard by our own team before it
-            ever reaches the drop. If it doesn’t change how we walk into a room, it doesn’t ship.
+            So we built one. Every piece starts as a silhouette study, is cut in heavyweight
+            fabric, and is wash-tested and stitch-checked before it reaches you. If it doesn’t
+            change how we walk into a room, it doesn’t ship.
           </p>
           <p>
-            <strong style={{ color: 'var(--obsidian)' }}>The Aura Shift</strong> is our way of
-            dressing across moods without losing yourself — street, gym, denim, accessories —
-            four dialects of the same language.
+            <strong style={{ color: 'var(--obsidian)' }}>Discover your aura</strong> is how we
+            think about it — street, training, denim and detail: four ways of saying the same
+            thing, in your voice, not ours.
           </p>
         </Reveal>
       </section>
@@ -85,16 +85,16 @@ export function Story() {
           <span className="num">02</span>
           <h3>Designed in India</h3>
           <p>
-            Patterned, sampled and perfected between Mumbai and Kerala — for Indian summers,
-            Indian commutes and Indian confidence.
+            Patterned and sampled in India — cut for Indian summers, Indian commutes and the
+            way you actually live.
           </p>
         </div>
         <div>
           <span className="num">03</span>
           <h3>Built to be kept</h3>
           <p>
-            No disposable seasons. No logo walls. Pieces engineered to fade, soften and become
-            more yours every year.
+            No disposable seasons. No logo walls. Pieces made to fade, soften and become more
+            yours every year.
           </p>
         </div>
       </section>
@@ -102,18 +102,17 @@ export function Story() {
       <section className="story-copy" aria-labelledby="roadmap-title" style={{ textAlign: 'center' }}>
         <Reveal>
           <p className="eyebrow eyebrow--olive" style={{ justifyContent: 'center' }}>
-            What’s Next
+            06 — Infinite Possibilities
           </p>
           <h2 id="roadmap-title" style={{ marginTop: 16 }}>
-            Season 002 &amp; the digital flagship
+            There is no single way <span className="serif">to be you.</span>
           </h2>
           <p style={{ maxWidth: '62ch', margin: '0 auto 18px' }}>
-            This frontend is Season 001’s home. Next, we wire it to Supabase — accounts,
-            wishlist and live inventory — and Razorpay for secure UPI &amp; card checkout, with
-            an admin studio for drops and orders. Same aura, stronger spine.
+            Your style. Your choices. Your expression. Explore the collections, find the pieces
+            that already feel like you — and carry them with confidence.
           </p>
           <button type="button" className="btn btn--dark" onClick={() => navigate('/shop')}>
-            Shop Season 001 <ArrowRight size={16} />
+            Shop the collection <ArrowRight size={16} />
           </button>
         </Reveal>
       </section>

@@ -54,8 +54,8 @@ export function CartDrawer() {
             {items.length === 0 ? (
               <div className="drawer__empty">
                 <ShoppingBag size={40} strokeWidth={1.2} />
-                <p className="drawer__empty-title">Your aura is empty.</p>
-                <p>Nothing here yet — the drop is waiting.</p>
+                <p className="drawer__empty-title">Your bag is empty.</p>
+                <p>Nothing here yet — your next piece is waiting.</p>
                 <button
                   type="button"
                   className="btn btn--dark"

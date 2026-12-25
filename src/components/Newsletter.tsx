@@ -22,13 +22,12 @@ export function Newsletter() {
         <Reveal>
           <p className="eyebrow eyebrow--light">The Inner Circle</p>
           <h2 id="newsletter-title">
-            FIRST ACCESS.
+            First access.
             <br />
-            <span>ZERO NOISE.</span>
+            <span className="serif">Zero noise.</span>
           </h2>
           <p className="newsletter__copy">
-            Drops, restocks and members-only pieces — once a month, never more. 10% off your
-            first order when you join.
+            Drops, restocks and early access to new pieces — once a month, never more.
           </p>
         </Reveal>
 
@@ -37,7 +36,7 @@ export function Newsletter() {
             <CheckCircle2 size={26} />
             <div>
               <strong>You’re in.</strong>
-              <p>Welcome to the Inner Circle — your code <em>AURA10</em> is on its way to {email.trim()}.</p>
+              <p>Welcome to the Inner Circle — we’ll write to {email.trim()} when something new lands.</p>
             </div>
           </div>
         ) : (

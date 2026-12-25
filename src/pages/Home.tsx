@@ -63,23 +63,22 @@ export function Home() {
       <section className="hero" aria-label="Infinite Aura hero">
         <div className="hero__copy">
           <Reveal y={16}>
-            <p className="eyebrow hero__kicker">Season 001 — The Aura Shift · India</p>
+            <p className="eyebrow hero__kicker">INFINITE AURA® — Designed in India</p>
           </Reveal>
           <h1>
-            <LineReveal>Wear your</LineReveal>
+            <LineReveal>Not just what</LineReveal>
             <LineReveal delay={0.08}>
-              <span className="hollow">Infinite</span>
+              <span className="hollow">you wear.</span>
             </LineReveal>
             <LineReveal delay={0.16}>
-              <span className="aura-word">Aura</span>
-              <sup style={{ fontSize: '0.28em', WebkitTextStroke: '0px', color: 'var(--obsidian)' }}>®</sup>
+              What you <span className="serif">become.</span>
             </LineReveal>
           </h1>
           <Reveal delay={0.25}>
-            <p className="hero__tag">The art of dressing is the new aura.</p>
+            <p className="hero__tag">Discover your aura. Define your presence.</p>
             <p className="hero__sub">
-              Luxury restraint meets streetwear energy — heavyweight tees, raw denim, gym
-              culture essentials and accessories with intent. Designed in India, worn everywhere.
+              Heavyweight tees, raw denim, training essentials and accessories with intent —
+              made for the person you already are. Designed in India.
             </p>
           </Reveal>
           <Reveal delay={0.35}>
@@ -103,12 +102,12 @@ export function Home() {
                 <span>Signature pieces</span>
               </div>
               <div>
-                <strong>4.8★</strong>
-                <span>2,900+ reviews</span>
+                <strong>4</strong>
+                <span>Collections</span>
               </div>
               <div>
-                <strong>48h</strong>
-                <span>Dispatch, Mumbai</span>
+                <strong>₹4,999+</strong>
+                <span>Free shipping</span>
               </div>
             </div>
           </Reveal>
@@ -119,12 +118,12 @@ export function Home() {
             <img
               ref={heroImg}
               src="/images/hero.jpg"
-              alt="Two models in oversized obsidian and olive outfits in a sunlit concrete space"
+              alt="Two models in oversized dark and olive outfits in a sunlit concrete space"
               fetchPriority="high"
             />
-            <p className="hero__caption">Campaign 001 — Concrete Shadows</p>
+            <p className="hero__caption">INFINITE AURA® — Campaign</p>
           </div>
-          <span className="hero__badge">New Season · Live Now</span>
+          <span className="hero__badge">Discover your aura</span>
         </Reveal>
 
         <p className="hero__scroll" aria-hidden="true">
@@ -137,8 +136,8 @@ export function Home() {
         <div className="marquee__track">
           {[0, 1].map((n) => (
             <span key={n}>
-              The art of dressing is the new aura <i>✦</i> Infinite Aura® <i>✦</i> Season 001
-              — The Aura Shift <i>✦</i> Free shipping over ₹4,999 <i>✦</i>
+              Not just what you wear — what you become <i>✦</i> Infinite Aura® <i>✦</i> Discover
+              your aura <i>✦</i> Free shipping over ₹4,999 <i>✦</i>
             </span>
           ))}
         </div>
@@ -155,31 +154,31 @@ export function Home() {
                 alt="Black and white editorial portrait of a model in dark tailored layers"
                 loading="lazy"
               />
-              <figcaption>Editorial 001 — Structure &amp; Shadow</figcaption>
+              <figcaption>Editorial — Structure &amp; Shadow</figcaption>
             </figure>
           </Reveal>
           <div className="manifesto__text">
             <Reveal>
-              <p className="eyebrow eyebrow--olive">The Philosophy</p>
+              <p className="eyebrow eyebrow--olive">01 — The Aura Within</p>
               <h2 id="manifesto-title" className="sr-only">
                 The Infinite Aura philosophy
               </h2>
               <p className="lead">
-                Aura is not what you wear. It’s the <em>decision</em> behind it — repeated
-                daily, until it becomes identity.
+                Your <em>presence</em> begins before a word is spoken. What you wear is how
+                that presence takes form — a decision repeated daily, until it becomes identity.
               </p>
               <p className="body-copy">
-                Infinite Aura® is a premium independent label for people who dress with intent.
-                We build obsessively in heavyweight fabrics, honest denim and matte metals —
-                pieces that hold their shape, earn their fade and outlast trends. No logos
-                screaming. No seasons disposable. Just the quiet confidence of well-made things.
+                INFINITE AURA® is an independent label for people who dress with intent. We
+                build in heavyweight fabrics, honest denim and matte metals — pieces made to
+                be worn often, faded naturally and kept. No logos screaming. No disposable
+                seasons. Just well-made things for the person you already are.
               </p>
             </Reveal>
             <Reveal delay={0.12}>
               <div className="manifesto__values">
                 <div>
-                  <strong>Heavyweight or nothing</strong>
-                  <p>240 GSM tees, 450 GSM fleece, 13.5 oz selvedge. Fabric first, always.</p>
+                  <strong>Heavyweight, honestly built</strong>
+                  <p>240 GSM tees, 450 GSM fleece, 13.5 oz selvedge — the weights behind the pieces, stated plainly.</p>
                 </div>
                 <div>
                   <strong>Designed, not printed</strong>
@@ -187,7 +186,7 @@ export function Home() {
                 </div>
                 <div>
                   <strong>Honest pricing</strong>
-                  <p>Premium materials without the department-store markup theatre.</p>
+                  <p>Premium materials, priced without theatre.</p>
                 </div>
               </div>
             </Reveal>
@@ -195,25 +194,25 @@ export function Home() {
         </div>
       </section>
 
-      {/* ---------- THE AURA SHIFT ---------- */}
+      {/* ---------- COLLECTIONS ---------- */}
       <section className="section shift" id="collections" aria-labelledby="collections-title">
         <div className="wrap">
           <div className="section-head">
             <div>
               <Reveal>
-                <p className="eyebrow eyebrow--light">Collection-discovery concept</p>
+                <p className="eyebrow eyebrow--light">02 — Discover Your Aura</p>
                 <h2 id="collections-title">
-                  <LineReveal>The Aura</LineReveal>
+                  <LineReveal>Discover your</LineReveal>
                   <LineReveal delay={0.08}>
-                    <span className="thin">Shift</span>
+                    <span className="serif">aura.</span>
                   </LineReveal>
                 </h2>
               </Reveal>
             </div>
             <Reveal delay={0.15}>
               <p className="shift-intro">
-                Four moods, one identity. Shift your aura between street energy, athletic force,
-                raw denim honesty and refined detail — without ever leaving the brand.
+                There is more to your style than what you already know. Four worlds — street,
+                training, denim and detail — one wardrobe, entirely yours to shape.
               </p>
             </Reveal>
           </div>
@@ -252,11 +251,11 @@ export function Home() {
           <div className="section-head">
             <div>
               <Reveal>
-                <p className="eyebrow eyebrow--olive">Featured — Season 001</p>
+                <p className="eyebrow eyebrow--olive">Featured pieces</p>
                 <h2 id="featured-title">
                   <LineReveal>Icons of the</LineReveal>
                   <LineReveal delay={0.08}>
-                    <span className="thin">Shift</span>
+                    <span className="serif">aura.</span>
                   </LineReveal>
                 </h2>
               </Reveal>
@@ -278,31 +277,32 @@ export function Home() {
       {/* ---------- CAMPAIGN ---------- */}
       <section className="campaign" aria-label="Infinite Aura campaign">
         <div className="campaign__bg" ref={campaignBg}>
-          <img src="/images/campaign.jpg" alt="Four models walking through a shadowed concrete colonnade in a beam of light" loading="lazy" />
+          <img src="/images/campaign-fold.jpg" alt="A monumental folded porcelain pavilion rising from a green valley in golden-hour light" loading="lazy" />
         </div>
         <div className="campaign__inner">
           <Reveal>
-            <p className="eyebrow eyebrow--light">Campaign 001 — Concrete Shadows</p>
+            <p className="eyebrow eyebrow--light">06 — Infinite Possibilities</p>
             <h2>
-              <LineReveal>Shift the</LineReveal>
+              <LineReveal>There is no single</LineReveal>
               <LineReveal delay={0.1}>
-                <span className="hollow">Aura.</span>
+                <span className="hollow">way to be you.</span>
               </LineReveal>
             </h2>
           </Reveal>
           <Reveal delay={0.15}>
             <div className="campaign__row">
               <p className="campaign__copy">
-                Shot across brutalist concrete and god-light, Campaign 001 is about the moment
-                before you walk in — when the outfit decides the room. Four moods. One aura.
-                Infinite ways to wear it.
+                A folded pavilion in an open valley — architecture reduced to a single
+                gesture, rising out of the land. It is the world our portal takes you
+                through: porcelain folds, green fields, and room to become whoever
+                you are next.
               </p>
               <button
                 type="button"
                 className="btn btn--bone"
-                onClick={() => navigate(shopUrl({ category: 'T-Shirts' }).replace('#', ''))}
+                onClick={() => navigate('/shop')}
               >
-                Shop the Campaign <ArrowRight size={16} />
+                Shop the collection <ArrowRight size={16} />
               </button>
             </div>
           </Reveal>
@@ -314,22 +314,22 @@ export function Home() {
         <div className="perk">
           <Truck size={24} strokeWidth={1.5} />
           <strong>Free shipping ₹4,999+</strong>
-          <p>Pan-India delivery in 3–5 days. ₹149 flat below the threshold.</p>
+          <p>Free on orders over ₹4,999 — ₹149 flat below the threshold.</p>
         </div>
         <div className="perk">
           <RotateCcw size={24} strokeWidth={1.5} />
           <strong>7-day easy returns</strong>
-          <p>Size not right? Exchange or refund within 7 days, no questions drama.</p>
+          <p>If the size isn’t right, you can return or exchange within 7 days.</p>
         </div>
         <div className="perk">
           <ShieldCheck size={24} strokeWidth={1.5} />
           <strong>Secure checkout</strong>
-          <p>UPI, cards &amp; cash on delivery. Razorpay payments arriving with our backend launch.</p>
+          <p>Pay securely online, or choose cash on delivery at checkout.</p>
         </div>
         <div className="perk">
           <Sparkles size={24} strokeWidth={1.5} />
-          <strong>Quality, guaranteed</strong>
-          <p>Stitch-checked, wash-tested, and shipped from our Mumbai studio within 48 hours.</p>
+          <strong>Checked before it ships</strong>
+          <p>Every piece is stitch-checked and wash-tested before it leaves the studio.</p>
         </div>
       </section>
 

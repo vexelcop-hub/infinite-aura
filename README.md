@@ -1,9 +1,9 @@
 # INFINITE AURA®
 
-**THE ART OF DRESSING IS THE NEW AURA.**
+**NOT JUST WHAT YOU WEAR. WHAT YOU BECOME.**
 
-Premium independent fashion label — luxury restraint meets streetwear energy, gym culture,
-raw denim and refined accessories. Built with React, TypeScript, Vite, Framer Motion, GSAP
+Independent fashion label designed in India — heavyweight streetwear, training essentials,
+honest denim and accessories with intent. Discover your aura. Define your presence. Built with React, TypeScript, Vite, Framer Motion, GSAP
 and Lucide.
 
 ## Milestone 01 — The Impossible Portal
@@ -24,6 +24,46 @@ Reduced-motion and no-WebGL users get a CSS-composed portal and a static
 world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
+
+## Milestone 20 — The Complete Brand Transformation
+
+One brand-wide visual, editorial and content overhaul on top of the preserved M19
+journey and storefront. Core line: **"Not just what you wear. What you become."**
+Storytelling headline: *"Discover your aura. Define your presence."* Clothing expresses
+who the wearer already is — it is never framed as something a person needs in order to
+become attractive, valuable or confident.
+
+- **Typography** — self-hosted via Fontsource (no external font CDN): **Archivo**
+  400–900 for headings/UI/body, **Bodoni Moda** 600/700/800 + italics as the editorial
+  serif accent (moved words in display headlines, manifesto emphasis, portal narrative
+  lines). Manrope/DM Sans and Google Fonts removed. Prices use tabular numerals.
+- **Palette tokens** — Porcelain `#EAE8E1`, Soft Black `#252525`, Off-White `#F7F6F2`,
+  Neutral Grey `#A5A5A1`; porcelain/dark contrast leads. Legacy `--olive`/`--taupe`
+  accents retained only where earlier design detail depended on them.
+- **Copy** — every customer-facing page rewritten in one voice using the approved
+  chapter foundation (The Aura Within → Infinite Aura®). Demo/dev language removed from
+  the UI; unverified claims removed or softened (displayed ratings and the Top-Rated
+  sort, the generic Care accordion, the "size down" fit claim, the ₹49 COD fee copy —
+  totals logic untouched — and the newsletter discount-code promise). Remaining
+  business claims (e.g. 7-day returns) are flagged for confirmation in the M20 report.
+- **Imagery** — three new generated campaign assets in one art direction (monumental
+  folded pavilion in a valley, misty sunrise valley, folded-porcelain crease close-up)
+  now carry the Home campaign band, the Story hero grid and the Shop landing head, and
+  the OG/social image. All genuine catalogue photography retained; PDP galleries trimmed
+  to images that actually show the named garment. The Signet Ring's primary photo was
+  corrected to the brushed square-faced signet (`product-chain.jpg`); the amber-stone
+  ring photo did not match the described product. Four verified-unreferenced assets
+  removed: `campaign.jpg`, `chain-silk.jpg`, `fleece-stack.jpg`, `signet-ring.jpg`.
+- **Preserved** — the M19 portal journey, world and chapter copy (one fallback eyebrow
+  aligned), React/TS/Vite architecture, hash routing, Supabase integration points,
+  cart, checkout/payment flow and all pricing/inventory logic. No payment, pricing or
+  order logic was modified.
+
+Verification: `npm run lint` and `npm run build` pass; preview serves HTTP 200 for the
+app and all new imagery; asset audit shows 24 referenced images = 24 files on disk.
+Visual verification is **incomplete** — no browser is available in the build sandbox,
+so layout-critical changes (serif accents, gallery trims, new campaign placements)
+still need a human pass in a real browser.
 
 ## Milestone 19 — The World of Infinite Aura: A Route Designed in Plan
 
@@ -440,7 +480,7 @@ npm run lint     # TypeScript only
 ## What's inside
 
 - **Home** — cinematic editorial hero (GSAP parallax), THE AURA SHIFT collection discovery,
-  featured products, full-bleed campaign, perks and a validated newsletter (`AURA10`).
+  featured products, full-bleed campaign, perks and a validated newsletter.
 - **Shop** — collection + category filtering, live search, five sort orders, empty state.
 - **Product pages** — image galleries, size selection with guide, quantity, accordions,
   buy-now, related pieces.
@@ -448,7 +488,7 @@ npm run lint     # TypeScript only
   persisted in `localStorage`.
 - **Checkout** — full Indian address validation, UPI / card / COD options, order summary and
   a demo confirmation. **No payment is processed.**
-- **Our Story** — brand philosophy and Season 002 roadmap.
+- **Our Story** — brand philosophy and the world of Infinite Aura®.
 
 All prices are INR (`en-IN` formatting). All catalogue data is clearly-marked demo data in
 `src/data/products.ts` — swap it for a Supabase query later without touching the UI.
@@ -462,7 +502,7 @@ src/
   utils/                  INR formatting, hash routing
   components/             Header, Footer, CartDrawer, ProductCard, Newsletter, Reveal
   pages/                  Home, Shop, ProductDetail, Checkout, Story
-  styles.css              design tokens: Obsidian #171717 · Bone #F2EFE8 · Olive #777966 · Taupe #B6A58D
+  styles.css              design tokens: Porcelain #EAE8E1 · Soft Black #252525 · Off-White #F7F6F2 · Neutral Grey #A5A5A1
 ```
 
 Routing is hash-based (`#/shop?collection=gym`) so the static build works anywhere with no

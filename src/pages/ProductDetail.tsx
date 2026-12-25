@@ -8,7 +8,6 @@ import {
   Ruler,
   ShieldCheck,
   ShoppingBag,
-  Star,
   Truck,
 } from 'lucide-react';
 import { PRODUCTS, type Product } from '../data/products';
@@ -75,7 +74,7 @@ export function ProductDetail({ id }: { id: string }) {
           404
         </p>
         <h1 style={{ fontSize: 'clamp(2rem, 6vw, 3.6rem)', fontWeight: 800, textTransform: 'uppercase', margin: '16px 0' }}>
-          That piece has shifted away
+          That piece isn’t here
         </h1>
         <p style={{ color: 'var(--ink-60)', marginBottom: 28 }}>
           We couldn’t find this product — it may have sold out or moved collections.
@@ -156,20 +155,6 @@ export function ProductDetail({ id }: { id: string }) {
           </p>
           <h1>{product.name}</h1>
           <p className="pdp__rating">
-            <span className="stars" aria-hidden="true">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star
-                  key={i}
-                  size={15}
-                  fill={i < Math.round(product.rating) ? 'currentColor' : 'none'}
-                  strokeWidth={1.6}
-                />
-              ))}
-            </span>
-            <span>
-              <strong style={{ color: 'var(--obsidian)' }}>{product.rating.toFixed(1)}</strong> · {product.reviews} reviews
-            </span>
-            <span aria-hidden="true">·</span>
             <span>{product.color}</span>
           </p>
 
@@ -246,7 +231,6 @@ export function ProductDetail({ id }: { id: string }) {
                       <tr><td>XXL</td><td>48</td><td>30</td><td>20</td></tr>
                     </tbody>
                   </table>
-                  <p style={{ marginTop: 8 }}>Between sizes? Aura fits are generous — size down for a cleaner drape.</p>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -280,18 +264,18 @@ export function ProductDetail({ id }: { id: string }) {
           <div className="pdp__perks">
             <div>
               <Truck size={19} />
-              <strong>Ships in 24–48h</strong>
-              From our Mumbai studio, tracked pan-India.
+              <strong>Free shipping over ₹4,999</strong>
+              Flat ₹149 below the threshold.
             </div>
             <div>
               <RotateCcw size={19} />
               <strong>7-day returns</strong>
-              Easy exchange or refund, prepaid pickup.
+              Exchange or refund within 7 days.
             </div>
             <div>
               <ShieldCheck size={19} />
               <strong>Quality checked</strong>
-              Every piece inspected before it leaves.
+              Stitch-checked and wash-tested before dispatch.
             </div>
           </div>
 
@@ -305,17 +289,8 @@ export function ProductDetail({ id }: { id: string }) {
             </Accordion>
             <Accordion title="Shipping & Returns" open={openSection === 'shipping'} onToggle={() => toggle('shipping')}>
               <p>
-                Dispatched within 24–48 hours from Mumbai. Delivery in 3–5 business days across
-                India; metro delivery in 2–3. Free shipping on orders over ₹4,999, otherwise a
-                flat ₹149. Not feeling it? Return or exchange within 7 days — we’ll arrange the
-                pickup.
-              </p>
-            </Accordion>
-            <Accordion title="Care" open={openSection === 'care'} onToggle={() => toggle('care')}>
-              <p>
-                Wash cold, inside out, with similar colours. Hang dry in shade — Indian sun is
-                beautiful but unforgiving on indigo. For denim: wash rarely, spot-clean often,
-                earn the fade.
+                Free shipping on orders over ₹4,999, otherwise a flat ₹149. Changed your mind?
+                Returns and exchanges are accepted within 7 days.
               </p>
             </Accordion>
           </div>
@@ -327,10 +302,10 @@ export function ProductDetail({ id }: { id: string }) {
           <div className="section-head">
             <div>
               <Reveal>
-                <p className="eyebrow eyebrow--olive">Complete the Aura</p>
+                <p className="eyebrow eyebrow--olive">Complete the look</p>
                 <h2 id="related-title">
                   <LineRevealText text="You may also" />{' '}
-                  <span className="thin">shift into</span>
+                  <span className="serif">like</span>
                 </h2>
               </Reveal>
             </div>

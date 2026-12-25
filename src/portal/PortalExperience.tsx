@@ -692,7 +692,7 @@ export function PortalExperience() {
                 </p>
               </section>
               <section className="wf-section">
-                <p className="chapter-eyebrow">Beyond the frame — The Aura Shift</p>
+                <p className="chapter-eyebrow">Beyond the frame — Infinite Aura®</p>
                 <h2>This is only the threshold.</h2>
                 <nav className="collection-index collection-index--left" aria-label="Collections">
                   {COLLECTIONS.map((c) => (

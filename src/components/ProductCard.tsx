@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Plus, Star } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { Product } from '../data/products';
 import { useCart } from '../context/CartContext';
 import { inr } from '../utils/format';
@@ -35,10 +35,6 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
         <div className="product-meta__top">
           <span className="eyebrow eyebrow--olive">
             {product.collectionLabel} — {product.category}
-          </span>
-          <span className="rating" aria-label={`Rated ${product.rating} out of 5`}>
-            <Star size={12} fill="currentColor" strokeWidth={0} /> {product.rating.toFixed(1)}
-            <span className="rating__count">({product.reviews})</span>
           </span>
         </div>
         <button
