@@ -10,6 +10,7 @@ as scanned photography.
 | Derivative file | Original asset | Author(s) | Licence | Source |
 | --- | --- | --- | --- | --- |
 | `island-tree-01-desktop.glb`, `island-tree-01-mobile.glb` | Island Tree 01 | Rico Cilliers, Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/island_tree_01 |
+| `island-tree-02-desktop.glb`, `island-tree-02-mobile.glb` (M31) | Island Tree 02 | Rico Cilliers, Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/island_tree_02 |
 | `grass-medium-01-desktop.glb`, `grass-medium-01-mobile.glb` | Grass Medium 01 | Rico Cilliers, Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/grass_medium_01 |
 | `shrub-sorrel-01-desktop.glb`, `shrub-sorrel-01-mobile.glb` | Shrub Sorrel 01 | Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/shrub_sorrel_01 |
 | `rock-moss-set-02-desktop.glb`, `rock-moss-set-02-mobile.glb` | Rock Moss Set 02 | Kless Gyzen | CC0 1.0 | https://polyhaven.com/a/rock_moss_set_02 |

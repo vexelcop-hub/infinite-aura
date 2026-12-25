@@ -9,6 +9,12 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
+  // CI runs a single worker: parallel Chromium instances software-render
+  // the WebGL portal (SwiftShader) and saturate the runner — observed as
+  // page.evaluate / captureScreenshot timeouts in the visual suite (M30
+  // run passed, the M30-fix run flaked on the same code). One renderer at
+  // a time keeps main threads responsive; assertions are unchanged.
+  workers: process.env.CI ? 1 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? 'github' : 'list',

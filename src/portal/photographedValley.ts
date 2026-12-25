@@ -3,15 +3,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 /**
- * Milestone 30 — The Photographed Valley pipeline.
+ * Milestone 30 — The Photographed Valley pipeline; expanded in M31.
  *
- * One representative section of the existing journey (the pavilion
- * crossing and the first garment valley) is dressed with genuine CC0
- * scanned/photographed assets instead of procedural vegetation and rocks.
- * The M19 route, camera spline, pavilion, garment anchors, catalogue and
- * commerce are untouched. Everything in this module is lazy-loaded after
- * the first frame; when a file cannot be fetched the caller simply keeps
- * the procedural instanced vegetation for that system (graceful fallback).
+ * The whole authored corridor of the existing journey (approach,
+ * pavilion crossing, every garment valley and the terminus run) is
+ * dressed with genuine CC0 scanned/photographed assets instead of
+ * procedural vegetation and rocks. The M19 route, camera spline,
+ * pavilion, garment anchors, catalogue and commerce are untouched.
+ * Everything in this module is lazy-loaded after the first frame; when a
+ * file cannot be fetched the caller simply keeps the procedural instanced
+ * vegetation for that system (graceful fallback).
  *
  * Desktop and mobile get separately optimized derivatives (simplified
  * geometry, quantized + meshopt-compressed vertices, WebP textures capped
@@ -19,11 +20,18 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
  * live in docs/photographed-valley.md and public/models/photographed-valley/ATTRIBUTION.md.
  */
 
+/**
+ * The photographed corridor (M31): covers the approach, pavilion, all
+ * garment valleys and the run to the rim, and every procedural instance
+ * the builders scatter (their extents sit inside these bounds). The
+ * photographic ground patch uses the same rectangle; scanned trees also
+ * form a sparser far layer beyond it on the procedural terrain.
+ */
 export const PHOTOGRAPHED_ZONE = {
-  minX: -38,
-  maxX: 38,
-  minZ: -50,
-  maxZ: 34,
+  minX: -95,
+  maxX: 95,
+  minZ: -175,
+  maxZ: 72,
 } as const;
 
 export function isInPhotographedZone(x: number, z: number, pad = 0): boolean {
@@ -35,10 +43,11 @@ export function isInPhotographedZone(x: number, z: number, pad = 0): boolean {
   );
 }
 
-export type PhotographedModelKind = 'tree' | 'grass' | 'sorrel' | 'rock';
+export type PhotographedModelKind = 'tree' | 'tree2' | 'grass' | 'sorrel' | 'rock';
 
 const MODEL_FILES: Record<PhotographedModelKind, [string, string]> = {
   tree: ['island-tree-01-desktop.glb', 'island-tree-01-mobile.glb'],
+  tree2: ['island-tree-02-desktop.glb', 'island-tree-02-mobile.glb'],
   grass: ['grass-medium-01-desktop.glb', 'grass-medium-01-mobile.glb'],
   sorrel: ['shrub-sorrel-01-desktop.glb', 'shrub-sorrel-01-mobile.glb'],
   rock: ['rock-moss-set-02-desktop.glb', 'rock-moss-set-02-mobile.glb'],
@@ -245,11 +254,16 @@ export interface InstancePlacement {
   scale: number;
 }
 
-/** Build one InstancedMesh from a source-pack mesh + explicit placements. */
+/**
+ * Build one InstancedMesh from a source-pack mesh + explicit placements.
+ * Optional per-instance tints (aligned by index) break up repetition —
+ * instance colour multiplies the shared material's diffuse.
+ */
 export function createInstancedFromMesh(
   source: THREE.Mesh,
   placements: InstancePlacement[],
   name: string,
+  tints?: THREE.Color[],
 ): THREE.InstancedMesh | null {
   if (placements.length === 0) return null;
   const mesh = new THREE.InstancedMesh(source.geometry, source.material, placements.length);
@@ -261,7 +275,9 @@ export function createInstancedFromMesh(
     dummy.scale.setScalar(p.scale);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
+    if (tints?.[i]) mesh.setColorAt(i, tints[i]);
   });
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.instanceMatrix.needsUpdate = true;
   mesh.castShadow = true;
   mesh.receiveShadow = true;

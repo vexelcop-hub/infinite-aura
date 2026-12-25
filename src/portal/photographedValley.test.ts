@@ -13,13 +13,19 @@ import {
 } from './photographedValley';
 
 describe('photographed valley zone', () => {
-  it('contains the pavilion crossing and first garment valley only', () => {
+  it('contains the whole authored corridor (M31), not just the M30 prototype section', () => {
     expect(isInPhotographedZone(0, -14)).toBe(true);
     expect(isInPhotographedZone(23, 10)).toBe(true);
     expect(isInPhotographedZone(-31, -39)).toBe(true);
-    expect(isInPhotographedZone(0, 40)).toBe(false);
-    expect(isInPhotographedZone(0, -60)).toBe(false);
-    expect(isInPhotographedZone(45, -14)).toBe(false);
+    // Back valleys and the approach — outside the M30 rect, inside M31's.
+    expect(isInPhotographedZone(0, 40)).toBe(true);
+    expect(isInPhotographedZone(0, -60)).toBe(true);
+    expect(isInPhotographedZone(45, -14)).toBe(true);
+    expect(isInPhotographedZone(-40, -140)).toBe(true);
+    // Beyond the corridor the procedural far field remains.
+    expect(isInPhotographedZone(0, 80)).toBe(false);
+    expect(isInPhotographedZone(0, -190)).toBe(false);
+    expect(isInPhotographedZone(120, -14)).toBe(false);
     expect(isInPhotographedZone(PHOTOGRAPHED_ZONE.maxX + 1, -14, 2)).toBe(true);
   });
 });
@@ -28,6 +34,8 @@ describe('photographed valley asset URLs', () => {
   it('loads separate optimized derivatives per device class', () => {
     expect(photographedModelUrl('tree', false)).toContain('island-tree-01-desktop.glb');
     expect(photographedModelUrl('tree', true)).toContain('island-tree-01-mobile.glb');
+    expect(photographedModelUrl('tree2', false)).toContain('island-tree-02-desktop.glb');
+    expect(photographedModelUrl('tree2', true)).toContain('island-tree-02-mobile.glb');
     expect(photographedModelUrl('grass', false)).not.toBe(photographedModelUrl('grass', true));
     expect(photographedGroundUrls(false).color).toContain('-1024.jpg');
     expect(photographedGroundUrls(true).color).toContain('-512.jpg');
@@ -84,6 +92,25 @@ describe('photographed valley placement', () => {
     expect(m.elements[12]).toBeCloseTo(-4);
     expect(m.elements[13]).toBeCloseTo(0.5);
     expect(m.elements[14]).toBeCloseTo(2);
+  });
+
+  it('applies optional per-instance tints', () => {
+    const source = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    const tints = [new THREE.Color(1, 0, 0), new THREE.Color(0, 1, 0)];
+    const inst = createInstancedFromMesh(
+      source,
+      [
+        { x: 0, y: 0, z: 0, rotY: 0, scale: 1 },
+        { x: 3, y: 0, z: 0, rotY: 0, scale: 2 },
+      ],
+      'test-tinted',
+      tints,
+    );
+    expect(inst!.instanceColor).not.toBeNull();
+    const c = new THREE.Color();
+    inst!.getColorAt(1, c);
+    expect(c.g).toBeCloseTo(1);
+    expect(c.r).toBeCloseTo(0);
   });
 
   it('collects only meshes whose node name matches the source pack', () => {

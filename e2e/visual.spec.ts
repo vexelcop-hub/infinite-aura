@@ -33,21 +33,28 @@ for (const route of ROUTES) {
   });
 }
 
-// Milestone 30: same-camera before/after captures of the photographed
-// valley prototype section. Fractions are of the total scrollable journey:
-// pavilion approach (late prelude), under the crossing, and the first
-// garment valley. CI runs these; the sandbox cannot (no browser binary).
-test('screenshot: photographed valley prototype views', async ({ page }, testInfo) => {
+// Milestones 30/31: same-camera captures along the whole journey at fixed
+// scroll fractions — opening approach, pavilion approach (late prelude),
+// under the crossing, first garment valley, the pleat/mid-world garments,
+// the late valley and the terminus. Fractions are of the total scrollable
+// journey height, identical across runs and viewport projects, so CI
+// screenshots form a comparable before/after series for the photographed
+// landscape. CI runs these; the sandbox cannot (no WebGL).
+test('screenshot: photographed valley journey views', async ({ page }, testInfo) => {
   await page.goto('/');
   await expect(page.locator('.portal-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
-  // Lazy GLB/HDRI/ground assets swap in after the first frames; give the
-  // local CI server time to deliver them before capturing.
-  await page.waitForTimeout(6000);
+  // Lazy GLB/HDRI/ground assets swap in after the first frames; wait for
+  // the asset fetches to drain before capturing (bounded, not fixed).
+  await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);
   const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   const views = [
+    { name: 'opening-approach', fraction: 0.03 },
     { name: 'pavilion-approach', fraction: 0.22 },
     { name: 'crossing-exit', fraction: 0.4 },
     { name: 'first-garment-valley', fraction: 0.52 },
+    { name: 'mid-world-garments', fraction: 0.68 },
+    { name: 'late-valley', fraction: 0.85 },
+    { name: 'terminus', fraction: 0.97 },
   ];
   for (const view of views) {
     await page.evaluate((y) => window.scrollTo(0, y), maxScroll * view.fraction);

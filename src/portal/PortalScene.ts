@@ -422,7 +422,7 @@ export class PortalScene {
     // painted sky above stays the visible sky (brand/fog continuity); the
     // HDRI replaces only the PMREM environment when it arrives, and the
     // procedural sky PMREM remains the fallback if it never does.
-    this.photographedGroup.name = 'photographed-valley-prototype';
+    this.photographedGroup.name = 'photographed-valley';
     this.scene.add(this.photographedGroup);
     this.loadPhotographedEnvironment();
 
@@ -926,7 +926,7 @@ export class PortalScene {
       terrain.position.set(0, 0, -30);
       terrain.receiveShadow = true;
       this.scene.add(terrain);
-      // Milestone 30: photographic ground patch over the prototype zone
+      // Milestones 30/31: photographic ground patch over the corridor
       // (hidden until its CC0 PBR maps arrive; the terrain above remains
       // the fallback everywhere, including inside the zone).
       this.buildPhotographedGroundPatch(maxAniso);
@@ -1739,7 +1739,7 @@ export class PortalScene {
     const width = maxX - minX;
     const depth = maxZ - minZ;
     const centerZ = (minZ + maxZ) / 2;
-    const geo = new THREE.PlaneGeometry(width, depth, this.isMobile ? 64 : 96, this.isMobile ? 72 : 106);
+    const geo = new THREE.PlaneGeometry(width, depth, this.isMobile ? 80 : 120, this.isMobile ? 100 : 150);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 4);
@@ -1747,10 +1747,10 @@ export class PortalScene {
       const wx = pos.getX(vi);
       const wz = pos.getZ(vi) + centerZ;
       pos.setY(vi, this.terrainHeight(wx, wz) + 0.035);
-      // Feathered edge (7 m) so the photographic tile melts into the
+      // Feathered edge (9 m) so the photographic tile melts into the
       // procedural terrain instead of ending on a visible seam line.
       const edge = Math.min(wx - minX, maxX - wx, wz - minZ, maxZ - wz);
-      const alpha = smooth(edge / 7);
+      const alpha = smooth(edge / 9);
       // Low-frequency tonal drift over the repeating tile: broad moisture
       // patches from the same noise the base terrain colours use.
       const n = 0.5 + 0.5 * this.vnoise(wx * 0.045 + 7.1, wz * 0.045 - 3.4);
@@ -1793,7 +1793,9 @@ export class PortalScene {
             return;
           }
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
-          t.repeat.set(20, 22);
+          // ~3.8 m photographic tile at every patch size (M30: 20×22 over
+          // 76×84 m; M31 corridor keeps the same texel density).
+          t.repeat.set(Math.max(8, Math.round(width / 3.8)), Math.max(8, Math.round(depth / 3.8)));
           t.anisotropy = maxAniso;
           if (srgb) t.colorSpace = THREE.SRGBColorSpace;
           resolve(t);
@@ -1821,11 +1823,14 @@ export class PortalScene {
         return null;
       }
     };
-    void Promise.all([load('tree'), load('grass'), load('sorrel'), load('rock')]).then(
-      ([tree, grass, sorrel, rock]) => {
+    void Promise.all([load('tree'), load('tree2'), load('grass'), load('sorrel'), load('rock')]).then(
+      ([tree, tree2, grass, sorrel, rock]) => {
         if (this.disposed) return;
-        if (tree) {
-          this.addPhotographedTrees(tree);
+        // Trees: suppress the procedural planting once either scanned
+        // species is in place (the other species still joins if it loads).
+        if (tree || tree2) {
+          if (tree) this.addPhotographedTrees(tree, 1);
+          if (tree2) this.addPhotographedTrees(tree2, 2);
           this.pvSuppressZone('trees');
         }
         if (grass) {
@@ -1844,26 +1849,66 @@ export class PortalScene {
     );
   }
 
-  private addPhotographedTrees(model: THREE.Group) {
+  /**
+   * M31 tree distribution for the whole corridor: the four M30 framing
+   * placements kept verbatim (species 1), then seeded bands down the
+   * valley alternating sides, species and a sparse far layer. Pure and
+   * deterministic — grass/sorrel cluster around the same anchors, and a
+   * failed species load never shifts the others. Everything stays off
+   * the fold sheet (|x| ≥ 19), off steep ground, and ≥7 m from its
+   * neighbours; the approach vista (z > 40) keeps |x| ≥ 26.
+   */
+  private pvTreeAnchors(): { x: number; z: number; rotY: number; scale: number; species: 1 | 2 }[] {
+    const anchors: { x: number; z: number; rotY: number; scale: number; species: 1 | 2 }[] = [
+      { x: 23, z: 10, rotY: 0.7, scale: 1.5, species: 1 },
+      { x: -23, z: -14, rotY: 2.45, scale: 1.65, species: 1 },
+      { x: 28, z: -33, rotY: 4.05, scale: 1.38, species: 1 },
+    ];
+    if (!this.isMobile) anchors.push({ x: -31, z: -39, rotY: 5.2, scale: 1.18, species: 1 });
+    const rand = mulberry32(90210);
+    const rise = (x: number, z: number) =>
+      Math.abs(this.terrainHeight(x + 1.2, z) - this.terrainHeight(x - 1.2, z)) +
+      Math.abs(this.terrainHeight(x, z + 1.2) - this.terrainHeight(x, z - 1.2));
+    const clear = (x: number, z: number) => anchors.every((a) => (a.x - x) ** 2 + (a.z - z) ** 2 >= 49);
+    for (let z = 50; z >= -152; z -= 9 + rand() * 5) {
+      const roll = rand();
+      const sides: number[] = this.isMobile
+        ? roll < 0.25 ? [-1, 1] : roll < 0.65 ? [rand() < 0.5 ? -1 : 1] : []
+        : roll < 0.45 ? [-1, 1] : roll < 0.85 ? [rand() < 0.5 ? -1 : 1] : [];
+      for (const side of sides) {
+        const far = rand() < 0.16;
+        const mag = z > 40 ? 26 + rand() * rand() * 60 : far ? 66 + rand() * 44 : 19 + rand() * rand() * 46;
+        const x = side * mag;
+        const gz = z + (rand() - 0.5) * 6;
+        if (rise(x, gz) > 3.0 || !clear(x, gz)) continue;
+        const species: 1 | 2 = rand() < 0.5 ? 1 : 2;
+        anchors.push({
+          x,
+          z: gz,
+          rotY: rand() * Math.PI * 2,
+          // Island Tree 01 is 5.02 m tall, Island Tree 02 3.41 m — scale
+          // species 2 up ~1.47× so the two species share one canopy band.
+          scale: species === 1 ? 1.15 + rand() * 0.6 : 1.7 + rand() * 0.9,
+          species,
+        });
+      }
+    }
+    return anchors;
+  }
+
+  private addPhotographedTrees(model: THREE.Group, species: 1 | 2) {
     const ground = (x: number, z: number) => this.terrainHeight(x, z);
-    // Hand-placed beside the existing framing trees (same sightlines, none
-    // moved): varied rotation/scale so the clones never read as a stencil.
-    const placements = this.isMobile
-      ? [
-          { x: 23, z: 10, rotY: 0.7, scale: 1.5, bury: 0.05 },
-          { x: -23, z: -14, rotY: 2.45, scale: 1.65, bury: 0.06 },
-          { x: 28, z: -33, rotY: 4.05, scale: 1.38, bury: 0.05 },
-        ]
-      : [
-          { x: 23, z: 10, rotY: 0.7, scale: 1.5, bury: 0.05 },
-          { x: -23, z: -14, rotY: 2.45, scale: 1.65, bury: 0.06 },
-          { x: 28, z: -33, rotY: 4.05, scale: 1.38, bury: 0.05 },
-          { x: -31, z: -39, rotY: 5.2, scale: 1.18, bury: 0.05 },
-        ];
-    for (const p of placements) {
+    for (const p of this.pvTreeAnchors()) {
+      if (p.species !== species) continue;
       const tree = model.clone(true);
-      tree.name = 'island-tree-01';
-      placeObjectOnGround(tree, p, ground);
+      tree.name = species === 1 ? 'island-tree-01' : 'island-tree-02';
+      // World-wide planting must frustum-cull (M30's four trees did not
+      // need it); geometry bounding spheres are in local space, which is
+      // exactly how clones are transformed.
+      tree.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) obj.frustumCulled = true;
+      });
+      placeObjectOnGround(tree, { ...p, bury: 0.05 }, ground);
       this.photographedGroup.add(tree);
     }
   }
@@ -1872,37 +1917,47 @@ export class PortalScene {
     const sources = collectNamedMeshes(model, (name) => name.startsWith('grass_medium_01_'));
     if (!sources.length) return;
     const rand = mulberry32(30117);
-    const anchors: [number, number][] = [
-      [23, 10], [-23, -14], [28, -33], [-31, -39], [20, -2], [-19, -20], [27, -27],
-    ];
-    const bySource = new Map<THREE.Mesh, InstancePlacement[]>();
-    const target = this.isMobile ? 22 : 42;
+    const anchors = this.pvTreeAnchors();
+    const bySource = new Map<THREE.Mesh, { placement: InstancePlacement; tint: THREE.Color }[]>();
+    const target = this.isMobile ? 120 : 240;
     let placed = 0;
     let attempts = 0;
-    while (placed < target && attempts < target * 10) {
+    while (placed < target && attempts < target * 12) {
       attempts++;
       let gx: number;
       let gz: number;
-      if (rand() < 0.62) {
-        const [ax, az] = anchors[Math.floor(rand() * anchors.length)];
-        gx = ax + (rand() - 0.5) * 11;
-        gz = az + (rand() - 0.5) * 11;
+      if (rand() < 0.55 && anchors.length) {
+        // Clustered at tree anchors — grass grows where shade and leaf
+        // litter actually collect, instead of raining evenly.
+        const a = anchors[Math.floor(rand() * anchors.length)];
+        gx = a.x + (rand() + rand() - 1) * 7;
+        gz = a.z + (rand() + rand() - 1) * 7;
       } else {
         const side = rand() < 0.5 ? -1 : 1;
-        gx = side * (17.5 + rand() * 19);
-        gz = -48 + rand() * 80;
+        gx = side * (17.2 + Math.pow(rand(), 1.4) * 62);
+        gz = 58 - rand() * 208;
       }
-      if (!isInPhotographedZone(gx, gz) || Math.abs(gx) < 16.8) continue;
+      if (!isInPhotographedZone(gx, gz) || Math.abs(gx) < 17.2) continue;
       if (Math.abs(Math.abs(gx) - 24.3) < 0.7) continue; // keep off the terrace wall line
       const scale = 1.05 + rand() * 1.15;
       const source = sources[placed % sources.length];
       const list = bySource.get(source) ?? [];
-      list.push({ x: gx, y: this.terrainHeight(gx, gz) - 0.03 * scale, z: gz, rotY: rand() * Math.PI * 2, scale });
+      list.push({
+        placement: { x: gx, y: this.terrainHeight(gx, gz) - 0.03 * scale, z: gz, rotY: rand() * Math.PI * 2, scale },
+        // Per-instance tint: dry-to-lush variation so instancing never
+        // reads as one stamped tuft.
+        tint: new THREE.Color(0.84 + rand() * 0.2, 0.9 + rand() * 0.18, 0.76 + rand() * 0.2),
+      });
       bySource.set(source, list);
       placed++;
     }
-    for (const [source, placements] of bySource) {
-      const inst = createInstancedFromMesh(source, placements, 'grass-medium-01');
+    for (const [source, entries] of bySource) {
+      const inst = createInstancedFromMesh(
+        source,
+        entries.map((e) => e.placement),
+        'grass-medium-01',
+        entries.map((e) => e.tint),
+      );
       if (inst) {
         inst.castShadow = false;
         this.photographedGroup.add(inst);
@@ -1914,10 +1969,19 @@ export class PortalScene {
     const sources = collectNamedMeshes(model, (name) => name.startsWith('shrub_sorrel_01_'));
     if (!sources.length) return;
     const rand = mulberry32(7301);
+    // M30's eight hand centres kept; M31 adds seeded clusters along the
+    // whole corridor so the back valleys are inhabited too.
     const centers: [number, number][] = [
       [20.5, 9], [-20.5, -10], [25, -29], [-27, -37],
       [19, 22], [-20, 27], [28, -18], [-29, 2],
     ];
+    const extra = this.isMobile ? 8 : 18;
+    for (let i = 0; i < extra; i++) {
+      centers.push([
+        (rand() < 0.5 ? -1 : 1) * (18.5 + Math.pow(rand(), 1.3) * 44),
+        55 - rand() * 200,
+      ]);
+    }
     const bySource = new Map<THREE.Mesh, InstancePlacement[]>();
     let idx = 0;
     for (const [cx, cz] of centers) {
@@ -1925,7 +1989,7 @@ export class PortalScene {
       for (let i = 0; i < n; i++) {
         const gx = cx + (rand() - 0.5) * 3.4;
         const gz = cz + (rand() - 0.5) * 3.4;
-        if (!isInPhotographedZone(gx, gz) || Math.abs(gx) < 16.8) continue;
+        if (!isInPhotographedZone(gx, gz) || Math.abs(gx) < 17.2) continue;
         const scale = 4.5 + rand() * 4.5;
         const source = sources[idx % sources.length];
         const list = bySource.get(source) ?? [];
@@ -1947,25 +2011,53 @@ export class PortalScene {
     const sources = collectNamedMeshes(model, (name) => name.includes('rock_moss_set_02_rock'));
     if (!sources.length) return;
     const ground = (x: number, z: number) => this.terrainHeight(x, z);
-    const placements = this.isMobile
-      ? [
-          { x: 20, z: -2, rotY: 0.6, scale: 1.05, source: 0 },
-          { x: -19, z: -20, rotY: 2.2, scale: 0.8, source: 2 },
-          { x: 27, z: -27, rotY: 4.0, scale: 1.25, source: 3 },
-          { x: -28, z: -42, rotY: 1.1, scale: 0.9, source: 5 },
-        ]
-      : [
-          { x: 20, z: -2, rotY: 0.6, scale: 1.05, source: 0 },
-          { x: -19, z: -20, rotY: 2.2, scale: 0.8, source: 2 },
-          { x: 27, z: -27, rotY: 4.0, scale: 1.25, source: 3 },
-          { x: -28, z: -42, rotY: 1.1, scale: 0.9, source: 5 },
-          { x: 21, z: 18, rotY: 5.0, scale: 0.62, source: 1 },
-          { x: -22, z: 6, rotY: 3.1, scale: 0.55, source: 6 },
-        ];
+    const placements: { x: number; z: number; rotY: number; scale: number; source: number }[] = (
+      this.isMobile
+        ? [
+            { x: 20, z: -2, rotY: 0.6, scale: 1.05, source: 0 },
+            { x: -19, z: -20, rotY: 2.2, scale: 0.8, source: 2 },
+            { x: 27, z: -27, rotY: 4.0, scale: 1.25, source: 3 },
+            { x: -28, z: -42, rotY: 1.1, scale: 0.9, source: 5 },
+          ]
+        : [
+            { x: 20, z: -2, rotY: 0.6, scale: 1.05, source: 0 },
+            { x: -19, z: -20, rotY: 2.2, scale: 0.8, source: 2 },
+            { x: 27, z: -27, rotY: 4.0, scale: 1.25, source: 3 },
+            { x: -28, z: -42, rotY: 1.1, scale: 0.9, source: 5 },
+            { x: 21, z: 18, rotY: 5.0, scale: 0.62, source: 1 },
+            { x: -22, z: 6, rotY: 3.1, scale: 0.55, source: 6 },
+          ]
+    ).slice();
+    // M31: seeded scatter down the whole corridor (M30 hand placements
+    // above kept verbatim) — off the sheet, off steep ground, spaced out.
+    const rand = mulberry32(6137);
+    const extra = this.isMobile ? 9 : 18;
+    let added = 0;
+    let attempts = 0;
+    while (added < extra && attempts < extra * 14) {
+      attempts++;
+      const x = (rand() < 0.5 ? -1 : 1) * (18.5 + rand() * 52);
+      const z = 52 - rand() * 200;
+      const rise =
+        Math.abs(this.terrainHeight(x + 1.2, z) - this.terrainHeight(x - 1.2, z)) +
+        Math.abs(this.terrainHeight(x, z + 1.2) - this.terrainHeight(x, z - 1.2));
+      if (rise > 3.2) continue;
+      if (!isInPhotographedZone(x, z)) continue;
+      if (placements.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 30)) continue;
+      placements.push({
+        x,
+        z,
+        rotY: rand() * Math.PI * 2,
+        scale: 0.5 + rand() * 0.9,
+        source: Math.floor(rand() * sources.length),
+      });
+      added++;
+    }
     for (const p of placements) {
       const source = sources[p.source % sources.length];
       const rock = source.clone();
       rock.name = 'rock-moss-set-02';
+      rock.frustumCulled = true;
       placeObjectOnGround(rock, { x: p.x, z: p.z, rotY: p.rotY, scale: p.scale, bury: 0.06 + p.scale * 0.05 }, ground);
       this.photographedGroup.add(rock);
     }
