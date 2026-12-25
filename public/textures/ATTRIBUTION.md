@@ -17,3 +17,11 @@ recorded here for provenance.
   three.js repository examples (https://github.com/mrdoob/three.js).
 - `*-512.jpg` — 512px downscales of the sets above, served to mobile
   devices (Milestone 13).
+- `photographed-valley/ground013-*` (Milestone 30) — ambientCG
+  "Ground 013" CC0 PBR maps (Colour / NormalGL / Roughness), resized from
+  the 2K-JPG set to 1024px (desktop) and 512px (mobile). Used only on the
+  prototype-zone ground patch; see `docs/photographed-valley.md`.
+- `../environment/day-environment-hdri-011-*.exr` (Milestone 30) —
+  ambientCG "Day Environment HDRI 011" CC0, 1K EXR as published (desktop)
+  and a 512×256 2×2-box-averaged derivative (mobile). PMREM environment
+  only; the visible sky dome remains the painted canvas.

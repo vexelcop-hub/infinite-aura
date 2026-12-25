@@ -1,5 +1,19 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
+import {
+  collectNamedMeshes,
+  createInstancedFromMesh,
+  isInPhotographedZone,
+  loadPhotographedModel,
+  PHOTOGRAPHED_ZONE,
+  photographedGroundUrls,
+  photographedHdriUrl,
+  photographedModelUrl,
+  placeObjectOnGround,
+  type InstancePlacement,
+  type PhotographedModelKind,
+} from './photographedValley';
 
 /**
  * THE FOLD — Milestone 05 (The Realism Pass).
@@ -267,6 +281,12 @@ export class PortalScene {
   private windUniform = { value: 0 };
   private contactMat: THREE.MeshBasicMaterial | null = null;
   private contactShadows: THREE.Mesh[] = [];
+  // Milestone 30: photographed-valley prototype. Procedural instances that
+  // fall inside the prototype zone are recorded per system and zero-scaled
+  // only after the matching scanned asset has loaded (fallback-safe swap).
+  private photographedGroup = new THREE.Group();
+  private pvZoneInstances = new Map<string, { mesh: THREE.InstancedMesh; index: number }[]>();
+  private pvEnvFactor = 1;
   private apronMat: THREE.MeshStandardMaterial | null = null;
   private recessMat: THREE.MeshStandardMaterial | null = null;
   private ao1: Float32Array | null = null;
@@ -398,7 +418,18 @@ export class PortalScene {
     this.scene.add(skyDome);
     // no sun sprite: the directional light and its shadows carry the sun
 
+    // Milestone 30: scanned-asset group + genuine HDRI environment. The
+    // painted sky above stays the visible sky (brand/fog continuity); the
+    // HDRI replaces only the PMREM environment when it arrives, and the
+    // procedural sky PMREM remains the fallback if it never does.
+    this.photographedGroup.name = 'photographed-valley-prototype';
+    this.scene.add(this.photographedGroup);
+    this.loadPhotographedEnvironment();
+
     this.buildFold();
+    // Lazy scanned-asset swap for the prototype zone (see buildFold: the
+    // ground patch is created there; vegetation/rocks follow here).
+    this.loadPhotographedValley();
 
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -895,6 +926,10 @@ export class PortalScene {
       terrain.position.set(0, 0, -30);
       terrain.receiveShadow = true;
       this.scene.add(terrain);
+      // Milestone 30: photographic ground patch over the prototype zone
+      // (hidden until its CC0 PBR maps arrive; the terrain above remains
+      // the fallback everywhere, including inside the zone).
+      this.buildPhotographedGroundPatch(maxAniso);
     }
 
     // Composed vegetation (M16): clustered trees with tapered trunks,
@@ -1082,10 +1117,12 @@ export class PortalScene {
         dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI, (rand() - 0.5) * 0.1);
         dummy.scale.set(ts * thick, ts * hVar, ts * thick); dummy.updateMatrix();
         const tm = ti % 3;
-        trunkMeshes[tm].setMatrixAt(trunkCounts[tm], dummy.matrix);
+        const trunkIndex = trunkCounts[tm];
+        trunkMeshes[tm].setMatrixAt(trunkIndex, dummy.matrix);
         cGreen.setHSL(0.08 + rand() * 0.02, 0.24 + rand() * 0.1, 0.27 + rand() * 0.11);
-        trunkMeshes[tm].setColorAt(trunkCounts[tm], cGreen);
+        trunkMeshes[tm].setColorAt(trunkIndex, cGreen);
         trunkCounts[tm]++;
+        if (isInPhotographedZone(tx, tz)) this.pvMarkZone('trees', trunkMeshes[tm], trunkIndex);
         // branch origins follow the bent trunk top (instance Y-rotation applied)
         const tBend = TRUNK_BENDS[tm];
         const trunkRY = dummy.rotation.y;
@@ -1103,7 +1140,9 @@ export class PortalScene {
           dummy.quaternion.setFromUnitVectors(upV, dir);
           dummy.scale.set(thick, blen, thick); dummy.updateMatrix();
           const bm2 = rand() < 0.5 ? 0 : 1;
-          branchMeshes[bm2].setMatrixAt(branchCounts[bm2]++, dummy.matrix);
+          const branchIndex = branchCounts[bm2]++;
+          branchMeshes[bm2].setMatrixAt(branchIndex, dummy.matrix);
+          if (isInPhotographedZone(tx, tz)) this.pvMarkZone('trees', branchMeshes[bm2], branchIndex);
           dummy.quaternion.identity();
           const nq = 2 + Math.floor(rand() * 2);
           for (let q = 0; q < nq; q++) {
@@ -1117,10 +1156,12 @@ export class PortalScene {
             const cs = ts * (0.75 + rand() * 0.75);
             dummy.scale.set(cs * (1.1 + rand() * 0.5), cs * (0.62 + rand() * 0.3), cs * (1.1 + rand() * 0.5));
             dummy.updateMatrix();
-            canopyMeshes[cm].setMatrixAt(canopyCounts[cm], dummy.matrix);
+            const canopyIndex = canopyCounts[cm];
+            canopyMeshes[cm].setMatrixAt(canopyIndex, dummy.matrix);
             cGreen.setHSL(0.24 + rand() * 0.06, 0.3 + rand() * 0.16, 0.27 + q * 0.05 + rand() * 0.14);
-            canopyMeshes[cm].setColorAt(canopyCounts[cm], cGreen);
+            canopyMeshes[cm].setColorAt(canopyIndex, cGreen);
             canopyCounts[cm]++;
+            if (isInPhotographedZone(tx, tz)) this.pvMarkZone('trees', canopyMeshes[cm], canopyIndex);
           }
         }
       });
@@ -1173,6 +1214,7 @@ export class PortalScene {
           shrubs.setMatrixAt(si, dummy.matrix);
           cGreen.setHSL(0.26 + rand() * 0.05, 0.32 + rand() * 0.14, 0.24 + rand() * 0.13);
           shrubs.setColorAt(si, cGreen);
+          if (isInPhotographedZone(sx, sz)) this.pvMarkZone('shrubs', shrubs, si);
           si++;
         }
       }
@@ -1248,10 +1290,12 @@ export class PortalScene {
         dummy.scale.set(0.75 + rand() * 1.0, 0.7 + rand() * 0.8, 0.75 + rand() * 1.0);
         dummy.updateMatrix();
         const gm2 = Math.floor(rand() * 3);
-        grassMeshes[gm2].setMatrixAt(grassCounts[gm2], dummy.matrix);
+        const grassIndex = grassCounts[gm2];
+        grassMeshes[gm2].setMatrixAt(grassIndex, dummy.matrix);
         cGreen.setHSL(0.24 + rand() * 0.06, 0.38, 0.3 + rand() * 0.16);
-        grassMeshes[gm2].setColorAt(grassCounts[gm2], cGreen);
+        grassMeshes[gm2].setColorAt(grassIndex, cGreen);
         grassCounts[gm2]++;
+        if (isInPhotographedZone(gx, gz)) this.pvMarkZone('grass', grassMeshes[gm2], grassIndex);
         placed++;
       }
       grassMeshes.forEach((m, mi) => {
@@ -1314,10 +1358,12 @@ export class PortalScene {
         rDummy.rotation.set(rockRand() * 0.6, rockRand() * Math.PI * 2, rockRand() * 0.6);
         rDummy.scale.set(sc * (0.8 + rockRand() * 0.6), sc * (0.6 + rockRand() * 0.5), sc * (0.8 + rockRand() * 0.6));
         rDummy.updateMatrix();
-        rockMeshes[rm].setMatrixAt(rockCounts[rm], rDummy.matrix);
+        const rockIndex = rockCounts[rm];
+        rockMeshes[rm].setMatrixAt(rockIndex, rDummy.matrix);
         cRock.setHSL(0.09 + rockRand() * 0.03, 0.08 + rockRand() * 0.1, 0.3 + rockRand() * 0.18);
-        rockMeshes[rm].setColorAt(rockCounts[rm], cRock);
+        rockMeshes[rm].setColorAt(rockIndex, cRock);
         rockCounts[rm]++;
+        if (isInPhotographedZone(rx, rz)) this.pvMarkZone('rocks', rockMeshes[rm], rockIndex);
         placedMains++;
         // Milestone 23: outcrop satellites — clustered shards around a main
         // stone read as one geological formation, not scattered pebbles.
@@ -1334,10 +1380,12 @@ export class PortalScene {
             rDummy.rotation.set(rockRand() * 0.6, rockRand() * Math.PI * 2, rockRand() * 0.6);
             rDummy.scale.set(ssc * (0.8 + rockRand() * 0.6), ssc * (0.6 + rockRand() * 0.5), ssc * (0.8 + rockRand() * 0.6));
             rDummy.updateMatrix();
-            rockMeshes[srm].setMatrixAt(rockCounts[srm], rDummy.matrix);
+            const satIndex = rockCounts[srm];
+            rockMeshes[srm].setMatrixAt(satIndex, rDummy.matrix);
             cRock.setHSL(0.09 + rockRand() * 0.03, 0.08 + rockRand() * 0.1, 0.3 + rockRand() * 0.18);
-            rockMeshes[srm].setColorAt(rockCounts[srm], cRock);
+            rockMeshes[srm].setColorAt(satIndex, cRock);
             rockCounts[srm]++;
+            if (isInPhotographedZone(sx2, sz2)) this.pvMarkZone('rocks', rockMeshes[srm], satIndex);
           }
         }
       }
@@ -1626,11 +1674,308 @@ export class PortalScene {
     }
   }
 
+  // ------------------------------------------------------------ M30: The Photographed Valley
+  // One representative section (pavilion crossing + first garment valley)
+  // swaps its procedural vegetation/rocks for genuine CC0 scanned assets.
+  // Procedural instances inside the zone are recorded during buildFold and
+  // zero-scaled only after the matching scanned asset has loaded, so a
+  // failed fetch leaves the approved procedural world intact.
+
+  private get pvMaxAnisotropy() {
+    return Math.min(this.isMobile ? 8 : 16, this.renderer.capabilities.getMaxAnisotropy() || 8);
+  }
+
+  private pvMarkZone(system: string, mesh: THREE.InstancedMesh, index: number) {
+    const list = this.pvZoneInstances.get(system) ?? [];
+    list.push({ mesh, index });
+    this.pvZoneInstances.set(system, list);
+  }
+
+  private pvSuppressZone(system: string) {
+    const entries = this.pvZoneInstances.get(system);
+    if (!entries) return;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const { mesh, index } of entries) {
+      mesh.setMatrixAt(index, zero);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.pvZoneInstances.delete(system);
+  }
+
+  private loadPhotographedEnvironment() {
+    const loader = new EXRLoader();
+    loader
+      .loadAsync(photographedHdriUrl(this.isMobile))
+      .then((tex) => {
+        if (this.disposed) {
+          tex.dispose();
+          return;
+        }
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        try {
+          const rt = pmrem.fromEquirectangular(tex);
+          const old = this.scene.environment;
+          this.scene.environment = rt.texture;
+          // Measured HDRI sun pixel sits at u≈0.508; rotating the
+          // environment ~49° about Y aligns its azimuth with SUN_OFFSET
+          // (atan2(18,14)≈52°) so PMREM highlights agree with the shadow sun.
+          this.scene.environmentRotation.set(0, THREE.MathUtils.degToRad(49), 0);
+          // The EXR sun peaks above 300 (linear) where the painted canvas
+          // peaked at 6 — scale the journey range down to keep porcelain
+          // modelling without blown highlights.
+          this.pvEnvFactor = 0.55;
+          old?.dispose();
+        } finally {
+          pmrem.dispose();
+          tex.dispose();
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  private buildPhotographedGroundPatch(maxAniso: number) {
+    const { minX, maxX, minZ, maxZ } = PHOTOGRAPHED_ZONE;
+    const width = maxX - minX;
+    const depth = maxZ - minZ;
+    const centerZ = (minZ + maxZ) / 2;
+    const geo = new THREE.PlaneGeometry(width, depth, this.isMobile ? 64 : 96, this.isMobile ? 72 : 106);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const colors = new Float32Array(pos.count * 4);
+    for (let vi = 0; vi < pos.count; vi++) {
+      const wx = pos.getX(vi);
+      const wz = pos.getZ(vi) + centerZ;
+      pos.setY(vi, this.terrainHeight(wx, wz) + 0.035);
+      // Feathered edge (7 m) so the photographic tile melts into the
+      // procedural terrain instead of ending on a visible seam line.
+      const edge = Math.min(wx - minX, maxX - wx, wz - minZ, maxZ - wz);
+      const alpha = smooth(edge / 7);
+      // Low-frequency tonal drift over the repeating tile: broad moisture
+      // patches from the same noise the base terrain colours use.
+      const n = 0.5 + 0.5 * this.vnoise(wx * 0.045 + 7.1, wz * 0.045 - 3.4);
+      const n2 = 0.5 + 0.5 * this.vnoise(wx * 0.16 - 11.2, wz * 0.16 + 5.9);
+      const shade = 0.84 + 0.28 * (0.65 * n + 0.35 * n2);
+      colors[vi * 4] = shade * (0.98 + 0.05 * n2);
+      colors[vi * 4 + 1] = shade;
+      colors[vi * 4 + 2] = shade * (1.0 - 0.06 * n2);
+      colors[vi * 4 + 3] = alpha;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      transparent: true,
+      vertexColors: true,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.25,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const patch = new THREE.Mesh(geo, mat);
+    patch.name = 'photographed-ground-013';
+    patch.position.set(0, 0, centerZ);
+    patch.receiveShadow = true;
+    patch.renderOrder = 1;
+    patch.visible = false; // revealed only when the photo maps arrive
+    this.scene.add(patch);
+
+    const urls = photographedGroundUrls(this.isMobile);
+    const loader = new THREE.TextureLoader();
+    const loadTex = (url: string, srgb: boolean) =>
+      new Promise<THREE.Texture | null>((resolve) => {
+        loader.load(url, (t) => {
+          if (this.disposed) {
+            t.dispose();
+            resolve(null);
+            return;
+          }
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(20, 22);
+          t.anisotropy = maxAniso;
+          if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+          resolve(t);
+        }, undefined, () => resolve(null));
+      });
+    void Promise.all([
+      loadTex(urls.color, true),
+      loadTex(urls.normal, false),
+      loadTex(urls.roughness, false),
+    ]).then(([color, normal, roughness]) => {
+      if (this.disposed || !color) return;
+      mat.map = color;
+      if (normal) mat.normalMap = normal;
+      if (roughness) mat.roughnessMap = roughness;
+      mat.needsUpdate = true;
+      patch.visible = true;
+    });
+  }
+
+  private loadPhotographedValley() {
+    const load = async (kind: PhotographedModelKind) => {
+      try {
+        return await loadPhotographedModel(photographedModelUrl(kind, this.isMobile), this.pvMaxAnisotropy);
+      } catch {
+        return null;
+      }
+    };
+    void Promise.all([load('tree'), load('grass'), load('sorrel'), load('rock')]).then(
+      ([tree, grass, sorrel, rock]) => {
+        if (this.disposed) return;
+        if (tree) {
+          this.addPhotographedTrees(tree);
+          this.pvSuppressZone('trees');
+        }
+        if (grass) {
+          this.addPhotographedGrass(grass);
+          this.pvSuppressZone('grass');
+        }
+        if (sorrel) {
+          this.addPhotographedSorrel(sorrel);
+          this.pvSuppressZone('shrubs');
+        }
+        if (rock) {
+          this.addPhotographedRocks(rock);
+          this.pvSuppressZone('rocks');
+        }
+      },
+    );
+  }
+
+  private addPhotographedTrees(model: THREE.Group) {
+    const ground = (x: number, z: number) => this.terrainHeight(x, z);
+    // Hand-placed beside the existing framing trees (same sightlines, none
+    // moved): varied rotation/scale so the clones never read as a stencil.
+    const placements = this.isMobile
+      ? [
+          { x: 23, z: 10, rotY: 0.7, scale: 1.5, bury: 0.05 },
+          { x: -23, z: -14, rotY: 2.45, scale: 1.65, bury: 0.06 },
+          { x: 28, z: -33, rotY: 4.05, scale: 1.38, bury: 0.05 },
+        ]
+      : [
+          { x: 23, z: 10, rotY: 0.7, scale: 1.5, bury: 0.05 },
+          { x: -23, z: -14, rotY: 2.45, scale: 1.65, bury: 0.06 },
+          { x: 28, z: -33, rotY: 4.05, scale: 1.38, bury: 0.05 },
+          { x: -31, z: -39, rotY: 5.2, scale: 1.18, bury: 0.05 },
+        ];
+    for (const p of placements) {
+      const tree = model.clone(true);
+      tree.name = 'island-tree-01';
+      placeObjectOnGround(tree, p, ground);
+      this.photographedGroup.add(tree);
+    }
+  }
+
+  private addPhotographedGrass(model: THREE.Group) {
+    const sources = collectNamedMeshes(model, (name) => name.startsWith('grass_medium_01_'));
+    if (!sources.length) return;
+    const rand = mulberry32(30117);
+    const anchors: [number, number][] = [
+      [23, 10], [-23, -14], [28, -33], [-31, -39], [20, -2], [-19, -20], [27, -27],
+    ];
+    const bySource = new Map<THREE.Mesh, InstancePlacement[]>();
+    const target = this.isMobile ? 22 : 42;
+    let placed = 0;
+    let attempts = 0;
+    while (placed < target && attempts < target * 10) {
+      attempts++;
+      let gx: number;
+      let gz: number;
+      if (rand() < 0.62) {
+        const [ax, az] = anchors[Math.floor(rand() * anchors.length)];
+        gx = ax + (rand() - 0.5) * 11;
+        gz = az + (rand() - 0.5) * 11;
+      } else {
+        const side = rand() < 0.5 ? -1 : 1;
+        gx = side * (17.5 + rand() * 19);
+        gz = -48 + rand() * 80;
+      }
+      if (!isInPhotographedZone(gx, gz) || Math.abs(gx) < 16.8) continue;
+      if (Math.abs(Math.abs(gx) - 24.3) < 0.7) continue; // keep off the terrace wall line
+      const scale = 1.05 + rand() * 1.15;
+      const source = sources[placed % sources.length];
+      const list = bySource.get(source) ?? [];
+      list.push({ x: gx, y: this.terrainHeight(gx, gz) - 0.03 * scale, z: gz, rotY: rand() * Math.PI * 2, scale });
+      bySource.set(source, list);
+      placed++;
+    }
+    for (const [source, placements] of bySource) {
+      const inst = createInstancedFromMesh(source, placements, 'grass-medium-01');
+      if (inst) {
+        inst.castShadow = false;
+        this.photographedGroup.add(inst);
+      }
+    }
+  }
+
+  private addPhotographedSorrel(model: THREE.Group) {
+    const sources = collectNamedMeshes(model, (name) => name.startsWith('shrub_sorrel_01_'));
+    if (!sources.length) return;
+    const rand = mulberry32(7301);
+    const centers: [number, number][] = [
+      [20.5, 9], [-20.5, -10], [25, -29], [-27, -37],
+      [19, 22], [-20, 27], [28, -18], [-29, 2],
+    ];
+    const bySource = new Map<THREE.Mesh, InstancePlacement[]>();
+    let idx = 0;
+    for (const [cx, cz] of centers) {
+      const n = this.isMobile ? 2 : 3;
+      for (let i = 0; i < n; i++) {
+        const gx = cx + (rand() - 0.5) * 3.4;
+        const gz = cz + (rand() - 0.5) * 3.4;
+        if (!isInPhotographedZone(gx, gz) || Math.abs(gx) < 16.8) continue;
+        const scale = 4.5 + rand() * 4.5;
+        const source = sources[idx % sources.length];
+        const list = bySource.get(source) ?? [];
+        list.push({ x: gx, y: this.terrainHeight(gx, gz) - 0.02 * scale, z: gz, rotY: rand() * Math.PI * 2, scale });
+        bySource.set(source, list);
+        idx++;
+      }
+    }
+    for (const [source, placements] of bySource) {
+      const inst = createInstancedFromMesh(source, placements, 'shrub-sorrel-01');
+      if (inst) {
+        inst.castShadow = false;
+        this.photographedGroup.add(inst);
+      }
+    }
+  }
+
+  private addPhotographedRocks(model: THREE.Group) {
+    const sources = collectNamedMeshes(model, (name) => name.includes('rock_moss_set_02_rock'));
+    if (!sources.length) return;
+    const ground = (x: number, z: number) => this.terrainHeight(x, z);
+    const placements = this.isMobile
+      ? [
+          { x: 20, z: -2, rotY: 0.6, scale: 1.05, source: 0 },
+          { x: -19, z: -20, rotY: 2.2, scale: 0.8, source: 2 },
+          { x: 27, z: -27, rotY: 4.0, scale: 1.25, source: 3 },
+          { x: -28, z: -42, rotY: 1.1, scale: 0.9, source: 5 },
+        ]
+      : [
+          { x: 20, z: -2, rotY: 0.6, scale: 1.05, source: 0 },
+          { x: -19, z: -20, rotY: 2.2, scale: 0.8, source: 2 },
+          { x: 27, z: -27, rotY: 4.0, scale: 1.25, source: 3 },
+          { x: -28, z: -42, rotY: 1.1, scale: 0.9, source: 5 },
+          { x: 21, z: 18, rotY: 5.0, scale: 0.62, source: 1 },
+          { x: -22, z: 6, rotY: 3.1, scale: 0.55, source: 6 },
+        ];
+    for (const p of placements) {
+      const source = sources[p.source % sources.length];
+      const rock = source.clone();
+      rock.name = 'rock-moss-set-02';
+      placeObjectOnGround(rock, { x: p.x, z: p.z, rotY: p.rotY, scale: p.scale, bury: 0.06 + p.scale * 0.05 }, ground);
+      this.photographedGroup.add(rock);
+    }
+  }
+
   /**
    * Swap the procedural maps for photographic CC0 plaster sets (albedo +
    * derived normal + roughness) as soon as they arrive. The procedural
-   * set renders first, so nothing waits. (Environment stays the shared
-   * procedural sky — see createSkyTexture.)
+   * set renders first, so nothing waits. (The PMREM environment is
+   * upgraded separately by loadPhotographedEnvironment.)
    */
   private loadPhotoMaterials(topMat: THREE.MeshStandardMaterial, underMat: THREE.MeshStandardMaterial, apronMat?: THREE.MeshStandardMaterial, roofTopMat?: THREE.MeshStandardMaterial, roofUnderMat?: THREE.MeshStandardMaterial) {
     const loader = new THREE.TextureLoader();
@@ -1673,9 +2018,10 @@ export class PortalScene {
     if (apronMat) swap(apronMat, tex('porcelain-albedo'), '', tex('porcelain-rough'), [0, 0], false, 56, '#e8e2d4');
     if (roofTopMat) swap(roofTopMat, tex('porcelain-albedo'), tex('porcelain-normal'), tex('porcelain-rough'), [0.4, 0.18], false);
     if (roofUnderMat) swap(roofUnderMat, tex('underside-albedo'), tex('underside-normal'), tex('underside-rough'), [0.5, 0.25], true, 1, '#a9a49a');
-    // Environment remains the shared procedural sky above: the sourced HDRI
-    // is a snowy shoreline panorama — acceptable as unseen IBL, wrong as this
-    // place's visible sky. Unity of sky and light wins (Milestone 14).
+    // Environment: the genuine HDRI (DayEnvironmentHDRI011) replaces the
+    // painted-canvas PMREM when it arrives (loadPhotographedEnvironment);
+    // the visible sky dome and fog stay the shared painted sky for brand
+    // and horizon continuity.
   }
 
   // ------------------------------------------------------------ public API
@@ -2087,7 +2433,7 @@ export class PortalScene {
     const valley = smooth((edgeMax - 3.2) / 5) * clamp01((sD - 20) / 12);
     const shade = Math.min(1, Math.max(canopy, valley * 0.85));
     const open = 1 - shade;
-    this.scene.environmentIntensity = lerp(0.36, 0.55, open);
+    this.scene.environmentIntensity = lerp(0.36, 0.55, open) * this.pvEnvFactor;
     // Milestone 25: the PMREM environment already supplies sky ambient;
     // hemisphere + fill stacked on top flattened all sun modelling (the
     // architectural-render look). They now only lift the shade floor.
