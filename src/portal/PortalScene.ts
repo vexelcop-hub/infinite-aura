@@ -195,6 +195,7 @@ export class PortalScene {
   private readyFired = false;
   private onReady?: () => void;
   private isMobile: boolean;
+  private finePointer: boolean;
 
   private alcoves: Alcove[] = [];
   private projectCallback: ((items: ProjectedItem[]) => void) | null = null;
@@ -234,6 +235,7 @@ export class PortalScene {
     this.container = container;
     this.onReady = opts.onReady;
     this.isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
+    this.finePointer = window.matchMedia('(pointer: fine)').matches;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobile ? 1.6 : 2));
@@ -582,7 +584,9 @@ export class PortalScene {
     // garment moments — anchored in valleys / on creases of the surface
     const defs: [number, number][] = [
       [-3.6, -32], // Eclipse Tee — valley one, lying on the left slope
+      [-3.4, -48], // Pivot Compression Tee — inside the pleats (The Movement)
       [3.6, -62], // Raw Selvedge — on valley two's crease
+      [3.2, -84], // Aura Signet Ring — valley three recess (The Details)
       [-2.8, -86], // Cuban Chain — valley three, small and precise
     ];
     for (const [x, z] of defs) {
@@ -601,7 +605,7 @@ export class PortalScene {
       opacity: 0,
       depthWrite: false,
     });
-    const contactScales = [1, 1, 0.8];
+    const contactScales = [1, 1, 1, 0.7, 0.85];
     this.alcoves.forEach((a, idx) => {
       const n = a.normal;
       const xAxis = new THREE.Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize();
@@ -919,6 +923,13 @@ export class PortalScene {
     // passing beneath the fold rolls the horizon a few degrees — you feel it
     if (this.crossing > 0 && this.crossing < 1) {
       this.camera.rotateZ(Math.sin(this.crossing * Math.PI) * 0.07);
+    }
+
+    // free gaze inside the world: the pointer steers the look,
+    // scroll still owns the travel (fine pointers only; touch keeps the calm path)
+    if (this.crossing >= 1 && this.finePointer) {
+      this.camera.rotateY(-this.pointerSmooth.x * 0.38);
+      this.camera.rotateX(-this.pointerSmooth.y * 0.14);
     }
 
     // the crease glints: a warm light rides the ridge ahead of the camera

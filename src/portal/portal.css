@@ -538,6 +538,56 @@
   mask-image: radial-gradient(118% 118% at 50% 42%, #000 64%, transparent 100%);
 }
 
+/* ---------- Milestone 08: exploration wayfinding ---------- */
+.world-hud__dest {
+  margin-right: auto; margin-left: clamp(16px, 3vw, 40px);
+  font-size: 10px; font-weight: 700; letter-spacing: 0.28em; text-transform: uppercase;
+  color: rgba(247,246,242,0.55); white-space: nowrap; pointer-events: none;
+}
+.world-hud__link {
+  position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 2px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+  color: rgba(247,246,242,0.82); text-decoration: none; transition: color 0.3s;
+}
+.world-hud__link::after {
+  content: ''; position: absolute; left: 0; bottom: 4px; height: 1px; width: 100%;
+  background: #f7f6f2; transform: scaleX(0); transform-origin: right;
+  transition: transform 0.35s cubic-bezier(0.22,1,0.36,1);
+}
+.world-hud__link:hover { color: #fff; }
+.world-hud__link:hover::after { transform: scaleX(1); transform-origin: left; }
+.world-explore {
+  position: absolute; top: calc(100% + 6px); right: clamp(20px, 5vw, 64px);
+  width: min(330px, calc(100vw - 40px));
+  display: flex; flex-direction: column; padding: 8px;
+  background: rgba(20,20,20,0.9); border: 1px solid rgba(247,246,242,0.14);
+  pointer-events: auto;
+}
+.world-explore__item {
+  display: flex; gap: 16px; align-items: baseline; text-align: left;
+  padding: 11px 12px; min-height: 48px; background: transparent;
+  border-bottom: 1px solid rgba(247,246,242,0.08);
+  transition: background 0.25s;
+}
+.world-explore__item:hover, .world-explore__item:focus-visible { background: rgba(247,246,242,0.06); }
+.world-explore__index { font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: #b6a58d; }
+.world-explore__meta { display: flex; flex-direction: column; gap: 2px; }
+.world-explore__label { font-size: 12px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: #f7f6f2; }
+.world-explore__sub { font-size: 11px; font-weight: 500; letter-spacing: 0.02em; color: rgba(247,246,242,0.55); }
+.world-explore__shop {
+  display: flex; align-items: center; gap: 8px; padding: 14px 12px; min-height: 48px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase;
+  color: #f7f6f2; text-decoration: none;
+}
+.world-explore__shop:hover { color: #fff; }
+.world-explore__item:focus-visible, .world-explore__shop:focus-visible, .world-hud__link:focus-visible {
+  outline: 2px solid #b6a58d; outline-offset: 2px;
+}
+@media (max-width: 820px) {
+  .world-hud__dest { display: none; }
+  .world-explore { left: 16px; right: 16px; width: auto; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mask-line__inner { animation: none; transform: none; }
   .portal-loader__bar span, .scroll-hint__line::after { animation: none; }

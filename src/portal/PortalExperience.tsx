@@ -12,9 +12,15 @@ import './portal.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
-/** Featured garments presented inside the world's architectural alcoves.
- *  Order matches PortalScene alcoveAnchors (left → right → left). */
-const GARMENT_IDS = ['eclipse-oversized-tee', 'raw-selvedge-baggy-jean', 'infinite-cuban-chain'];
+/** Featured garment discoveries, in journey order. Order matches
+ *  PortalScene's garment anchors along the fold. */
+const GARMENT_IDS = [
+  'eclipse-oversized-tee', // The Form — valley one
+  'pivot-compression-tee', // The Movement — pleat zone
+  'raw-selvedge-baggy-jean', // The Form — valley two
+  'aura-signet-ring', // The Details — valley three recess
+  'infinite-cuban-chain', // The Details — valley three
+];
 const GARMENTS = GARMENT_IDS.map((id) => PRODUCTS.find((p) => p.id === id)!).filter(Boolean);
 
 type Phase = 'loading' | 'arrival' | 'crossing' | 'world';
@@ -41,6 +47,8 @@ export function PortalExperience() {
   const progressRef = useRef<HTMLDivElement>(null);
   const arrivalUiRef = useRef<HTMLDivElement>(null);
   const garmentRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const [destination, setDestination] = useState('02 · The Passage');
+  const destRef = useRef('02 · The Passage');
 
   const [phase, setPhase] = useState<Phase>('loading');
   const [reducedMotion] = useState(
@@ -308,7 +316,14 @@ export function PortalExperience() {
             start: 'top top',
             end: 'bottom bottom',
             scrub: 0.6,
-            onUpdate: (self) => sceneRef.current?.setWorldProgress(self.progress),
+            onUpdate: (self) => {
+              sceneRef.current?.setWorldProgress(self.progress);
+              const d = destinationAt(self.progress);
+              if (d !== destRef.current) {
+                destRef.current = d;
+                setDestination(d);
+              }
+            },
           },
         });
         tl.to(hint, { opacity: 0, duration: 0.06 }, 0)
@@ -341,10 +356,13 @@ export function PortalExperience() {
     setPhase('arrival');
   }, []);
 
-  const scrollExplore = useCallback(() => {
-    const target = window.innerHeight * 1.7;
-    if (lenisRef.current) lenisRef.current.scrollTo(target, { duration: 1.6 });
-    else window.scrollTo({ top: target, behavior: 'smooth' });
+  const jumpToJourney = useCallback((p: number) => {
+    const el = spacerRef.current;
+    if (!el) return;
+    const max = el.offsetHeight - window.innerHeight;
+    const y = el.offsetTop + p * Math.max(0, max);
+    if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.8 });
+    else window.scrollTo({ top: y, behavior: 'smooth' });
   }, []);
 
   const isWorld = phase === 'world';
@@ -477,7 +495,9 @@ export function PortalExperience() {
             onToggleSound={toggleSound}
             bagCount={count}
             onBag={openCart}
-            onExplore={scrollExplore}
+            destination={destination}
+            onJump={jumpToJourney}
+            onOrigin={returnToPortal}
             onCollections={() => navigate('/shop')}
             onAbout={() => navigate('/story')}
           />
@@ -642,23 +662,64 @@ export function PortalExperience() {
   );
 }
 
+const DESTINATIONS: { index: string; label: string; sub: string; p: number | null }[] = [
+  { index: '01', label: 'The Origin', sub: 'Return to the beginning', p: null },
+  { index: '02', label: 'The Passage', sub: 'Beneath the fold', p: 0.04 },
+  { index: '03', label: 'The Form', sub: 'Garments resting in the valleys', p: 0.3 },
+  { index: '04', label: 'The Movement', sub: 'Pleated tension', p: 0.5 },
+  { index: '05', label: 'The Details', sub: 'Accessories, close and quiet', p: 0.82 },
+  { index: '06', label: 'The Infinite', sub: 'The collections', p: 0.97 },
+];
+
+function destinationAt(p: number) {
+  if (p < 0.1) return '02 · The Passage';
+  if (p < 0.36) return '03 · The Form';
+  if (p < 0.54) return '04 · The Movement';
+  if (p < 0.74) return '03 · The Form';
+  if (p < 0.9) return '05 · The Details';
+  return '06 · The Infinite';
+}
+
 function WorldHud({
+  destination,
+  onJump,
+  onOrigin,
   soundOn,
   onToggleSound,
   bagCount,
   onBag,
-  onExplore,
   onCollections,
   onAbout,
 }: {
+  destination: string;
+  onJump: (p: number) => void;
+  onOrigin: () => void;
   soundOn: boolean;
   onToggleSound: () => void;
   bagCount: number;
   onBag: () => void;
-  onExplore: () => void;
   onCollections: () => void;
   onAbout: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open ]);
+
+  const choose = (p: number | null) => {
+    setOpen(false);
+    if (p === null) onOrigin();
+    else onJump(p);
+  };
+
   return (
     <motion.header
       className="world-hud"
@@ -666,11 +727,13 @@ function WorldHud({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.9, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
     >
-      <button type="button" className="world-hud__brand" onClick={onExplore} aria-label="Infinite Aura — back to the start of the world">
+      <button type="button" className="world-hud__brand" onClick={onOrigin} aria-label="Infinite Aura — return to The Origin">
         INFINITE&nbsp;AURA<sup>®</sup>
       </button>
+      <p className="world-hud__dest" aria-live="polite">{destination}</p>
       <nav className="world-hud__nav" aria-label="World">
-        <button type="button" onClick={onExplore}>Explore</button>
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="true">Explore</button>
+        <a className="world-hud__link" href="#/shop">Shop</a>
         <button type="button" onClick={onCollections}>Collections</button>
         <button type="button" onClick={onAbout}>About</button>
         <button type="button" onClick={onToggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Mute ambient sound' : 'Play ambient sound'}>
@@ -682,6 +745,22 @@ function WorldHud({
           {bagCount > 0 && <span className="world-hud__count">{bagCount}</span>}
         </button>
       </nav>
+      {open && (
+        <div className="world-explore" ref={menuRef} aria-label="Explore the world">
+          {DESTINATIONS.map((d) => (
+            <button key={d.label} type="button" className="world-explore__item" onClick={() => choose(d.p)}>
+              <span className="world-explore__index">{d.index}</span>
+              <span className="world-explore__meta">
+                <span className="world-explore__label">{d.label}</span>
+                <span className="world-explore__sub">{d.sub}</span>
+              </span>
+            </button>
+          ))}
+          <a className="world-explore__shop" href="#/shop">
+            Shop Everything <ArrowRight size={13} aria-hidden />
+          </a>
+        </div>
+      )}
     </motion.header>
   );
 }

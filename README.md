@@ -25,6 +25,25 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 08 — The World To Explore
+
+The linear journey gains spatial freedom without becoming a game. Inside
+the world the pointer now steers a free gaze (scroll still owns travel;
+fine pointers only — touch keeps the calm path), so visitors can look
+around the fold and discover what the path doesn't centre. Two new real
+catalogue discoveries extend the garment story beyond three fixed spots:
+the Pivot Compression Tee rests inside the pleat zone (The Movement),
+and the Aura Signet Ring sits in the valley-three recess opposite the
+Cuban Chain (The Details). Wayfinding is integrated into the HUD: a
+quiet current-destination readout (The Passage / The Form / The
+Movement / The Details / The Infinite, tracking scroll position), an
+Explore menu that travels directly between those named spaces of the
+one continuous world (plus Return to The Origin and Shop Everything),
+and a persistent Shop link beside Collections/About/Bag. The brand mark
+now returns to The Origin, matching its label. No new geometry, no
+commerce changes; garment anchor count and fallback grid absorb the
+new pieces automatically.
+
 ## Milestone 07 — Visual Direction Pass
 
 No new textures, lights or effects — a composition audit of Milestone 06
