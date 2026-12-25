@@ -86,6 +86,13 @@ export class PortalScene {
   private worldProgress = 0;
   private lookTarget = new THREE.Vector3(0, 3.1, 0);
   private worldBase: THREE.Vector3 | null = null;
+  private alcoveAnchors: THREE.Vector3[] = [];
+  private projectCallback: ((items: { x: number; y: number; scale: number; opacity: number }[]) => void) | null = null;
+
+  /** Register a per-frame callback receiving each garment alcove's screen position. */
+  setProjectCallback(fn: ((items: { x: number; y: number; scale: number; opacity: number }[]) => void) | null) {
+    this.projectCallback = fn;
+  }
   private start = performance.now();
 
   constructor(container: HTMLElement, opts: { onReady?: () => void } = {}) {
@@ -295,68 +302,128 @@ export class PortalScene {
   }
 
   private buildWorld() {
-    const rand = mulberry32(7741);
+    /**
+     * The First Environment, recomposed (Milestone 02).
+     * A deliberate avenue: central runner, terraced platforms, rhythmic
+     * pylon stations with spanning lintels, three garment alcoves, and an
+     * echo of the arrival portal as the terminus. Nothing is randomly
+     * placed — every position is an art-directed array entry.
+     */
     const world = new THREE.Group();
-    const mats = [
-      this.mat(PORCELAIN.clone(), 0.9),
-      this.mat(new THREE.Color('#c9c6bb'), 0.92),
-      this.mat(SOFT_BLACK.clone(), 0.62),
-      this.mat(GREY.clone(), 0.88),
-    ];
-    const count = this.isMobile ? 18 : 26;
-    for (let i = 0; i < count; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const h = 4 + rand() * 7.5;
-      const w = 0.8 + rand() * 1.7;
-      const d = 0.45 + rand() * 0.9;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats[Math.floor(rand() * mats.length)]);
-      const z = -17 - i * 3.1 - rand() * 2.5;
-      const x = side * (4.2 + rand() * 8.5) + (rand() - 0.5) * 2.4;
-      m.position.set(x, h / 2 - 0.4 + (rand() - 0.5) * 0.8, z);
-      m.rotation.set((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.7, (rand() - 0.5) * 0.045);
+    const porcelain = this.mat(PORCELAIN.clone(), 0.9);
+    const porcelainDim = this.mat(new THREE.Color('#cfccc0'), 0.94);
+    const black = this.mat(SOFT_BLACK.clone(), 0.62);
+    const blackSoft = this.mat(new THREE.Color('#1f1f1f'), 0.8);
+    const grey = this.mat(GREY.clone(), 0.88);
+    const add = (m: THREE.Mesh, x: number, y: number, z: number, ry = 0, rz = 0) => {
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      m.rotation.z = rz;
       m.castShadow = m.receiveShadow = true;
       world.add(m);
-    }
-    // few centre-far monoliths for depth terminus
-    for (let i = 0; i < 5; i++) {
-      const h = 6 + rand() * 6;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(1.4 + rand() * 2, h, 1), mats[i % mats.length]);
-      m.position.set((rand() - 0.5) * 7, h / 2 - 0.5, -96 - i * 7);
-      m.rotation.y = (rand() - 0.5) * 0.8;
-      world.add(m);
-    }
+      return m;
+    };
+    const box = (w: number, h: number, d: number, mat: THREE.Material) =>
+      new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
 
-    // second gate — the far frame at chapter three
-    const gate = new THREE.Group();
-    const gp = this.mat(PORCELAIN.clone(), 0.88);
-    const gL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 9.5, 1.1), gp);
-    gL.position.set(-3.4, 4.4, 0);
-    const gR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 8.2, 1.1), this.mat(SOFT_BLACK.clone(), 0.65));
-    gR.position.set(3.6, 3.8, 0.4);
-    const gT = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.0, 1.1), gp);
-    gT.position.set(0.1, 9.3, 0.2);
-    gT.rotation.z = 0.035;
-    [gL, gR, gT].forEach((m) => {
-      m.castShadow = m.receiveShadow = true;
-      gate.add(m);
+    // central runner — the leading line of the avenue
+    add(box(3.1, 0.07, 96, this.mat(new THREE.Color('#38372f'), 0.42)), 0, 0.02, -54);
+    add(box(0.14, 0.09, 96, grey), -1.85, 0.03, -54);
+    add(box(0.14, 0.09, 96, grey), 1.85, 0.03, -54);
+
+    // terraced platforms flanking the path (two tiers, staggered joints)
+    add(box(2.6, 0.5, 88, blackSoft), -5.1, 0.25, -52);
+    add(box(2.6, 0.5, 88, blackSoft), 5.1, 0.25, -52);
+    add(box(1.5, 0.5, 88, this.mat(new THREE.Color('#2a2a28'), 0.85)), -6.9, 0.75, -52);
+    add(box(1.5, 0.5, 88, this.mat(new THREE.Color('#2a2a28'), 0.85)), 6.9, 0.75, -52);
+
+    // pylon stations — paired slabs, deliberate height rhythm, angled like pages
+    const stations = [-20, -32, -44, -56, -68, -80];
+    const hL = [10, 7.5, 12, 8.5, 11, 9];
+    const hR = [8, 11, 7.5, 12, 8, 10.5];
+    stations.forEach((z, i) => {
+      const lean = i % 2 === 0 ? 0.85 : -0.85; // asymmetry alternates
+      add(box(1.9, hL[i], 1.25, i === 3 ? black : porcelain), -5.9 - lean * 0.4, hL[i] / 2, z, 0.16, i % 2 ? 0.012 : -0.01);
+      add(box(1.7, hR[i], 1.1, i === 1 ? black : i % 2 ? porcelainDim : porcelain), 5.9 + lean * 0.4, hR[i] / 2, z - 1.4, -0.18, i % 2 ? -0.012 : 0.01);
     });
-    gate.position.set(0, 0, -58);
-    gate.rotation.y = 0.05;
-    world.add(gate);
 
-    // suspended shards — quiet, slow, purposeful drift
-    for (let i = 0; i < (this.isMobile ? 6 : 10); i++) {
-      const s = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9 + rand() * 2.2, 0.14, 0.5 + rand() * 0.7),
-        i % 3 === 0 ? this.mat(SOFT_BLACK.clone(), 0.6) : this.mat(PORCELAIN.clone(), 0.9),
-      );
-      const y = 4 + rand() * 3.6;
-      s.position.set((rand() - 0.5) * 13, y, -16 - rand() * 72);
-      s.rotation.set((rand() - 0.5) * 0.5, rand() * Math.PI, (rand() - 0.5) * 0.4);
-      s.castShadow = true;
-      world.add(s);
-      this.floaters.push({ obj: s, baseY: y, phase: rand() * Math.PI * 2, amp: 0.1 + rand() * 0.14 });
+    // spanning lintels — frames the camera passes beneath
+    const lintels: [number, number, number, THREE.Material][] = [
+      [-26, 9.6, -1.1, porcelain],
+      [-50, 10.6, 1.3, black],
+      [-74, 9.9, -0.8, porcelainDim],
+    ];
+    for (const [z, y, off, mat] of lintels) {
+      add(box(14.5, 1.05, 1.5, mat), off, y, z, 0, off > 0 ? 0.018 : -0.015);
+      // suspended slab tucked beneath, aligned with the lintel — static, structural
+      add(box(3.4, 0.16, 1.1, black), off * 1.6, y - 1.15, z + 0.4, 0.3);
     }
+
+    // distant silhouette slabs — depth layers in the fog, fixed positions
+    const farSlabs: [number, number, number][] = [
+      [-12.5, 15, -26], [13, 17, -42], [-13, 14, -60], [12.5, 18, -78], [-11.5, 13, -90],
+    ];
+    for (const [x, h, z] of farSlabs) {
+      add(box(3.2, h, 2.2, blackSoft), x, h / 2 - 0.5, z, x > 0 ? -0.2 : 0.2);
+    }
+
+    // ---- garment alcoves: architectural niches framing real product imagery
+    const alcoveDefs: { side: 1 | -1; z: number }[] = [
+      { side: -1, z: -34 },
+      { side: 1, z: -52 },
+      { side: -1, z: -70 },
+    ];
+    const slitMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#3a352a'),
+      emissive: new THREE.Color('#ffdfae'),
+      emissiveIntensity: 1.6,
+      roughness: 0.6,
+    });
+    for (const def of alcoveDefs) {
+      const g = new THREE.Group();
+      const backPanel = box(3.8, 5.4, 0.35, this.mat(new THREE.Color('#171717'), 0.95));
+      backPanel.position.set(0, 2.9, -1.0);
+      const topSlab = box(4.5, 0.55, 1.9, porcelain);
+      topSlab.position.set(0, 5.85, -0.2);
+      const cheekL = box(0.5, 5.4, 1.9, porcelainDim);
+      cheekL.position.set(-2.05, 2.9, -0.2);
+      const cheekR = box(0.5, 5.4, 1.9, def.side > 0 ? black : porcelainDim);
+      cheekR.position.set(2.05, 2.9, -0.2);
+      const plinth = box(4.4, 0.45, 2.1, grey);
+      plinth.position.set(0, 0.22, -0.2);
+      const slit = box(0.09, 4.6, 0.09, slitMat);
+      slit.position.set(def.side > 0 ? -1.72 : 1.72, 2.9, 0.62);
+      [backPanel, topSlab, cheekL, cheekR, plinth, slit].forEach((m) => {
+        m.castShadow = m.receiveShadow = true;
+        g.add(m);
+      });
+      g.position.set(def.side * 5.6, 0, def.z);
+      g.rotation.y = def.side * -0.52; // opening turned toward the path
+      world.add(g);
+      g.updateMatrixWorld(true);
+      const anchor = g.localToWorld(new THREE.Vector3(0, 2.95, 0.75));
+      this.alcoveAnchors.push(anchor);
+    }
+
+    // ---- terminus: an echo of the arrival portal, monumental and still
+    const term = new THREE.Group();
+    const tInner: [number, number][] = [
+      [-1.7, 5.4], [2.2, 5.0], [3.6, 2.2], [2.9, -2.5],
+      [1.2, -5.3], [-2.3, -4.8], [-3.5, -0.8], [-3.0, 2.8],
+    ];
+    const tOuter: [number, number][] = [
+      [-3.2, 7.1], [3.5, 6.4], [5.6, 2.9], [4.6, -3.6],
+      [1.9, -7.3], [-3.7, -6.6], [-5.6, -0.9], [-4.8, 3.9],
+    ];
+    const tMats = [porcelain, porcelainDim, black, porcelain, porcelain, grey, porcelainDim, porcelain];
+    const tn = tInner.length;
+    for (let i = 0; i < tn; i++) {
+      const j = (i + 1) % tn;
+      const seg = this.quad([tOuter[i], tOuter[j], tInner[j], tInner[i]], 1.5, tMats[i]);
+      term.add(seg);
+    }
+    term.position.set(0, 6.4, -100);
+    world.add(term);
 
     this.scene.add(world);
   }
@@ -521,6 +588,27 @@ export class PortalScene {
 
     this.camera.lookAt(this.lookTarget);
     this.renderer.render(this.scene, this.camera);
+
+    // project garment alcoves to screen space for the DOM vitrines
+    if (this.projectCallback && this.crossing >= 1 && this.alcoveAnchors.length) {
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      this.camera.updateMatrixWorld();
+      const items = this.alcoveAnchors.map((anchor) => {
+        const v = anchor.clone().project(this.camera);
+        const dz = this.camera.position.z - anchor.z; // >0 = ahead of camera
+        const opacity =
+          clamp01((24 - dz) / 9) * clamp01((dz + 2.5) / 4.5) * (v.z < 1 ? 1 : 0);
+        const dist = this.camera.position.distanceTo(anchor);
+        return {
+          x: (v.x * 0.5 + 0.5) * w,
+          y: (-v.y * 0.5 + 0.5) * h,
+          scale: Math.min(1.15, Math.max(0.5, 8.5 / Math.max(4, dist))),
+          opacity,
+        };
+      });
+      this.projectCallback(items);
+    }
 
     if (!this.readyFired) {
       this.readyFired = true;

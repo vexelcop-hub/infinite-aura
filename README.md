@@ -25,6 +25,18 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 02 — The World of Infinite Aura
+
+The First Environment is now a composed architectural avenue — runner inlay,
+terraced platforms, rhythmic pylon stations with spanning lintels, and an
+echo-portal terminus (no random placement). Three **garment alcoves** stand
+along the route; real product imagery from the existing catalogue is
+projected into those niches as you travel, each linking straight to its
+product page. The finale presents **The Aura Shift** as an in-world
+collection index. Navigation (Explore / Collections / About / Bag), skip,
+keyboard access, reduced-motion and no-WebGL fallbacks (which include a static
+garment presentation), and the full shop/cart remain intact and usable on mobile.
+
 ## Run it
 
 ```bash
