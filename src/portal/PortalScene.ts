@@ -19,6 +19,8 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 const PORCELAIN = new THREE.Color('#eae8e1');
 const OFFWHITE = new THREE.Color('#f7f6f2');
 const DARK_BG = new THREE.Color('#161616');
+const APRON_LIGHT = new THREE.Color('#ffffff');
+const APRON_DARK = new THREE.Color('#111111');
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -203,6 +205,7 @@ export class PortalScene {
   private sunSprite: THREE.Sprite | null = null;
   private contactMat: THREE.MeshBasicMaterial | null = null;
   private contactShadows: THREE.Mesh[] = [];
+  private apronMat: THREE.MeshStandardMaterial | null = null;
   private sunDirV = new THREE.Vector3();
   private dust: THREE.Points;
 
@@ -224,7 +227,7 @@ export class PortalScene {
   private start = performance.now();
 
   private static readonly HALF_W = 15;
-  private static readonly Z_FRONT = 20;
+  private static readonly Z_FRONT = 48;
   private static readonly Z_BACK = -112;
 
   constructor(container: HTMLElement, opts: { onReady?: () => void } = {}) {
@@ -235,7 +238,7 @@ export class PortalScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobile ? 1.6 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -297,6 +300,7 @@ export class PortalScene {
     this.keyLight.shadow.camera.updateProjectionMatrix();
     this.keyLight.shadow.bias = -0.00025;
     this.keyLight.shadow.normalBias = 0.035;
+    this.keyLight.shadow.radius = this.isMobile ? 3 : 4;
     this.keyLight.target.position.set(0, 1, -6);
     this.scene.add(this.keyLight, this.keyLight.target);
 
@@ -337,12 +341,12 @@ export class PortalScene {
       map: dotTexture(),
       color: new THREE.Color('#ffe9c4'),
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.32,
       depthWrite: false,
       fog: false,
       blending: THREE.AdditiveBlending,
     }));
-    this.sunSprite.scale.set(130, 130, 1);
+    this.sunSprite.scale.set(95, 95, 1);
     this.scene.add(this.sunSprite);
 
     this.buildFold();
@@ -438,8 +442,8 @@ export class PortalScene {
   }
 
   private buildFold() {
-    const NX = this.isMobile ? 44 : 60;
-    const NZ = this.isMobile ? 170 : 230;
+    const NX = this.isMobile ? 52 : 72;
+    const NZ = this.isMobile ? 200 : 272;
     this.gridNX = NX;
     this.gridNZ = NZ;
     const zF = PortalScene.Z_FRONT;
@@ -474,7 +478,7 @@ export class PortalScene {
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) quad(i, j);
 
     // material edge: the sheet has thickness, so it never reads as paper
-    const SKIRT = -1.0;
+    const SKIRT = -1.3;
     const strip = (fixed: 'i' | 'j', at: number, n: number) => {
       for (let k = 0; k < n; k++) {
         const a: [number, number] = fixed === 'i' ? [at, k] : [k, at];
@@ -545,7 +549,35 @@ export class PortalScene {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
-    this.loadPhotoMaterials(topMat, underMat);
+
+    // ground apron: the structure sits in a landscape and casts its
+    // shadow on it, instead of floating in a void
+    const apronTex = porc.map.clone();
+    apronTex.repeat.set(90, 90);
+    apronTex.needsUpdate = true;
+    const apronRough = porc.rough.clone();
+    apronRough.repeat.set(90, 90);
+    apronRough.needsUpdate = true;
+    const apronBump = porc.bump.clone();
+    apronBump.repeat.set(90, 90);
+    apronBump.needsUpdate = true;
+    this.apronMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#ffffff'),
+      map: apronTex,
+      roughnessMap: apronRough,
+      bumpMap: apronBump,
+      bumpScale: 0.12,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.6,
+    });
+    const apron = new THREE.Mesh(new THREE.CircleGeometry(280, 48), this.apronMat);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.y = -0.7;
+    apron.receiveShadow = true;
+    this.scene.add(apron);
+
+    this.loadPhotoMaterials(topMat, underMat, this.apronMat);
 
     // garment moments — anchored in valleys / on creases of the surface
     const defs: [number, number][] = [
@@ -594,21 +626,22 @@ export class PortalScene {
    * derived normal + roughness) and a pure-sky HDRI environment, as soon
    * as they arrive. The procedural set renders first, so nothing waits.
    */
-  private loadPhotoMaterials(topMat: THREE.MeshStandardMaterial, underMat: THREE.MeshStandardMaterial) {
+  private loadPhotoMaterials(topMat: THREE.MeshStandardMaterial, underMat: THREE.MeshStandardMaterial, apronMat?: THREE.MeshStandardMaterial) {
     const loader = new THREE.TextureLoader();
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    const load = (url: string, srgb: boolean, apply: (t: THREE.Texture) => void) => {
+    const load = (url: string, srgb: boolean, apply: (t: THREE.Texture) => void, repeat = 1) => {
       loader.load(url, (t) => {
         if (this.disposed) { t.dispose(); return; }
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(repeat, repeat);
         t.anisotropy = maxAniso;
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         apply(t);
       }, undefined, () => undefined);
     };
-    const swap = (mat: THREE.MeshStandardMaterial, albedo: string, normal: string, rough: string, normalScale: number, disposeBump: boolean) => {
-      load(albedo, true, (t) => { const old = mat.map; mat.map = t; mat.needsUpdate = true; old?.dispose(); });
-      load(normal, false, (t) => {
+    const swap = (mat: THREE.MeshStandardMaterial, albedo: string, normal: string, rough: string, normalScale: number, disposeBump: boolean, repeat = 1) => {
+      load(albedo, true, (t) => { const old = mat.map; mat.map = t; mat.needsUpdate = true; old?.dispose(); }, repeat);
+      if (normal) load(normal, false, (t) => {
         const old = mat.normalMap;
         mat.normalMap = t;
         mat.normalScale.set(normalScale, normalScale);
@@ -617,11 +650,12 @@ export class PortalScene {
         if (disposeBump) oldBump?.dispose();
         mat.needsUpdate = true;
         old?.dispose();
-      });
-      load(rough, false, (t) => { const old = mat.roughnessMap; mat.roughnessMap = t; mat.needsUpdate = true; old?.dispose(); });
+      }, repeat);
+      load(rough, false, (t) => { const old = mat.roughnessMap; mat.roughnessMap = t; mat.needsUpdate = true; old?.dispose(); }, repeat);
     };
     swap(topMat, '/textures/porcelain-albedo.jpg', '/textures/porcelain-normal.jpg', '/textures/porcelain-rough.jpg', 0.55, false);
     swap(underMat, '/textures/underside-albedo.jpg', '/textures/underside-normal.jpg', '/textures/underside-rough.jpg', 0.85, true);
+    if (apronMat) swap(apronMat, '/textures/porcelain-albedo.jpg', '', '/textures/porcelain-rough.jpg', 0, false, 90);
     try {
       new RGBELoader().load('/textures/sky.hdr', (hdr) => {
         if (this.disposed) { hdr.dispose(); return; }
@@ -768,7 +802,9 @@ export class PortalScene {
       const dim = 1 - e * 0.985;
       this.skyMat.color.setRGB(dim, dim, dim);
     }
-    if (this.sunSprite) (this.sunSprite.material as THREE.SpriteMaterial).opacity = 0.5 * (1 - e);
+    if (this.sunSprite) (this.sunSprite.material as THREE.SpriteMaterial).opacity = 0.32 * (1 - e);
+    // the surrounding ground falls dark with the interior
+    if (this.apronMat) this.apronMat.color.lerpColors(APRON_LIGHT, APRON_DARK, e);
     this.worldBase = this.camera.position.clone();
   }
 
@@ -894,8 +930,6 @@ export class PortalScene {
     const passBoost = 13 * env(sAhead, 68, 74, 80, 86);
     const approachBoost = this.crossing === 0 ? Math.max(0, this.prelude) * 13 : 0;
     this.creaseLight.intensity = Math.min(26, crossBoost + passBoost + approachBoost + (this.crossing === 0 ? 0.6 : 3));
-
-    this.dust.rotation.y = t * 0.006;
 
     if (this.contactMat) {
       this.contactMat.opacity = 0.4 * smooth(clamp01((this.crossing - 0.55) / 0.45));

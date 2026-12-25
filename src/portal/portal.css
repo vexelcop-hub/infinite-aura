@@ -527,6 +527,17 @@
     linear-gradient(180deg, rgba(255,255,255,0.05), transparent 38%, rgba(0,0,0,0.14));
 }
 
+/* ---------- Milestone 07: garment frame goes ghost-quiet ---------- */
+.garment-vitrine {
+  background: radial-gradient(130% 95% at 50% -10%, rgba(216,182,130,calc(var(--rise, 0) * 0.14)), rgba(22,22,22,0.86) 62%);
+  border-color: rgba(247,246,242,0.10);
+}
+.garment-vitrine::before { border-color: rgba(247,246,242,0.07); }
+.garment-vitrine__imgwrap img {
+  -webkit-mask-image: radial-gradient(118% 118% at 50% 42%, #000 64%, transparent 100%);
+  mask-image: radial-gradient(118% 118% at 50% 42%, #000 64%, transparent 100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mask-line__inner { animation: none; transform: none; }
   .portal-loader__bar span, .scroll-hint__line::after { animation: none; }

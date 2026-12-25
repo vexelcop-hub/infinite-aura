@@ -25,6 +25,22 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 07 — Visual Direction Pass
+
+No new textures, lights or effects — a composition audit of Milestone 06
+and seven surgical corrections where the render still read as CGI:
+the sheet now extends behind every camera position (the opening frame's
+visible front "table edge" is gone; the plain runs under the viewer to
+the horizon); a ground apron reusing the porcelain PBR set seats the
+structure in a landscape that catches its shadow and falls dark through
+the crossing, replacing the floating-in-void diorama read; shadows move
+to PCF with radius penumbra for photographic softness; the surface grid
+is finer (72×272 desktop) so facets stop reading as mesh near camera;
+dust no longer orbits the world origin; the sun glow is restrained to
+a believable glare; garment frames go ghost-quiet (hairline borders,
+deeper photo feather) so pieces sit in the architecture rather than in
+UI cards. Choreography, geometry design, commerce unchanged.
+
 ## Milestone 06 — The Photographic Realism Transformation
 
 Made to be *visible*, not just technically correct. Genuine photographic
