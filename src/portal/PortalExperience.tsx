@@ -200,12 +200,15 @@ export function PortalExperience() {
     let ctx: gsap.Context | undefined;
     const raf = requestAnimationFrame(() => {
       try {
-        lenis = new Lenis({ duration: 1.15, smoothWheel: true, touchMultiplier: 1.4 });
+        // One smoothing system only: Lenis damps wheel/keyboard input with
+        // a frame-rate-independent lerp; touch stays native. (The old
+        // duration easing plus GSAP scrub lag stacked two dampers, which
+        // read as rubber-banding and delayed reversals.)
+        lenis = new Lenis({ lerp: 0.09, smoothWheel: true, syncTouch: false, smoothKeyboard: true, wheelMultiplier: 1, touchMultiplier: 1.4 });
         lenisRef.current = lenis;
         lenis.on('scroll', ScrollTrigger.update);
         const tick = (time: number) => lenis?.raf(time * 1000);
         gsap.ticker.add(tick);
-        gsap.ticker.lagSmoothing(0);
         (lenis as unknown as { __tick?: (t: number) => void }).__tick = tick;
       } catch {
         lenis = null;
@@ -217,29 +220,21 @@ export function PortalExperience() {
       const fCrEnd = (seg0.pre + seg0.cr) / seg0.total;
       const P = (x: number) => x * fPre;
 
-      let inCross = false;
       const route = (y: number) => {
         const sc = sceneRef.current;
         if (!sc) return;
         const seg = journeySegments();
         if (y < seg.pre) {
-          if (inCross) {
-            sc.applyCrossing(0);
-            inCross = false;
-          }
-          sc.setPrelude(clamp01(y / seg.pre));
+          sc.setJourney(clamp01(y / seg.pre), 0, 0);
           if (phaseRef.current !== 'arrival') applyPhase('arrival');
         } else if (y < seg.pre + seg.cr) {
           const t = clamp01((y - seg.pre) / seg.cr);
-          sc.setPrelude(1);
-          sc.applyCrossing(t);
-          inCross = true;
+          sc.setJourney(1, t, 0);
           if (progressRef.current) progressRef.current.style.transform = `scaleX(${t})`;
           if (phaseRef.current !== 'crossing') applyPhase('crossing');
         } else {
-          inCross = false;
           const p = clamp01((y - seg.pre - seg.cr) / seg.wo);
-          sc.setWorldProgress(p);
+          sc.setJourney(1, 1, p);
           if (phaseRef.current !== 'world') applyPhase('world');
           const d = destinationAt(p);
           if (d !== destRef.current) {
@@ -257,7 +252,7 @@ export function PortalExperience() {
             trigger: spacerRef.current,
             start: 'top top',
             end: 'bottom bottom',
-            scrub: 0.5,
+            scrub: true,
             onUpdate: (self) => route(self.scroll()),
           },
         });
@@ -275,7 +270,20 @@ export function PortalExperience() {
       }, rootRef);
       ScrollTrigger.refresh();
     });
+    const onResize = () => {
+      const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+      ScrollTrigger.refresh();
+      const sc = sceneRef.current;
+      if (!sc) return;
+      const seg = journeySegments();
+      const y = window.scrollY;
+      if (y < seg.pre) sc.setJourney(clamp01(y / seg.pre), 0, 0);
+      else if (y < seg.pre + seg.cr) sc.setJourney(1, clamp01((y - seg.pre) / seg.cr), 0);
+      else sc.setJourney(1, 1, clamp01((y - seg.pre - seg.cr) / seg.wo));
+    };
+    window.addEventListener('resize', onResize);
     return () => {
+      window.removeEventListener('resize', onResize);
       cancelAnimationFrame(raf);
       ctx?.revert();
       if (lenis) {
@@ -307,7 +315,7 @@ export function PortalExperience() {
               return seg.pre + seg.cr;
             },
             end: 'bottom bottom',
-            scrub: 0.6,
+            scrub: true,
           },
         })
           .to(hint, { autoAlpha: 0, duration: 0.06 }, 0)

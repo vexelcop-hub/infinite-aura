@@ -25,6 +25,30 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 11 — The World Becomes Real: Continuous Motion + Architectural Realism
+
+Movement: the whole journey is now one monotone-cubic spline over scroll
+position (position, velocity and orientation continuous at every knot —
+no segment hand-offs). Lenis uses a single frame-rate-independent lerp
+(no stacked GSAP scrub lag; touch stays native), and the Fold's approach
+deformation is a GPU morph between precomputed fields instead of a
+~238k-vertex CPU rebuild every few pixels of scroll. Pointer influence
+fades to zero at the crossing boundary; free gaze fades in over the
+first 15% of the chamber. All smoothing is delta-time based.
+
+Architecture/materials/light: panel reveals and structural bands are
+carved into the surface itself; perimeter foundation walls ground the
+sheet (and close the terminus); the Discovery photograph rises from a
+dark mineral recess liner conformed to the slope. PBR maps were
+regenerated from the same CC0 sources — the porcelain normal map was
+nearly flat and the underside roughness averaged ~0.02 (polished);
+both are now physically plausible limewash/mineral sets. One fixed sun
+direction serves the whole journey with a travelling shadow frustum;
+environment/hemisphere/fill contributions fall as the visitor passes
+under the canopy; the sun sprite and dust points are removed. The
+Discovery encounter, all garments and all commerce systems are
+unchanged.
+
 ## Milestone 10 — The Crossing Reimagined: One Continuous Entrance
 
 The entrance is now a single Lenis + ScrollTrigger journey routed by

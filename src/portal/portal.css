@@ -591,9 +591,9 @@
 .garment-vitrine--discovery {
   width: min(244px, 34vw);
   padding: 0;
-  background: rgba(18,18,18,0.5);
+  background: rgba(18,18,18,0.42);
   border-color: rgba(247,246,242,0.10);
-  box-shadow: 0 0 calc(var(--att, 0) * 90px) rgba(255,214,150,0.22), 0 30px 70px rgba(0,0,0,0.55);
+  box-shadow: 0 0 calc(var(--att, 0) * 46px) rgba(255,214,150,0.16), 0 18px 42px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(234,232,225,0.05);
 }
 .garment-vitrine--discovery::before {
   inset: -7px;

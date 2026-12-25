@@ -19,8 +19,12 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 const PORCELAIN = new THREE.Color('#eae8e1');
 const OFFWHITE = new THREE.Color('#f7f6f2');
 const DARK_BG = new THREE.Color('#161616');
-const APRON_LIGHT = new THREE.Color('#ffffff');
-const APRON_DARK = new THREE.Color('#111111');
+const APRON_LIGHT = new THREE.Color('#f2eee4');
+const APRON_SHADE = new THREE.Color('#8f8a80');
+const APRON_Y = -0.74;
+/** Fixed physical sun direction: the key light keeps this offset from its
+ *  target for the whole journey, so shadows never sweep arbitrarily. */
+const SUN_OFFSET = new THREE.Vector3(13, 21, 17);
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -201,14 +205,21 @@ export class PortalScene {
   private alcoves: Alcove[] = [];
   private projectCallback: ((items: ProjectedItem[]) => void) | null = null;
   private keyLight: THREE.DirectionalLight;
+  private hemiLight: THREE.HemisphereLight;
+  private fillLight: THREE.DirectionalLight;
   private creaseLight: THREE.PointLight;
   private worldLight: THREE.PointLight;
   private skyMat: THREE.MeshBasicMaterial | null = null;
-  private sunSprite: THREE.Sprite | null = null;
   private contactMat: THREE.MeshBasicMaterial | null = null;
   private contactShadows: THREE.Mesh[] = [];
   private apronMat: THREE.MeshStandardMaterial | null = null;
-  private sunDirV = new THREE.Vector3();
+  private recessMat: THREE.MeshStandardMaterial | null = null;
+  private foldMesh: THREE.Mesh | null = null;
+  private ao0: Float32Array | null = null;
+  private ao1: Float32Array | null = null;
+  private colorPrelude = -1;
+  private tmpTarget = new THREE.Vector3();
+  private tmpColor = new THREE.Color();
   private attentionLight: THREE.PointLight;
   private attPoint = new THREE.Vector3(0, 1, -14);
   private attInit = false;
@@ -216,24 +227,27 @@ export class PortalScene {
   private discoveryFocus = false;
   private tmpDir = new THREE.Vector3();
   private tmpHit = new THREE.Vector3();
-  private dust: THREE.Points;
 
   private pointer = { x: 0, y: 0 };
   private pointerSmooth = { x: 0, y: 0 };
   private crossing = 0;
   private worldProgress = 0;
   private lookTarget = new THREE.Vector3(0, 3.1, 0);
-  private worldBase: THREE.Vector3 | null = null;
   private prelude = 0;
-  private deformDirty = true;
+  private journeyU = 0;
+  private uPre = 0;
+  private uCross = 0;
+  private journeyPos = new THREE.Vector3(0, 3.55, 40);
+  private journeyLook = new THREE.Vector3(0, 2.35, -32);
+  private journeyKeys: { u: number; pos: THREE.Vector3; look: THREE.Vector3 }[] = [];
+  private posTan: THREE.Vector3[] = [];
+  private lookTan: THREE.Vector3[] = [];
+  private lastTime = performance.now();
   private foldGeo: THREE.BufferGeometry | null = null;
   private gridNX = 0;
   private gridNZ = 0;
   private vLat: Int32Array | null = null;
   private vOff: Float32Array | null = null;
-  private heightField: Float32Array | null = null;
-  private aoField: Float32Array | null = null;
-  private start = performance.now();
 
   private static readonly HALF_W = 15;
   private static readonly Z_FRONT = 48;
@@ -244,6 +258,7 @@ export class PortalScene {
     this.onReady = opts.onReady;
     this.isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
     this.finePointer = window.matchMedia('(pointer: fine)').matches;
+    this.buildJourneyKeys();
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobile ? 1.6 : 2));
@@ -257,12 +272,14 @@ export class PortalScene {
     this.renderer.domElement.style.display = 'block';
 
     this.camera = new THREE.PerspectiveCamera(this.isMobile ? 54 : 44, 1, 0.1, 420);
-    this.camera.position.set(0, 2.6, this.isMobile ? 17.5 : 13.5);
+    this.camera.position.copy(this.journeyPos);
+    this.lookTarget.copy(this.journeyLook);
 
     this.scene.background = PORCELAIN.clone();
     this.scene.fog = new THREE.FogExp2(PORCELAIN.clone(), 0.02);
 
-    this.scene.add(new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.22));
+    this.hemiLight = new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.22);
+    this.scene.add(this.hemiLight);
 
     // photographic sky environment (PMREM from a tiny custom scene) so the
     // porcelain answers grazing light like a real mineral surface
@@ -306,19 +323,19 @@ export class PortalScene {
     this.keyLight.castShadow = true;
     const sz = this.isMobile ? 1024 : 2048;
     this.keyLight.shadow.mapSize.set(sz, sz);
-    Object.assign(this.keyLight.shadow.camera, { left: -17, right: 17, top: 17, bottom: -10, far: 60 });
+    Object.assign(this.keyLight.shadow.camera, { left: -24, right: 24, top: 28, bottom: -16, near: 2, far: 95 });
     this.keyLight.shadow.camera.updateProjectionMatrix();
-    this.keyLight.shadow.bias = -0.00025;
-    this.keyLight.shadow.normalBias = 0.035;
+    this.keyLight.shadow.bias = -0.0002;
+    this.keyLight.shadow.normalBias = 0.045;
     this.keyLight.shadow.radius = this.isMobile ? 3 : 4;
     this.keyLight.target.position.set(0, 1, -6);
     this.scene.add(this.keyLight, this.keyLight.target);
 
     // cool sky fill from the opposite side — photographic modelling light
-    const fill = new THREE.DirectionalLight(new THREE.Color('#dfe8f2'), 0.28);
-    fill.position.set(-12, 8, -6);
-    fill.target.position.set(0, 1, -24);
-    this.scene.add(fill, fill.target);
+    this.fillLight = new THREE.DirectionalLight(new THREE.Color('#dfe8f2'), 0.28);
+    this.fillLight.position.set(-14, 9, -4);
+    this.fillLight.target.position.set(0, 1, -20);
+    this.scene.add(this.fillLight, this.fillLight.target);
 
     // a warm glint that rides the crease just ahead of the camera
     this.creaseLight = new THREE.PointLight(new THREE.Color('#ffe3ba'), 0, 20, 1.7);
@@ -352,24 +369,13 @@ export class PortalScene {
     const skyDome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), this.skyMat);
     skyDome.renderOrder = -10;
     this.scene.add(skyDome);
-    this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: dotTexture(),
-      color: new THREE.Color('#ffe9c4'),
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-      fog: false,
-      blending: THREE.AdditiveBlending,
-    }));
-    this.sunSprite.scale.set(95, 95, 1);
-    this.scene.add(this.sunSprite);
+    // no sun sprite: the directional light and its shadows carry the sun
 
     this.buildFold();
-    this.dust = this.buildDust(this.isMobile ? 160 : 300);
-    this.scene.add(this.dust);
 
     this.resize();
     window.addEventListener('resize', this.resize);
+    this.setJourney(0, 0, 0);
     this.loop();
   }
 
@@ -442,6 +448,21 @@ export class PortalScene {
     const ridge = Math.max(0, 1 - Math.abs(x - xc) / 2.4);
     h += ridge * this.creaseAmp(s) * (0.1 + 0.9 * d);
 
+    // architectural reveals and stiffening bands, carved into the sheet
+    // itself so they deform with it through the approach: transverse joints
+    // every 9m, longitudinal seams offset from the path, and broad shallow
+    // structural swells every 16m. These give the surface built scale —
+    // panel rhythm and shadow lines — without applied decoration.
+    const rS = (((s - 1) % 9) + 9) % 9;
+    const dS = Math.min(rS, 9 - rS);
+    h -= (1 - smooth(dS / 0.42)) * 0.038;
+    const rX = (((x - 1.5) % 6) + 6) % 6;
+    const dX = Math.min(rX, 6 - rX);
+    h -= (1 - smooth(dX / 0.3)) * 0.02 * (1 - ax * 0.4);
+    const rB = (((s - 2) % 16) + 16) % 16;
+    const dB = Math.min(rB, 16 - rB);
+    h += (1 - smooth(dB / 1.35)) * 0.085 * (0.45 + 0.55 * (1 - ax));
+
     // terminus curl — the surface rises and tips back overhead: the loop closes
     const curl = smooth((s - 92) / 16);
     h += (0.45 + 0.55 * d) * curl * curl * 17 * (0.72 + 0.28 * smooth((4 - x) / 12));
@@ -476,7 +497,7 @@ export class PortalScene {
       const x = latX(i);
       const z = latZ(j);
       positions.push(x, 0, z);
-      uvs.push((x + HW) * 0.16, -z * 0.16 - yOff * 0.16);
+      uvs.push((x + HW) * 0.2, -z * 0.2 - yOff * 0.2);
       colors.push(1, 1, 1);
       vLatArr.push(j * (NX + 1) + i);
       vOffArr.push(yOff);
@@ -504,6 +525,7 @@ export class PortalScene {
     };
     strip('i', 0, NZ); // left edge
     strip('i', NX, NZ); // right edge
+    strip('j', NZ, NX); // back edge — foundation wall beneath the terminus curl
     const skirtCount = positions.length / 3 - sheetCount * 2;
 
     const geo = new THREE.BufferGeometry();
@@ -516,12 +538,9 @@ export class PortalScene {
     this.foldGeo = geo;
     this.vLat = new Int32Array(vLatArr);
     this.vOff = new Float32Array(vOffArr);
-    this.heightField = new Float32Array((NX + 1) * (NZ + 1));
-    this.aoField = new Float32Array((NX + 1) * (NZ + 1));
-    this.prelude = 0.12;
-    this.recomputeFold();
+    this.setupFoldMorph(geo);
 
-    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(this.isMobile ? 8 : 16, this.renderer.capabilities.getMaxAnisotropy() || 8);
     const TS = this.isMobile ? 512 : 1024;
     const porc = plasterTextures({ base: '#e9e6dd', light: 'rgb(255,252,244)', dark: 'rgb(174,166,148)', speckDark: '#8f897b', speckLight: '#ffffff', seed: 101, size: TS, anisotropy: maxAniso, roughBase: 0.88 });
     const under = plasterTextures({ base: '#2a2825', light: 'rgb(74,70,64)', dark: 'rgb(14,13,12)', speckDark: '#100f0e', speckLight: '#555149', seed: 707, size: TS, anisotropy: maxAniso, roughBase: 0.82 });
@@ -534,7 +553,7 @@ export class PortalScene {
       roughnessMap: porc.rough,
       roughness: 1.0,
       metalness: 0.0,
-      envMapIntensity: 1.0,
+      envMapIntensity: 0.75,
       vertexColors: true,
       side: THREE.FrontSide,
     });
@@ -546,21 +565,24 @@ export class PortalScene {
       roughnessMap: under.rough,
       roughness: 1.0,
       metalness: 0.0,
-      envMapIntensity: 0.85,
+      envMapIntensity: 0.5,
       vertexColors: true,
       side: THREE.BackSide,
     });
     const edgeMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#8a8474'),
+      color: new THREE.Color('#6e695f'),
       bumpMap: porc.bump,
-      bumpScale: 0.2,
-      roughness: 0.95,
+      bumpScale: 0.08,
+      roughness: 0.92,
       metalness: 0.0,
-      envMapIntensity: 0.7,
+      envMapIntensity: 0.45,
       vertexColors: true,
       side: THREE.DoubleSide,
     });
     const mesh = new THREE.Mesh(geo, [topMat, underMat, edgeMat]);
+    this.foldMesh = mesh;
+    if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = this.prelude;
+    this.updateDeform(this.prelude);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
@@ -568,23 +590,23 @@ export class PortalScene {
     // ground apron: the structure sits in a landscape and casts its
     // shadow on it, instead of floating in a void
     const apronTex = porc.map.clone();
-    apronTex.repeat.set(90, 90);
+    apronTex.repeat.set(56, 56);
     apronTex.needsUpdate = true;
     const apronRough = porc.rough.clone();
-    apronRough.repeat.set(90, 90);
+    apronRough.repeat.set(56, 56);
     apronRough.needsUpdate = true;
     const apronBump = porc.bump.clone();
-    apronBump.repeat.set(90, 90);
+    apronBump.repeat.set(56, 56);
     apronBump.needsUpdate = true;
     this.apronMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#ffffff'),
       map: apronTex,
       roughnessMap: apronRough,
       bumpMap: apronBump,
-      bumpScale: 0.12,
+      bumpScale: 0.08,
       roughness: 1.0,
       metalness: 0.0,
-      envMapIntensity: 0.6,
+      envMapIntensity: 0.65,
     });
     const apron = new THREE.Mesh(new THREE.CircleGeometry(280, 48), this.apronMat);
     apron.rotation.x = -Math.PI / 2;
@@ -636,6 +658,38 @@ export class PortalScene {
       this.contactShadows.push(m);
       this.scene.add(m);
     });
+
+    // architectural recess for the Discovery garment: a dark mineral liner
+    // draped onto the slope at the anchor, so the photograph rises out of
+    // the architecture instead of floating in front of it
+    this.recessMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#2b2926'),
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.35,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const rec = this.alcoves[0];
+    if (rec) {
+      const rn = rec.normal;
+      const rx = new THREE.Vector3(1, 0, 0).addScaledVector(rn, -rn.x).normalize();
+      const ry = new THREE.Vector3().crossVectors(rn, rx).normalize();
+      const rBasis = new THREE.Matrix4().makeBasis(rx, ry, rn);
+      rBasis.setPosition(rec.anchor.clone().addScaledVector(rn, -0.1));
+      const patch = new THREE.PlaneGeometry(3.6, 2.7, 24, 18);
+      patch.applyMatrix4(rBasis);
+      const pp = patch.getAttribute('position') as THREE.BufferAttribute;
+      for (let vi = 0; vi < pp.count; vi++) {
+        pp.setY(vi, this.surfaceHeight(pp.getX(vi), pp.getZ(vi), 1) + 0.045);
+      }
+      patch.computeVertexNormals();
+      const recessMesh = new THREE.Mesh(patch, this.recessMat);
+      recessMesh.receiveShadow = true;
+      recessMesh.renderOrder = 1;
+      this.scene.add(recessMesh);
+    }
   }
 
   /**
@@ -656,23 +710,31 @@ export class PortalScene {
         apply(t);
       }, undefined, () => undefined);
     };
-    const swap = (mat: THREE.MeshStandardMaterial, albedo: string, normal: string, rough: string, normalScale: number, disposeBump: boolean, repeat = 1) => {
-      load(albedo, true, (t) => { const old = mat.map; mat.map = t; mat.needsUpdate = true; old?.dispose(); }, repeat);
+    const swap = (mat: THREE.MeshStandardMaterial, albedo: string, normal: string, rough: string, normalScale: [number, number], disposeBump: boolean, repeat = 1, tint?: string, mirrorToRecess = false) => {
+      load(albedo, true, (t) => {
+        const old = mat.map; mat.map = t; mat.needsUpdate = true; old?.dispose();
+        if (tint) mat.color.set(tint);
+        if (mirrorToRecess && this.recessMat) { this.recessMat.map = t; this.recessMat.color.set(tint ?? '#ffffff'); this.recessMat.needsUpdate = true; }
+      }, repeat);
       if (normal) load(normal, false, (t) => {
         const old = mat.normalMap;
         mat.normalMap = t;
-        mat.normalScale.set(normalScale, normalScale);
+        mat.normalScale.set(normalScale[0], normalScale[1]);
         const oldBump = mat.bumpMap;
         mat.bumpMap = null;
         if (disposeBump) oldBump?.dispose();
         mat.needsUpdate = true;
         old?.dispose();
+        if (mirrorToRecess && this.recessMat) { this.recessMat.normalMap = t; this.recessMat.normalScale.set(normalScale[0], normalScale[1]); this.recessMat.needsUpdate = true; }
       }, repeat);
-      load(rough, false, (t) => { const old = mat.roughnessMap; mat.roughnessMap = t; mat.needsUpdate = true; old?.dispose(); }, repeat);
+      load(rough, false, (t) => {
+        const old = mat.roughnessMap; mat.roughnessMap = t; mat.needsUpdate = true; old?.dispose();
+        if (mirrorToRecess && this.recessMat) { this.recessMat.roughnessMap = t; this.recessMat.needsUpdate = true; }
+      }, repeat);
     };
-    swap(topMat, '/textures/porcelain-albedo.jpg', '/textures/porcelain-normal.jpg', '/textures/porcelain-rough.jpg', 0.55, false);
-    swap(underMat, '/textures/underside-albedo.jpg', '/textures/underside-normal.jpg', '/textures/underside-rough.jpg', 0.85, true);
-    if (apronMat) swap(apronMat, '/textures/porcelain-albedo.jpg', '', '/textures/porcelain-rough.jpg', 0, false, 90);
+    swap(topMat, '/textures/porcelain-albedo.jpg', '/textures/porcelain-normal.jpg', '/textures/porcelain-rough.jpg', [0.55, 0.22], false);
+    swap(underMat, '/textures/underside-albedo.jpg', '/textures/underside-normal.jpg', '/textures/underside-rough.jpg', [0.6, 0.32], true, 1, '#a9a49a', true);
+    if (apronMat) swap(apronMat, '/textures/porcelain-albedo.jpg', '', '/textures/porcelain-rough.jpg', [0, 0], false, 56, '#e8e2d4');
     try {
       new RGBELoader().load('/textures/sky.hdr', (hdr) => {
         if (this.disposed) { hdr.dispose(); return; }
@@ -691,28 +753,6 @@ export class PortalScene {
     }
   }
 
-  private buildDust(count: number) {
-    const rand = mulberry32(4242);
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = (rand() - 0.5) * 22;
-      pos[i * 3 + 1] = 0.4 + rand() * 7;
-      pos[i * 3 + 2] = 12 - rand() * 112;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0x9a9584,
-      size: 0.042,
-      map: dotTexture(),
-      transparent: true,
-      opacity: 0.3,
-      depthWrite: false,
-      sizeAttenuation: true,
-    });
-    return new THREE.Points(geo, mat);
-  }
-
   // ------------------------------------------------------------ public API
 
   setPointer(nx: number, ny: number) {
@@ -720,164 +760,268 @@ export class PortalScene {
     this.pointer.y = ny;
   }
 
-  /**
-   * Approach progress 0..1: stillness → disturbance → monumental reveal.
-   * Morphs the surface, thins the fog and swings the sun. The geometry
-   * recompute runs in the render loop, only while the value is changing.
-   */
-  setPrelude(rawP: number) {
-    const p = clamp01(rawP);
-    if (Math.abs(p - this.prelude) < 0.004) return;
-    this.prelude = p;
-    this.deformDirty = true;
-    if (this.scene.fog) {
-      (this.scene.fog as THREE.FogExp2).density = lerp(0.03, 0.02, p);
-    }
-    this.keyLight.position.set(lerp(17, 9, p), lerp(10, 14, p), lerp(28, 11, p));
-    this.keyLight.intensity = lerp(1.9, 2.6, p);
+  private isSkirtBottom(li: number, vOff: number) {
+    if (vOff >= 0 || !this.vLat) return false;
+    const W = this.gridNX + 1;
+    const i = li % W;
+    const j = Math.floor(li / W);
+    return i === 0 || i === this.gridNX || j === this.gridNZ;
   }
 
-  private recomputeFold() {
-    if (!this.foldGeo || !this.vLat || !this.vOff || !this.heightField || !this.aoField) return;
+  /**
+   * The approach deformation as a GPU morph between the still surface
+   * (d=0) and the formed world (d=1). surfaceHeight is affine in d, so two
+   * precomputed fields interpolate exactly — the per-scroll CPU rebuild of
+   * ~238k vertices (the old hitch every few pixels of scroll) is gone.
+   * Vertex-colour AO, which cannot morph, is refreshed at coarse quanta.
+   * Skirt bottoms sit on the apron plane in both states: the sheet is
+   * grounded by real foundation walls, not floating.
+   */
+  private setupFoldMorph(geo: THREE.BufferGeometry) {
     const NX = this.gridNX;
     const NZ = this.gridNZ;
     const W = NX + 1;
     const zF = PortalScene.Z_FRONT;
     const zB = PortalScene.Z_BACK;
     const HW = PortalScene.HALF_W;
-    const d = this.prelude;
-    const H = this.heightField;
-    const A = this.aoField;
-    for (let j = 0; j <= NZ; j++) {
-      const z = zF + ((zB - zF) * j) / NZ;
-      for (let i = 0; i <= NX; i++) {
-        H[j * W + i] = this.surfaceHeight(-HW + (2 * HW * i) / NX, z, d);
+    const makeFields = (d: number) => {
+      const H = new Float32Array(W * (NZ + 1));
+      const A = new Float32Array(W * (NZ + 1));
+      for (let j = 0; j <= NZ; j++) {
+        const z = zF + ((zB - zF) * j) / NZ;
+        for (let i = 0; i <= NX; i++) {
+          H[j * W + i] = this.surfaceHeight(-HW + (2 * HW * i) / NX, z, d);
+        }
       }
-    }
-    // concavity ambient occlusion: valley floors and crease roots darken,
-    // ridge tops stay clean — contact grounding without a post pass
-    for (let j = 0; j <= NZ; j++) {
-      for (let i = 0; i <= NX; i++) {
-        const c = H[j * W + i];
-        const l = H[j * W + Math.max(0, i - 1)];
-        const r = H[j * W + Math.min(NX, i + 1)];
-        const u = H[Math.max(0, j - 1) * W + i];
-        const dn = H[Math.min(NZ, j + 1) * W + i];
-        const concavity = (l + r + u + dn) * 0.25 - c;
-        A[j * W + i] = Math.min(1, Math.max(0.48, 1 - concavity * 4.6));
+      for (let j = 0; j <= NZ; j++) {
+        for (let i = 0; i <= NX; i++) {
+          const c = H[j * W + i];
+          const l = H[j * W + Math.max(0, i - 1)];
+          const r = H[j * W + Math.min(NX, i + 1)];
+          const u = H[Math.max(0, j - 1) * W + i];
+          const dn = H[Math.min(NZ, j + 1) * W + i];
+          const concavity = (l + r + u + dn) * 0.25 - c;
+          A[j * W + i] = Math.min(1, Math.max(0.48, 1 - concavity * 4.6));
+        }
       }
-    }
-    const pos = this.foldGeo.getAttribute('position') as THREE.BufferAttribute;
+      return { H, A };
+    };
+    const apply = (H: Float32Array, A: Float32Array) => {
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const col = geo.getAttribute('color') as THREE.BufferAttribute;
+      if (!this.vLat || !this.vOff) return;
+      for (let v = 0; v < pos.count; v++) {
+        const li = this.vLat[v];
+        const bottom = this.isSkirtBottom(li, this.vOff[v]);
+        pos.setY(v, bottom ? APRON_Y : H[li] + this.vOff[v]);
+        const a = bottom ? A[li] * 0.55 : A[li];
+        col.setXYZ(v, a, a, a);
+      }
+      pos.needsUpdate = true;
+      col.needsUpdate = true;
+      geo.computeVertexNormals();
+    };
+    const f0 = makeFields(0);
+    const f1 = makeFields(1);
+    this.ao0 = f0.A;
+    this.ao1 = f1.A;
+    apply(f0.H, f0.A);
+    apply(f1.H, f1.A);
+    const morphPos = (geo.getAttribute('position') as THREE.BufferAttribute).array.slice() as Float32Array;
+    const morphNor = (geo.getAttribute('normal') as THREE.BufferAttribute).array.slice() as Float32Array;
+    apply(f0.H, f0.A);
+    geo.morphAttributes.position = [new THREE.Float32BufferAttribute(morphPos, 3)];
+    geo.morphAttributes.normal = [new THREE.Float32BufferAttribute(morphNor, 3)];
+    geo.morphTargetsRelative = false;
+    this.prelude = 0.12;
+  }
+
+  private updateDeform(p: number) {
+    if (this.foldMesh?.morphTargetInfluences) this.foldMesh.morphTargetInfluences[0] = p;
+    if (!this.foldGeo || !this.ao0 || !this.ao1 || !this.vLat || !this.vOff) return;
+    const settled = (p === 1 && this.colorPrelude === 1) || (p === 0 && this.colorPrelude === 0);
+    if (settled || Math.abs(p - this.colorPrelude) <= 0.06) return;
     const col = this.foldGeo.getAttribute('color') as THREE.BufferAttribute;
-    for (let v = 0; v < pos.count; v++) {
+    for (let v = 0; v < col.count; v++) {
       const li = this.vLat[v];
-      pos.setY(v, H[li] + this.vOff[v]);
-      const a = A[li];
+      let a = lerp(this.ao0[li], this.ao1[li], p);
+      if (this.isSkirtBottom(li, this.vOff[v])) a *= 0.55;
       col.setXYZ(v, a, a, a);
     }
-    pos.needsUpdate = true;
     col.needsUpdate = true;
-    this.foldGeo.computeVertexNormals();
-    this.deformDirty = false;
+    this.colorPrelude = p;
+  }
+
+  // ------------------------------------------------------------ the one journey path
+  // Camera and look-target follow a single monotone-cubic spline over the
+  // whole journey (u = scroll fraction). Position, velocity and orientation
+  // are continuous at every internal knot by construction — there are no
+  // segment hand-offs left to jump.
+  private get preVh() { return this.isMobile ? 240 : 200; }
+  private get crossVh() { return this.isMobile ? 200 : 170; }
+  private readonly worldVh = 420;
+
+  private scalarTangents(xs: number[], ys: number[], startScale = 0.9, endStop = true) {
+    const n = xs.length;
+    const h: number[] = [];
+    const d: number[] = [];
+    for (let i = 0; i < n - 1; i++) {
+      h.push(Math.max(1e-6, xs[i + 1] - xs[i]));
+      d.push((ys[i + 1] - ys[i]) / h[i]);
+    }
+    const m = new Array<number>(n).fill(0);
+    m[0] = d[0] * startScale;
+    m[n - 1] = endStop ? 0 : d[n - 1];
+    for (let i = 1; i < n - 1; i++) {
+      if (d[i - 1] * d[i] <= 0) { m[i] = 0; continue; }
+      const w1 = 2 * h[i] + h[i - 1];
+      const w2 = h[i] + 2 * h[i - 1];
+      m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+    }
+    return m;
+  }
+
+  private buildJourneyKeys() {
+    const total = this.preVh + this.crossVh + this.worldVh;
+    this.uPre = this.preVh / total;
+    this.uCross = (this.preVh + this.crossVh) / total;
+    const startZ = this.isMobile ? 44 : 40;
+    const baseZ = this.isMobile ? 17.5 : 13.5;
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    // world easing whose initial velocity matches the crossing's exit
+    // velocity (0.624 of segment average) and which settles to rest
+    const worldEase = (p: number) => {
+      const p2 = p * p;
+      const p3 = p2 * p;
+      return (2 * p3 - 3 * p2 + p) * 0.624 + (-2 * p3 + 3 * p2);
+    };
+    const worldPt = (p: number, x: number, y: number, lx: number, ly: number, ahead: number) => {
+      const z = lerp(-8, -93, worldEase(p));
+      return { u: this.uCross + p * (1 - this.uCross), pos: V(x, y, z), look: V(lx, ly, z - ahead) };
+    };
+    this.journeyKeys = [
+      { u: 0, pos: V(0, 3.55, startZ), look: V(0, 2.35, -32) },
+      { u: this.uPre * 0.45, pos: V(0, 3.12, lerp(startZ, baseZ, 0.44)), look: V(0, 2.78, -15) },
+      { u: this.uPre, pos: V(0, 2.6, baseZ), look: V(0, 3.2, 0) },
+      { u: (this.uPre + this.uCross) / 2, pos: V(0.12, 2.34, (baseZ - 8) / 2), look: V(0.25, 2.72, -20) },
+      { u: this.uCross, pos: V(0.22, 2.12, -8), look: V(0.45, 2.3, -40) },
+      worldPt(0.18, 0.05, 2.2, 0.1, 2.35, 17),
+      worldPt(0.38, -0.32, 2.05, -0.55, 2.3, 18),
+      worldPt(0.58, 0.28, 2.2, 0.55, 2.45, 18),
+      worldPt(0.78, -0.12, 2.1, -0.2, 2.32, 17),
+      worldPt(1, 0, 2.16, 0, 2.42, 17),
+    ];
+    const us = this.journeyKeys.map((k) => k.u);
+    const tx = this.scalarTangents(us, this.journeyKeys.map((k) => k.pos.x));
+    const ty = this.scalarTangents(us, this.journeyKeys.map((k) => k.pos.y));
+    const tz = this.scalarTangents(us, this.journeyKeys.map((k) => k.pos.z));
+    const lx = this.scalarTangents(us, this.journeyKeys.map((k) => k.look.x));
+    const ly = this.scalarTangents(us, this.journeyKeys.map((k) => k.look.y));
+    const lz = this.scalarTangents(us, this.journeyKeys.map((k) => k.look.z));
+    this.posTan = this.journeyKeys.map((_, i) => V(tx[i], ty[i], tz[i]));
+    this.lookTan = this.journeyKeys.map((_, i) => V(lx[i], ly[i], lz[i]));
+    this.evalJourney(0, this.journeyPos, this.journeyLook);
+  }
+
+  private evalJourney(uRaw: number, outPos: THREE.Vector3, outLook: THREE.Vector3) {
+    const keys = this.journeyKeys;
+    if (!keys.length) return;
+    const u = clamp01(uRaw);
+    let i = 0;
+    while (i < keys.length - 2 && u > keys[i + 1].u) i++;
+    const a = keys[i];
+    const b = keys[i + 1];
+    const h = Math.max(1e-6, b.u - a.u);
+    const t = clamp01((u - a.u) / h);
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const h00 = 2 * t3 - 3 * t2 + 1;
+    const h10 = t3 - 2 * t2 + t;
+    const h01 = -2 * t3 + 3 * t2;
+    const h11 = t3 - t2;
+    const pa = this.posTan[i], pb = this.posTan[i + 1];
+    const la = this.lookTan[i], lb = this.lookTan[i + 1];
+    outPos.set(
+      h00 * a.pos.x + h10 * h * pa.x + h01 * b.pos.x + h11 * h * pb.x,
+      h00 * a.pos.y + h10 * h * pa.y + h01 * b.pos.y + h11 * h * pb.y,
+      h00 * a.pos.z + h10 * h * pa.z + h01 * b.pos.z + h11 * h * pb.z,
+    );
+    outLook.set(
+      h00 * a.look.x + h10 * h * la.x + h01 * b.look.x + h11 * h * lb.x,
+      h00 * a.look.y + h10 * h * la.y + h01 * b.look.y + h11 * h * lb.y,
+      h00 * a.look.z + h10 * h * la.z + h01 * b.look.z + h11 * h * lb.z,
+    );
+  }
+
+  private updateJourneyLight(u: number) {
+    const crossSpan = Math.max(1e-4, this.uCross - this.uPre);
+    const shade = smooth((u - this.uPre) / (crossSpan * 1.7));
+    const open = 1 - shade;
+    this.scene.environmentIntensity = lerp(0.16, 0.5, open);
+    this.hemiLight.intensity = lerp(0.09, 0.22, open);
+    this.fillLight.intensity = lerp(0.05, 0.28, open);
+    this.keyLight.intensity = lerp(2.25, 2.65, open);
+    this.worldLight.intensity = lerp(10, 0, open);
+    // one fixed sun direction for the whole journey; the shadow frustum
+    // travels with a target ahead of the visitor, the direction never does
+    this.tmpTarget.copy(this.journeyPos).lerp(this.journeyLook, 0.38);
+    this.tmpTarget.x = Math.max(-6, Math.min(6, this.tmpTarget.x));
+    this.tmpTarget.y = Math.max(1.1, Math.min(3, this.tmpTarget.y - 0.4));
+    this.keyLight.target.position.copy(this.tmpTarget);
+    this.keyLight.position.copy(this.tmpTarget).add(SUN_OFFSET);
+    this.keyLight.target.updateMatrixWorld();
+    this.worldLight.position.copy(this.journeyLook).lerp(this.journeyPos, 0.22);
+    this.worldLight.position.y += 3.4;
+    this.tmpColor.copy(PORCELAIN).lerp(DARK_BG, shade);
+    (this.scene.background as THREE.Color).copy(this.tmpColor);
+    if (this.scene.fog) {
+      const fog = this.scene.fog as THREE.FogExp2;
+      fog.color.copy(this.tmpColor);
+      fog.density = lerp(0.0075, 0.023, open);
+    }
+    if (this.skyMat) {
+      const dim = 1 - shade * 0.94;
+      this.skyMat.color.setRGB(dim, dim, dim);
+    }
+    this.renderer.toneMappingExposure = lerp(0.98, 1.04, open);
+    if (this.apronMat) this.apronMat.color.lerpColors(APRON_SHADE, APRON_LIGHT, open);
+  }
+
+  /** prelude/crossing/world are the visitor's segment fractions (0..1);
+   *  internally they become one continuous journey parameter. */
+  setJourney(prelude = 0, crossing = 0, world = 0) {
+    const p = clamp01(prelude);
+    const t = clamp01(crossing);
+    const w = clamp01(world);
+    this.prelude = p;
+    this.crossing = t;
+    this.worldProgress = w;
+    const total = this.preVh + this.crossVh + this.worldVh;
+    this.journeyU = (p * this.preVh + t * this.crossVh + w * this.worldVh) / total;
+    this.evalJourney(this.journeyU, this.journeyPos, this.journeyLook);
+    this.camera.position.copy(this.journeyPos);
+    this.lookTarget.copy(this.journeyLook);
+    const crossSpan = Math.max(1e-4, this.uCross - this.uPre);
+    this.camera.fov = (this.isMobile ? 54 : 44) + 2 * smooth((this.journeyU - this.uPre) / crossSpan);
+    this.camera.updateProjectionMatrix();
+    this.updateDeform(p);
+    this.updateJourneyLight(this.journeyU);
   }
 
   setProjectCallback(fn: ((items: ProjectedItem[]) => void) | null) {
     this.projectCallback = fn;
   }
 
-  /** t: 0 = arrival plain, 1 = passed beneath the fold into the underside world. */
-  applyCrossing(rawT: number) {
-    const t = clamp01(rawT);
-    if (t > 0 && this.prelude < 1) {
-      this.prelude = 1;
-      this.recomputeFold();
-    }
-    this.crossing = t;
-    const e = smooth(t);
-    // travel keeps a walker's near-constant velocity; the eased curve is
-    // only a whisper on top of linear motion, never a launched tween
-    const ce = lerp(t, e, 0.3);
-
-    const baseZ = this.isMobile ? 17.5 : 13.5;
-    this.camera.position.set(lerp(0, 0.3, ce), lerp(2.6, 2.1, ce), lerp(baseZ, -8, ce));
-    this.lookTarget.set(lerp(0, 0.5, ce), lerp(3.2, 2.3, ce), lerp(0, -40, ce));
-    this.camera.fov = lerp(this.isMobile ? 54 : 44, this.isMobile ? 56 : 46, e);
-    this.camera.updateProjectionMatrix();
-
-    const bg = PORCELAIN.clone().lerp(DARK_BG, ce);
-    (this.scene.background as THREE.Color).copy(bg);
-    if (this.scene.fog) {
-      (this.scene.fog as THREE.FogExp2).color.copy(bg);
-      (this.scene.fog as THREE.FogExp2).density = lerp(0.02, 0.015, ce);
-    }
-    // the sun sweeps across the fold as you pass beneath it
-    this.keyLight.position.set(lerp(9, -5, ce), lerp(14, 10, ce), lerp(11, -22, ce));
-    this.keyLight.target.position.set(0, 1, lerp(-6, -20, ce));
-    this.keyLight.intensity = lerp(2.6, 1.25, ce);
-    this.worldLight.intensity = lerp(0, 26, smooth(clamp01((t - 0.45) / 0.55)));
-    // exposure adapts as the eyes cross from porcelain glare to the dark side
-    this.renderer.toneMappingExposure = lerp(1.02, 0.94, ce);
-    // the sky itself dims as you pass beneath the fold
-    if (this.skyMat) {
-      const dim = 1 - ce * 0.985;
-      this.skyMat.color.setRGB(dim, dim, dim);
-    }
-    if (this.sunSprite) (this.sunSprite.material as THREE.SpriteMaterial).opacity = 0.32 * (1 - ce);
-    // the surrounding ground falls dark with the interior
-    if (this.apronMat) this.apronMat.color.lerpColors(APRON_LIGHT, APRON_DARK, ce);
-    this.worldBase = this.camera.position.clone();
-  }
-
-  /** p: 0..1 across the journey along the fold. */
-  setWorldProgress(rawP: number) {
-    this.worldProgress = clamp01(rawP);
-    if (this.crossing < 1) this.applyCrossing(1);
-    const p = this.worldProgress;
-    const e = smooth(p);
-    this.camera.position.z = lerp(-8, -93, e);
-    this.camera.position.y = 2.15 + Math.sin(p * Math.PI * 3) * 0.4 + Math.sin(p * Math.PI) * 0.45 + Math.sin(clamp01(p / 0.12) * Math.PI) * 0.4;
-    this.camera.position.x = Math.sin(p * Math.PI * 2) * 0.85;
-    this.lookTarget.set(
-      Math.sin(p * Math.PI * 2 + 0.6) * 1.5,
-      2.3 + Math.cos(p * Math.PI * 2) * 0.45,
-      this.camera.position.z - 14,
-    );
-    // seamless hand-off from the crossing's final frame — no snap at the seam
-    if (p < 0.05) {
-      const s = smooth(clamp01(p / 0.05));
-      this.camera.position.x = lerp(0.3, this.camera.position.x, s);
-      this.lookTarget.x = lerp(0.5, this.lookTarget.x, s);
-      this.lookTarget.y = lerp(2.3, this.lookTarget.y, s);
-      this.lookTarget.z = lerp(this.camera.position.z - 32, this.lookTarget.z, s);
-    }
-    // sun continues its arc — light direction is part of the story
-    this.keyLight.position.set(lerp(-5, 9, smooth(clamp01((p - 0.45) / 0.55))), 11 - p * 3, lerp(-22, -88, e));
-    this.keyLight.target.position.set(0, 1, this.camera.position.z - 6);
-    this.keyLight.intensity = lerp(1.25, 2.0, smooth(clamp01((p - 0.5) / 0.5)));
-    this.worldLight.position.set(this.camera.position.x, 5, this.camera.position.z - 8);
-    this.worldLight.intensity = 28;
-    this.renderer.toneMappingExposure = lerp(0.94, 1.0, smooth(p));
-    this.worldBase = this.camera.position.clone();
-  }
+  setPrelude(p: number) { this.setJourney(p, 0, 0); }
+  applyCrossing(t: number) { this.setJourney(1, t, 0); }
+  setWorldProgress(p: number) { this.setJourney(1, 1, p); }
 
   reset() {
-    this.crossing = 0;
     this.discoveryAtt = 0;
     this.discoveryFocus = false;
     this.attInit = false;
     this.attentionLight.intensity = 0;
-    this.worldProgress = 0;
-    this.worldBase = null;
-    this.prelude = -1;
-    this.setPrelude(0);
-    this.camera.fov = this.isMobile ? 54 : 44;
-    this.camera.updateProjectionMatrix();
-    this.keyLight.position.set(9, 14, 11);
-    this.keyLight.target.position.set(0, 1, -6);
-    this.keyLight.intensity = 2.4;
-    this.applyCrossing(0);
-    this.worldProgress = 0;
-    this.worldBase = null;
+    this.setJourney(0, 0, 0);
   }
 
   dispose() {
@@ -893,7 +1037,9 @@ export class PortalScene {
       const kill = (x: THREE.Material) => {
         const std = x as THREE.MeshStandardMaterial;
         std.map?.dispose();
+        std.normalMap?.dispose();
         std.bumpMap?.dispose();
+        std.roughnessMap?.dispose();
         x.dispose();
       };
       if (Array.isArray(m)) m.forEach(kill);
@@ -951,41 +1097,36 @@ export class PortalScene {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    const t = (performance.now() - this.start) / 1000;
+    const nowMs = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastTime) / 1000));
+    this.lastTime = nowMs;
 
-    this.pointerSmooth.x += (this.pointer.x - this.pointerSmooth.x) * 0.04;
-    this.pointerSmooth.y += (this.pointer.y - this.pointerSmooth.y) * 0.04;
+    // frame-rate independent pointer smoothing (was a fixed per-frame
+    // factor, so 120Hz displays reacted twice as fast as 60Hz)
+    const pf = 1 - Math.exp(-dt * 7);
+    this.pointerSmooth.x += (this.pointer.x - this.pointerSmooth.x) * pf;
+    this.pointerSmooth.y += (this.pointer.y - this.pointerSmooth.y) * pf;
 
-    if (this.deformDirty && this.crossing === 0) this.recomputeFold();
-
-    if (this.crossing === 0) {
-      // THE ENDLESS APPROACH: a slow dolly across the plain toward the
-      // rising fold. The pointer only leans the gaze; scroll owns travel.
-      const p = this.prelude < 0 ? 0 : this.prelude;
-      const e = smooth(p);
-      const startZ = this.isMobile ? 44 : 40;
-      const endZ = this.isMobile ? 17.5 : 13.5;
-      this.camera.position.set(
-        this.pointerSmooth.x * 0.55 * (1 - e * 0.5),
-        lerp(3.7, 2.6, e) - this.pointerSmooth.y * 0.3 * (1 - e * 0.5) + Math.sin(t * 0.4) * 0.05 * (1 - p),
-        lerp(startZ, endZ, e),
-      );
-      this.lookTarget.set(
-        this.pointerSmooth.x * 1.2 * (1 - e * 0.6),
-        lerp(2.3, 3.2, e) + this.pointerSmooth.y * 0.5 * (1 - e * 0.6),
-        lerp(-34, 0, e),
-      );
-    } else if (this.worldBase) {
-      this.camera.position.x = this.worldBase.x + this.pointerSmooth.x * 0.4;
-      this.camera.position.y = this.worldBase.y - this.pointerSmooth.y * 0.22;
+    // camera base comes from the journey spline (set by scroll). The
+    // pointer only leans during the approach, fading to exactly zero at
+    // the crossing boundary — no offset hand-off, no positional jump.
+    this.camera.position.copy(this.journeyPos);
+    this.lookTarget.copy(this.journeyLook);
+    const preWeight = this.crossing === 0 && this.worldProgress === 0 ? 1 - smooth(clamp01(this.prelude)) : 0;
+    if (preWeight > 0) {
+      this.camera.position.x += this.pointerSmooth.x * 0.5 * preWeight;
+      this.camera.position.y += -this.pointerSmooth.y * 0.22 * preWeight;
+      this.lookTarget.x += this.pointerSmooth.x * 1.5 * preWeight;
+      this.lookTarget.y += this.pointerSmooth.y * 0.55 * preWeight;
     }
 
     this.camera.lookAt(this.lookTarget);
-    // free gaze inside the world: the pointer steers the look,
-    // scroll still owns the travel (fine pointers only; touch keeps the calm path)
-    if (this.crossing >= 1 && this.finePointer) {
-      this.camera.rotateY(-this.pointerSmooth.x * 0.38);
-      this.camera.rotateX(-this.pointerSmooth.y * 0.14);
+    // free gaze inside the world, faded in over the first 15% so orientation
+    // is continuous at the chamber threshold (fine pointers only)
+    const gazeW = smooth(clamp01(this.worldProgress / 0.15));
+    if (this.crossing >= 1 && this.finePointer && gazeW > 0) {
+      this.camera.rotateY(-this.pointerSmooth.x * 0.38 * gazeW);
+      this.camera.rotateX(-this.pointerSmooth.y * 0.14 * gazeW);
     }
 
     // THE DISCOVERY: attention rests where the gaze lands; the first
@@ -998,7 +1139,7 @@ export class PortalScene {
           this.attPoint.copy(this.tmpHit);
           this.attInit = true;
         } else {
-          this.attPoint.lerp(this.tmpHit, 0.18);
+          this.attPoint.lerp(this.tmpHit, 1 - Math.exp(-dt * 12));
         }
       }
       const dz0 = this.camera.position.z - anchor0.z;
@@ -1008,33 +1149,31 @@ export class PortalScene {
         attTarget = clamp01(1 - (this.attPoint.distanceTo(anchor0) - 1.4) / 3.4);
       }
       if (this.discoveryFocus && inRange) attTarget = 1;
-      this.discoveryAtt += (attTarget - this.discoveryAtt) * (attTarget > this.discoveryAtt ? 0.045 : 0.025);
-      this.attentionLight.position.copy(this.attPoint);
-      this.attentionLight.position.y += 1.1;
-      this.attentionLight.intensity = hit ? 2.2 + this.discoveryAtt * 9 : Math.max(0, this.attentionLight.intensity - 0.08);
+      const attRate = attTarget > this.discoveryAtt ? 2.8 : 1.6;
+      this.discoveryAtt += (attTarget - this.discoveryAtt) * (1 - Math.exp(-dt * attRate));
+      this.attentionLight.position.copy(this.attPoint).addScaledVector(this.surfaceNormal(this.attPoint.x, this.attPoint.z), 0.85);
+      this.attentionLight.intensity = hit ? 2.2 + this.discoveryAtt * 9 : Math.max(0, this.attentionLight.intensity - dt * 4.8);
     } else {
-      this.discoveryAtt *= 0.9;
+      this.discoveryAtt *= Math.exp(-dt * 6);
       this.attentionLight.intensity = 0;
     }
 
-    // the crease glints: a warm light rides the ridge ahead of the camera
-    const sAhead = -this.camera.position.z + 11;
+    // the crease glints: a warm light rests on the ridge ahead of the
+    // camera, its strength following the journey smoothly (sin^2 bump has
+    // zero velocity at both crossing boundaries)
+    const sAhead = -this.camera.position.z + 12;
     const cx = this.creaseX(sAhead);
-    const cz = this.camera.position.z - 11;
+    const cz = this.camera.position.z - 12;
     this.creaseLight.position.set(cx, this.surfaceHeight(cx, cz) + 2.4, cz);
-    const crossBoost = this.crossing > 0 && this.crossing < 1 ? Math.sin(this.crossing * Math.PI) * 16 : 0;
-    const passBoost = 13 * env(sAhead, 68, 74, 80, 86);
-    const approachBoost = this.crossing === 0 ? Math.max(0, this.prelude) * 13 : 0;
-    this.creaseLight.intensity = Math.min(26, crossBoost + passBoost + approachBoost + (this.crossing === 0 ? 0.6 : 3));
+    const crossSway = this.crossing > 0 && this.crossing < 1 ? Math.sin(this.crossing * Math.PI) : 0;
+    const crossBoost = crossSway * crossSway * 6;
+    const passBoost = 7 * env(sAhead, 68, 74, 80, 86);
+    const approachBoost = this.crossing === 0 ? clamp01(this.prelude) * 7 : 0;
+    this.creaseLight.intensity = Math.min(12, crossBoost + passBoost + approachBoost + 1.2);
 
     if (this.contactMat) {
       this.contactMat.opacity = 0.4 * smooth(clamp01((this.crossing - 0.55) / 0.45));
     }
-    if (this.sunSprite) {
-      this.sunDirV.copy(this.keyLight.position).sub(this.keyLight.target.position).normalize();
-      this.sunSprite.position.copy(this.sunDirV).multiplyScalar(265);
-    }
-
     this.renderer.render(this.scene, this.camera);
 
     if (this.projectCallback && this.crossing >= 1 && this.alcoves.length) {
