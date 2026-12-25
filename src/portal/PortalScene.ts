@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 /**
  * THE FOLD — Milestone 05 (The Realism Pass).
@@ -198,6 +199,11 @@ export class PortalScene {
   private keyLight: THREE.DirectionalLight;
   private creaseLight: THREE.PointLight;
   private worldLight: THREE.PointLight;
+  private skyMat: THREE.MeshBasicMaterial | null = null;
+  private sunSprite: THREE.Sprite | null = null;
+  private contactMat: THREE.MeshBasicMaterial | null = null;
+  private contactShadows: THREE.Mesh[] = [];
+  private sunDirV = new THREE.Vector3();
   private dust: THREE.Points;
 
   private pointer = { x: 0, y: 0 };
@@ -237,13 +243,13 @@ export class PortalScene {
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.renderer.domElement.style.display = 'block';
 
-    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 54 : 44, 1, 0.1, 340);
+    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 54 : 44, 1, 0.1, 420);
     this.camera.position.set(0, 2.6, this.isMobile ? 17.5 : 13.5);
 
     this.scene.background = PORCELAIN.clone();
     this.scene.fog = new THREE.FogExp2(PORCELAIN.clone(), 0.02);
 
-    this.scene.add(new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.35));
+    this.scene.add(new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.22));
 
     // photographic sky environment (PMREM from a tiny custom scene) so the
     // porcelain answers grazing light like a real mineral surface
@@ -275,7 +281,7 @@ export class PortalScene {
       sunCard.lookAt(0, 0, 0);
       envScene.add(sunCard);
       this.scene.environment = pmrem.fromScene(envScene, 0.06).texture;
-      this.scene.environmentIntensity = 0.35;
+      this.scene.environmentIntensity = 0.5;
       pmrem.dispose();
     } catch {
       // environment is an enhancement; the lights alone still carry the scene
@@ -294,6 +300,12 @@ export class PortalScene {
     this.keyLight.target.position.set(0, 1, -6);
     this.scene.add(this.keyLight, this.keyLight.target);
 
+    // cool sky fill from the opposite side — photographic modelling light
+    const fill = new THREE.DirectionalLight(new THREE.Color('#dfe8f2'), 0.28);
+    fill.position.set(-12, 8, -6);
+    fill.target.position.set(0, 1, -24);
+    this.scene.add(fill, fill.target);
+
     // a warm glint that rides the crease just ahead of the camera
     this.creaseLight = new THREE.PointLight(new THREE.Color('#ffe3ba'), 0, 20, 1.7);
     this.scene.add(this.creaseLight);
@@ -302,6 +314,36 @@ export class PortalScene {
     this.worldLight = new THREE.PointLight(new THREE.Color('#d9e2ee'), 0, 40, 1.4);
     this.worldLight.position.set(0, 5, -16);
     this.scene.add(this.worldLight);
+
+    // photographic sky: gradient dome melting into the fog horizon + sun glow
+    const skyC = document.createElement('canvas');
+    skyC.width = 64; skyC.height = 512;
+    const sg2 = skyC.getContext('2d')!;
+    const sgrad = sg2.createLinearGradient(0, 0, 0, 512);
+    sgrad.addColorStop(0, '#f7f2e8');
+    sgrad.addColorStop(0.42, '#ece7da');
+    sgrad.addColorStop(0.54, '#ddd3bf');
+    sgrad.addColorStop(0.6, '#b3ab99');
+    sgrad.addColorStop(1, '#8d8676');
+    sg2.fillStyle = sgrad;
+    sg2.fillRect(0, 0, 64, 512);
+    const skyTex2 = new THREE.CanvasTexture(skyC);
+    skyTex2.colorSpace = THREE.SRGBColorSpace;
+    this.skyMat = new THREE.MeshBasicMaterial({ map: skyTex2, side: THREE.BackSide, fog: false, depthWrite: false });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), this.skyMat);
+    skyDome.renderOrder = -10;
+    this.scene.add(skyDome);
+    this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: dotTexture(),
+      color: new THREE.Color('#ffe9c4'),
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+    }));
+    this.sunSprite.scale.set(130, 130, 1);
+    this.scene.add(this.sunSprite);
 
     this.buildFold();
     this.dust = this.buildDust(this.isMobile ? 160 : 300);
@@ -503,6 +545,7 @@ export class PortalScene {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
+    this.loadPhotoMaterials(topMat, underMat);
 
     // garment moments — anchored in valleys / on creases of the surface
     const defs: [number, number][] = [
@@ -516,6 +559,84 @@ export class PortalScene {
         anchor: new THREE.Vector3(x, y + 0.15, z),
         normal: this.surfaceNormal(x, z),
       });
+    }
+
+    // contact shadows grounding each garment pocket in the surface
+    this.contactMat = new THREE.MeshBasicMaterial({
+      map: dotTexture(),
+      color: new THREE.Color('#000000'),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const contactScales = [1, 1, 0.8];
+    this.alcoves.forEach((a, idx) => {
+      const n = a.normal;
+      const xAxis = new THREE.Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize();
+      const yAxis = new THREE.Vector3().crossVectors(n, xAxis).normalize();
+      const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, n);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), this.contactMat!);
+      m.quaternion.setFromRotationMatrix(basis);
+      const p = a.anchor.clone();
+      p.y -= 0.15;
+      p.addScaledVector(n, 0.06);
+      m.position.copy(p);
+      const sc = contactScales[idx] ?? 1;
+      m.scale.set(sc, sc, 1);
+      m.renderOrder = 2;
+      this.contactShadows.push(m);
+      this.scene.add(m);
+    });
+  }
+
+  /**
+   * Swap the procedural maps for photographic CC0 plaster sets (albedo +
+   * derived normal + roughness) and a pure-sky HDRI environment, as soon
+   * as they arrive. The procedural set renders first, so nothing waits.
+   */
+  private loadPhotoMaterials(topMat: THREE.MeshStandardMaterial, underMat: THREE.MeshStandardMaterial) {
+    const loader = new THREE.TextureLoader();
+    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    const load = (url: string, srgb: boolean, apply: (t: THREE.Texture) => void) => {
+      loader.load(url, (t) => {
+        if (this.disposed) { t.dispose(); return; }
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = maxAniso;
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+        apply(t);
+      }, undefined, () => undefined);
+    };
+    const swap = (mat: THREE.MeshStandardMaterial, albedo: string, normal: string, rough: string, normalScale: number, disposeBump: boolean) => {
+      load(albedo, true, (t) => { const old = mat.map; mat.map = t; mat.needsUpdate = true; old?.dispose(); });
+      load(normal, false, (t) => {
+        const old = mat.normalMap;
+        mat.normalMap = t;
+        mat.normalScale.set(normalScale, normalScale);
+        const oldBump = mat.bumpMap;
+        mat.bumpMap = null;
+        if (disposeBump) oldBump?.dispose();
+        mat.needsUpdate = true;
+        old?.dispose();
+      });
+      load(rough, false, (t) => { const old = mat.roughnessMap; mat.roughnessMap = t; mat.needsUpdate = true; old?.dispose(); });
+    };
+    swap(topMat, '/textures/porcelain-albedo.jpg', '/textures/porcelain-normal.jpg', '/textures/porcelain-rough.jpg', 0.55, false);
+    swap(underMat, '/textures/underside-albedo.jpg', '/textures/underside-normal.jpg', '/textures/underside-rough.jpg', 0.85, true);
+    try {
+      new RGBELoader().load('/textures/sky.hdr', (hdr) => {
+        if (this.disposed) { hdr.dispose(); return; }
+        hdr.mapping = THREE.EquirectangularReflectionMapping;
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        const rt = pmrem.fromEquirectangular(hdr);
+        const prev = this.scene.environment;
+        this.scene.environment = rt.texture;
+        this.scene.environmentIntensity = 0.5;
+        prev?.dispose();
+        hdr.dispose();
+        pmrem.dispose();
+      }, undefined, () => undefined);
+    } catch {
+      // the procedural sky environment remains
     }
   }
 
@@ -592,7 +713,7 @@ export class PortalScene {
         const u = H[Math.max(0, j - 1) * W + i];
         const dn = H[Math.min(NZ, j + 1) * W + i];
         const concavity = (l + r + u + dn) * 0.25 - c;
-        A[j * W + i] = Math.min(1, Math.max(0.55, 1 - concavity * 3.2));
+        A[j * W + i] = Math.min(1, Math.max(0.48, 1 - concavity * 4.6));
       }
     }
     const pos = this.foldGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -642,6 +763,12 @@ export class PortalScene {
     this.worldLight.intensity = lerp(0, 26, smooth(clamp01((t - 0.45) / 0.55)));
     // exposure adapts as the eyes cross from porcelain glare to the dark side
     this.renderer.toneMappingExposure = lerp(1.02, 0.94, e);
+    // the sky itself dims as you pass beneath the fold
+    if (this.skyMat) {
+      const dim = 1 - e * 0.985;
+      this.skyMat.color.setRGB(dim, dim, dim);
+    }
+    if (this.sunSprite) (this.sunSprite.material as THREE.SpriteMaterial).opacity = 0.5 * (1 - e);
     this.worldBase = this.camera.position.clone();
   }
 
@@ -769,6 +896,14 @@ export class PortalScene {
     this.creaseLight.intensity = Math.min(26, crossBoost + passBoost + approachBoost + (this.crossing === 0 ? 0.6 : 3));
 
     this.dust.rotation.y = t * 0.006;
+
+    if (this.contactMat) {
+      this.contactMat.opacity = 0.4 * smooth(clamp01((this.crossing - 0.55) / 0.45));
+    }
+    if (this.sunSprite) {
+      this.sunDirV.copy(this.keyLight.position).sub(this.keyLight.target.position).normalize();
+      this.sunSprite.position.copy(this.sunDirV).multiplyScalar(265);
+    }
 
     this.renderer.render(this.scene, this.camera);
 

@@ -25,6 +25,23 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 06 — The Photographic Realism Transformation
+
+Made to be *visible*, not just technically correct. Genuine photographic
+materials replace the procedural canvases: CC0 limewash plaster and
+charcoal-mineral PBR sets (albedo + derived normal + roughness, seamless
+mirrored tiles, credits in `public/textures/ATTRIBUTION.md`) stream in
+over the procedural fallback so first paint never waits. A real pure-sky
+HDRI (CC0, three.js examples) replaces the synthetic environment for
+material response. The flat porcelain void behind the plain becomes a
+gradient sky dome with a soft sun glow that tracks the travelling sun
+and dims as you cross beneath the fold. Lighting gains photographic
+modelling: hemisphere down to 0.22 against a cool opposite fill and a
+stronger sun. Contact-shadow decals ground each garment pocket in the
+surface; concavity AO deepened. Garments gain a rise-synced warm halo
+and a photographic vignette. Geometry, choreography, sound, navigation
+and all commerce behaviour preserved.
+
 ## Milestone 05 — The Realism Pass
 
 A rendering-quality pass over Milestone 04 (no composition, choreography or

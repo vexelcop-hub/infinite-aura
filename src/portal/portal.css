@@ -516,6 +516,17 @@
   background: linear-gradient(180deg, rgba(255,255,255,0.05), transparent 38%, rgba(0,0,0,0.14));
 }
 
+/* ---------- Milestone 06: garment campaign grade ---------- */
+.garment-vitrine {
+  background: radial-gradient(130% 95% at 50% -10%, rgba(216,182,130,calc(var(--rise, 0) * 0.14)), rgba(24,24,24,0.94) 62%);
+  border-color: rgba(247,246,242,0.22);
+}
+.garment-vitrine__imgwrap::after {
+  background:
+    radial-gradient(95% 95% at 50% 42%, transparent 52%, rgba(0,0,0,0.30)),
+    linear-gradient(180deg, rgba(255,255,255,0.05), transparent 38%, rgba(0,0,0,0.14));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mask-line__inner { animation: none; transform: none; }
   .portal-loader__bar span, .scroll-hint__line::after { animation: none; }
