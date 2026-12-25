@@ -25,6 +25,22 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 12 — The Art of Discovery: Photographic Realism + Fashion Presentation
+
+Garment presentation is rebuilt as photographs mounted in the Fold:
+the dark panel, padding, offset frame and radial feather mask are gone.
+Each catalogue photograph sits flush in a stone-revealed aperture (inset
+reveal + one directional cast shadow) with its own editorial format and
+focal crop (the gym shot is full-body, the signet image a flat-lay —
+both are now cropped onto their subject), and its caption is a museum
+wall label written directly on the architecture: index, collection,
+name, real INR price and View Piece. The Discovery encounter keeps its
+gaze/touch/keyboard behaviour; its attention glow now lives on the
+aperture inside the recess. Scene refinements: gentler baked AO,
+sky-horizon/fog melt, calmer crease light, and smoothstep easing for
+programmatic scrolls. Catalogue data, routes, cart and checkout are
+unchanged; product photography is the catalogue's own.
+
 ## Milestone 11 — The World Becomes Real: Continuous Motion + Architectural Realism
 
 Movement: the whole journey is now one monotone-cubic spline over scroll

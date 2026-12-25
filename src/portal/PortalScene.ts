@@ -358,8 +358,8 @@ export class PortalScene {
     const sgrad = sg2.createLinearGradient(0, 0, 0, 512);
     sgrad.addColorStop(0, '#f7f2e8');
     sgrad.addColorStop(0.42, '#ece7da');
-    sgrad.addColorStop(0.54, '#ddd3bf');
-    sgrad.addColorStop(0.6, '#b3ab99');
+    sgrad.addColorStop(0.54, '#e4ddcd');
+    sgrad.addColorStop(0.6, '#c9c0aa');
     sgrad.addColorStop(1, '#8d8676');
     sg2.fillStyle = sgrad;
     sg2.fillRect(0, 0, 64, 512);
@@ -801,7 +801,7 @@ export class PortalScene {
           const u = H[Math.max(0, j - 1) * W + i];
           const dn = H[Math.min(NZ, j + 1) * W + i];
           const concavity = (l + r + u + dn) * 0.25 - c;
-          A[j * W + i] = Math.min(1, Math.max(0.48, 1 - concavity * 4.6));
+          A[j * W + i] = Math.min(1, Math.max(0.58, 1 - concavity * 3.4));
         }
       }
       return { H, A };
@@ -1166,10 +1166,10 @@ export class PortalScene {
     const cz = this.camera.position.z - 12;
     this.creaseLight.position.set(cx, this.surfaceHeight(cx, cz) + 2.4, cz);
     const crossSway = this.crossing > 0 && this.crossing < 1 ? Math.sin(this.crossing * Math.PI) : 0;
-    const crossBoost = crossSway * crossSway * 6;
-    const passBoost = 7 * env(sAhead, 68, 74, 80, 86);
-    const approachBoost = this.crossing === 0 ? clamp01(this.prelude) * 7 : 0;
-    this.creaseLight.intensity = Math.min(12, crossBoost + passBoost + approachBoost + 1.2);
+    const crossBoost = crossSway * crossSway * 4.5;
+    const passBoost = 5.5 * env(sAhead, 68, 74, 80, 86);
+    const approachBoost = this.crossing === 0 ? clamp01(this.prelude) * 5.5 : 0;
+    this.creaseLight.intensity = Math.min(9, crossBoost + passBoost + approachBoost + 1.2);
 
     if (this.contactMat) {
       this.contactMat.opacity = 0.4 * smooth(clamp01((this.crossing - 0.55) / 0.45));

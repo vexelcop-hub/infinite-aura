@@ -8,6 +8,7 @@ import { PortalScene } from './PortalScene';
 import { useCart } from '../context/CartContext';
 import { PRODUCTS, COLLECTIONS } from '../data/products';
 import { navigate, shopUrl } from '../utils/router';
+import { inr } from '../utils/format';
 import './portal.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -22,6 +23,20 @@ const GARMENT_IDS = [
   'infinite-cuban-chain', // The Details — valley three
 ];
 const GARMENTS = GARMENT_IDS.map((id) => PRODUCTS.find((p) => p.id === id)!).filter(Boolean);
+
+/** Editorial focal points for the catalogue photography in the journey:
+ *  the gym shot is full-body and the signet image is a flat-lay, so a
+ *  centre crop loses the product — each print is cropped onto its subject. */
+const GARMENT_FOCUS: [number, number][] = [
+  [50, 36], // Eclipse Tee — torso
+  [50, 26], // Pivot Compression Tee — head/shoulders
+  [50, 40], // Raw Selvedge Jean — legs
+  [42, 47], // Aura Signet Ring — the ring on silk
+  [50, 50], // Infinite Cuban Chain — the chain
+];
+const GARMENT_HALF_W = [136, 118, 136, 152, 162];
+const GARMENT_HALF_H = [219, 218, 226, 171, 171];
+const easeInOut = (t: number) => t * t * (3 - 2 * t);
 
 type Phase = 'loading' | 'arrival' | 'crossing' | 'world';
 
@@ -143,8 +158,8 @@ export function PortalExperience() {
           if (!el) return;
           // Keep vitrines inside the viewport (portrait phones have a very
           // narrow horizontal FOV — alcoves would otherwise sit off-screen).
-          const halfW = 150 * it.scale;
-          const halfH = 190 * it.scale;
+          const halfW = (GARMENT_HALF_W[i] ?? 150) * it.scale;
+          const halfH = (GARMENT_HALF_H[i] ?? 190) * it.scale;
           const cx = Math.min(window.innerWidth - halfW, Math.max(halfW, it.x));
           const cy = Math.min(window.innerHeight - halfH, Math.max(halfH, it.y));
           // Lying in the fold → rising upright as you arrive alongside it.
@@ -334,14 +349,14 @@ export function PortalExperience() {
   const skipJourney = useCallback(() => {
     const seg = journeySegments();
     const y = seg.pre + seg.cr;
-    if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.8 });
+    if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.8, easing: easeInOut });
     else window.scrollTo({ top: y, behavior: 'smooth' });
   }, []);
 
   const jumpToJourney = useCallback((p: number) => {
     const seg = journeySegments();
     const y = seg.pre + seg.cr + p * seg.wo;
-    if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.8 });
+    if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.8, easing: easeInOut });
     else window.scrollTo({ top: y, behavior: 'smooth' });
   }, []);
 
@@ -368,7 +383,7 @@ export function PortalExperience() {
     }
     // scroll back through the chamber and the crossing — the routing
     // unwinds every system in reverse, no reset snap
-    if (lenisRef.current) lenisRef.current.scrollTo(0, { duration: 2.4 });
+    if (lenisRef.current) lenisRef.current.scrollTo(0, { duration: 2.4, easing: easeInOut });
     else window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [useFallback, applyPhase]);
 
@@ -553,7 +568,7 @@ export function PortalExperience() {
                   ref={(el) => {
                     garmentRefs.current[i] = el;
                   }}
-                  className={i === 0 ? 'garment-vitrine garment-vitrine--discovery' : 'garment-vitrine'}
+                  className={`garment-vitrine garment-vitrine--g${i}${i === 0 ? ' garment-vitrine--discovery' : ''}`}
                   href={`#/product/${p.id}`}
                   onFocus={() => { if (i === 0) sceneRef.current?.setDiscoveryFocus(true); }}
                   onBlur={() => { if (i === 0) sceneRef.current?.setDiscoveryFocus(false); }}
@@ -569,16 +584,28 @@ export function PortalExperience() {
                   style={{ opacity: 0, visibility: 'hidden' }}
                 >
                   <span className="garment-vitrine__imgwrap">
-                    <img src={p.image} alt={p.alt} loading="lazy" decoding="async" />
+                    <img
+                      src={p.image}
+                      alt={p.alt}
+                      loading="lazy"
+                      decoding="async"
+                      style={{ objectPosition: `${GARMENT_FOCUS[i]?.[0] ?? 50}% ${GARMENT_FOCUS[i]?.[1] ?? 50}%` }}
+                    />
                     <span className="garment-vitrine__beam" aria-hidden="true" />
                   </span>
                   <span className="garment-vitrine__meta">
-                    <span className="garment-vitrine__eyebrow">
-                      {p.collectionLabel} · {p.category}
+                    <span className="garment-vitrine__top">
+                      <span className="garment-vitrine__index">0{i + 1}</span>
+                      <span className="garment-vitrine__eyebrow">
+                        {p.collectionLabel} · {p.category}
+                      </span>
                     </span>
                     <span className="garment-vitrine__name">{p.name}</span>
-                    <span className="garment-vitrine__cta">
-                      View piece <ArrowRight size={14} aria-hidden />
+                    <span className="garment-vitrine__row">
+                      <span className="garment-vitrine__price">{inr(p.price)}</span>
+                      <span className="garment-vitrine__cta">
+                        View piece <ArrowRight size={14} aria-hidden />
+                      </span>
                     </span>
                   </span>
                 </a>
@@ -597,23 +624,35 @@ export function PortalExperience() {
               <section className="wf-section wf-section--garments" aria-label="Featured garments">
                 <p className="chapter-eyebrow">Suspended in the architecture</p>
                 <div className="garment-row">
-                  {GARMENTS.map((p) => (
+                  {GARMENTS.map((p, i) => (
                     <a
                       key={p.id}
-                      className="garment-vitrine garment-vitrine--static"
+                      className={`garment-vitrine garment-vitrine--g${i} garment-vitrine--static`}
                       href={`#/product/${p.id}`}
                       aria-label={`View ${p.name} — ${p.collectionLabel}, ${p.category}`}
                     >
                       <span className="garment-vitrine__imgwrap">
-                        <img src={p.image} alt={p.alt} loading="lazy" decoding="async" />
+                        <img
+                          src={p.image}
+                          alt={p.alt}
+                          loading="lazy"
+                          decoding="async"
+                          style={{ objectPosition: `${GARMENT_FOCUS[i]?.[0] ?? 50}% ${GARMENT_FOCUS[i]?.[1] ?? 50}%` }}
+                        />
                       </span>
                       <span className="garment-vitrine__meta">
-                        <span className="garment-vitrine__eyebrow">
-                          {p.collectionLabel} · {p.category}
+                        <span className="garment-vitrine__top">
+                          <span className="garment-vitrine__index">0{i + 1}</span>
+                          <span className="garment-vitrine__eyebrow">
+                            {p.collectionLabel} · {p.category}
+                          </span>
                         </span>
                         <span className="garment-vitrine__name">{p.name}</span>
-                        <span className="garment-vitrine__cta">
-                          View piece <ArrowRight size={14} aria-hidden />
+                        <span className="garment-vitrine__row">
+                          <span className="garment-vitrine__price">{inr(p.price)}</span>
+                          <span className="garment-vitrine__cta">
+                            View piece <ArrowRight size={14} aria-hidden />
+                          </span>
                         </span>
                       </span>
                     </a>

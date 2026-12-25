@@ -614,6 +614,79 @@
 @media (pointer: coarse), (max-width: 759px) { .journey-spacer { height: 960vh; } }
 @media (pointer: fine) and (min-width: 760px) { .journey-spacer { height: 890vh; } }
 
+/* ---------- Milestone 12: prints mounted in the Fold ----------
+   The photograph is the hero. No panel, no padding, no offset frame:
+   each image sits flush in its aperture like a print set into stone —
+   an inset reveal, one directional cast shadow — and its caption is a
+   museum wall label written directly on the architecture. Formats and
+   focal crops vary per garment (see PortalExperience GARMENT_FOCUS). */
+.garment-vitrine {
+  background: transparent;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  gap: 12px;
+  transition: none;
+}
+.garment-vitrine::before { content: none; }
+.garment-vitrine:hover, .garment-vitrine:focus-visible { border-color: transparent; }
+.garment-vitrine__imgwrap {
+  position: relative;
+  background: #1c1b19;
+  box-shadow:
+    inset 0 0 0 1px rgba(234, 232, 225, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 -18px 32px rgba(0, 0, 0, 0.18),
+    16px 24px 44px rgba(0, 0, 0, 0.42);
+}
+.garment-vitrine__imgwrap img {
+  filter: contrast(1.03) saturate(0.96) brightness(1.005);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.garment-vitrine:hover .garment-vitrine__imgwrap img { transform: scale(1.03); }
+.garment-vitrine__imgwrap::after {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 32%, rgba(0, 0, 0, 0.10));
+}
+.garment-vitrine__beam {
+  background: linear-gradient(105deg, transparent 44%, rgba(255, 240, 214, 0.16) 50%, transparent 56%);
+}
+/* per-garment formats — editorial, not five identical rectangles */
+.garment-vitrine--g0 { width: min(272px, 62vw); }
+.garment-vitrine--g0 .garment-vitrine__imgwrap { aspect-ratio: 4 / 5; }
+.garment-vitrine--g1 { width: min(236px, 54vw); }
+.garment-vitrine--g1 .garment-vitrine__imgwrap { aspect-ratio: 3 / 4.3; }
+.garment-vitrine--g2 { width: min(272px, 62vw); }
+.garment-vitrine--g2 .garment-vitrine__imgwrap { aspect-ratio: 4 / 5.2; }
+.garment-vitrine--g3 { width: min(304px, 66vw); }
+.garment-vitrine--g3 .garment-vitrine__imgwrap { aspect-ratio: 5 / 4; }
+.garment-vitrine--g4 { width: min(324px, 68vw); }
+.garment-vitrine--g4 .garment-vitrine__imgwrap { aspect-ratio: 4 / 3; }
+.garment-vitrine--static { width: 100%; }
+/* wall-label caption, written on the architecture */
+.garment-vitrine__meta { padding: 2px 2px 0; gap: 5px; }
+.garment-vitrine__top { display: flex; align-items: baseline; gap: 10px; }
+.garment-vitrine__index { font-size: 10px; font-weight: 800; letter-spacing: 0.18em; color: #b6a58d; }
+.garment-vitrine__name { font-size: 1.16rem; letter-spacing: -0.01em; }
+.garment-vitrine__row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-top: 3px; padding-top: 8px;
+  border-top: 1px solid rgba(247, 246, 242, 0.22);
+}
+.garment-vitrine__price { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.06em; color: #eae8e1; }
+.garment-vitrine__cta { margin-top: 0; }
+/* Discovery keeps its attention behaviour; the glow now lives on the
+   aperture itself, inside the recess, not on a floating panel */
+.garment-vitrine--discovery { background: transparent; }
+.garment-vitrine--discovery .garment-vitrine__meta { padding: 2px 2px 0; }
+.garment-vitrine--discovery .garment-vitrine__imgwrap {
+  box-shadow:
+    inset 0 0 0 1px rgba(234, 232, 225, 0.18),
+    inset 0 0 44px rgba(0, 0, 0, 0.22),
+    0 0 calc(var(--att, 0) * 46px) rgba(255, 214, 150, 0.18),
+    16px 24px 44px rgba(0, 0, 0, 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mask-line__inner { animation: none; transform: none; }
   .portal-loader__bar span, .scroll-hint__line::after { animation: none; }
