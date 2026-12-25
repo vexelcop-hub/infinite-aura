@@ -1,0 +1,62 @@
+name: World Visual Capture
+
+# Fast, dedicated screenshot pipeline for the Impossible Portal opening
+# (#/world-preview). Runs ONLY the five-stage WebGL journey test on
+# desktop + mobile — NOT the full 85-test browser suite (quality.yml).
+#
+# Trigger manually: Actions -> "World Visual Capture" -> Run workflow.
+# Also runs automatically on pushes touching the world implementation,
+# its assets, or this capture tooling. World-only pushes skip the full
+# suite in quality.yml (paths-ignore); lint + unit still gate world
+# code here, so nothing lands ungated — just faster.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/world/**'
+      - 'e2e/visual.spec.ts'
+      - 'playwright.world-visual.config.ts'
+      - '.github/workflows/world-visual.yml'
+      - 'public/environment/kloofendal-*'
+      - 'public/models/photographed-valley/**'
+      - 'public/textures/photographed-valley/**'
+      - 'public/textures/porcelain-*'
+
+concurrency:
+  group: world-visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  world-visual:
+    name: Impossible Portal · lint/unit + 5-stage WebGL capture
+    runs-on: ubuntu-latest
+    # Strict budget: this pipeline exists to be fast. Typical run is
+    # ~4-6 minutes; 10 is the hard ceiling, not a target.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # World code is fully gated here (types + unit) even though the
+      # expensive browser matrix lives in quality.yml.
+      - run: npm run lint
+      - run: npm run test
+      - run: npx playwright install --with-deps chromium
+      # ONLY the world-preview journey (desktop + mobile projects in
+      # playwright.world-visual.config.ts). The test asserts a real
+      # WebGL context + canvas before any screenshot — fallback renders
+      # fail closed and produce no evidence.
+      - name: Capture Impossible Portal journey (WebGL required)
+        run: npx playwright test -c playwright.world-visual.config.ts --grep world-preview
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-preview-captures
+          path: |
+            e2e/screenshots
+            test-results
+          if-no-files-found: ignore

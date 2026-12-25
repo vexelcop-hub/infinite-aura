@@ -2,6 +2,18 @@ name: Quality Gate
 
 on:
   push:
+    # World-only creative iterations use the fast capture pipeline
+    # (world-visual.yml: lint + unit + WebGL journey, 10-min budget)
+    # instead of re-running this full browser suite. Any push touching
+    # app/commerce/test code — and every PR — still gets the full gate.
+    paths-ignore:
+      - 'src/world/**'
+      - 'docs/**'
+      - 'playwright.world-visual.config.ts'
+      - '.github/workflows/world-visual.yml'
+      - 'public/environment/kloofendal-*'
+      - 'public/models/photographed-valley/**'
+      - 'public/textures/photographed-valley/**'
   pull_request:
 
 jobs:

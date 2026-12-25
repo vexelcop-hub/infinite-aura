@@ -154,6 +154,35 @@ too heavy in visual review, the 1K file ships for both (saves 3.4 MB).
   (unit + e2e jobs; previous M31 run `51803200315` was still in progress
   when M01 began — poll before claiming it green).
 
+## Fast visual capture (dedicated CI pipeline)
+
+Creative iteration on the opening does **not** need the full browser
+suite. `.github/workflows/world-visual.yml` runs only the five-stage
+`#/world-preview` WebGL journey (desktop 1440×900 + mobile 390×844)
+plus lint/unit gating for world code, under a strict 10-minute
+timeout (typical run ~4–6 minutes).
+
+**Manual trigger:** GitHub → **Actions** tab → **World Visual Capture**
+→ **Run workflow** → Run. It also fires automatically on pushes
+touching `src/world/**`, the journey test, the capture config, or the
+world's assets (HDR/Ground 013/porcelain/photographed models).
+World-only pushes skip the full suite in `quality.yml`
+(`paths-ignore`); any commerce/app/test change and every PR still run
+the full gate there.
+
+**Interpreting the evidence:** download the **`world-preview-captures`**
+artifact from the run. Inside:
+`e2e/screenshots/<project>/world-preview/01-initial-mysterious.png` …
+`05-first-world-glimpse.png`, per project (`desktop-1440x900`,
+`mobile-390x844`). A green run guarantees a **real WebGL context**
+(the test probes `webgl2`/`webgl` and asserts the mounted canvas
+*before* capturing — fallback renders fail closed and produce no
+frames, so PNGs in the artifact are genuine 3D evidence, never
+fallback substitutions). A red run at the probe means the runner
+could not initialize WebGL (environment problem, not a design
+result); a red run later means a capture/assertion failure — check
+`test-results/` traces in the same artifact.
+
 ## Opening quality gate — M03 audit (no rendered evidence yet)
 
 Code-level audit against the INFINITE AURA 2.0 vision. **No 3D frame of

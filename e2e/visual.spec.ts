@@ -48,6 +48,14 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     'world-preview WebGL journey: desktop + mobile viewports only',
   );
   await page.goto('/#/world-preview');
+  // Explicit real-WebGL gate (M04 fast capture pipeline): without a
+  // functioning WebGL context no screenshots are taken at all — a
+  // fallback render must fail here loudly, never pass as 3D evidence.
+  const hasWebGL = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  });
+  expect(hasWebGL, 'real WebGL context required for world-preview captures (SwiftShader/ANGLE)').toBe(true);
   // Real WebGL readiness — a fallback render must fail here, never pass.
   await expect(page.locator('.world-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
   // Lazy HDR/GLB assets stream in after first frames; bounded drain wait.
