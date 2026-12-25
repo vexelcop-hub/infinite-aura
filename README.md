@@ -25,6 +25,52 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 18 — The Natural Journey: A Visitor Route, Not a Camera Spline
+
+The M16/M17 camera route was audited numerically against the production
+spline before any change. Two defects were found. (1) The route itself
+was a left–right slalom: alternating pockets at ±4–6.5 m every ~18 m
+produced headings of −34°…+55° (desktop + mobile), a minimum turning
+radius of ~4–6 m, heading total variation of ~480–500°, and look-target
+offsets up to ±53° from the direction of travel — the camera swung to
+each pocket while looking somewhere else. (2) The M17 "corrected"
+Hermite end-basis `h11` in fact duplicated `h10` (`t3 − 2t² + t` instead
+of the standard `t³ − t²`), forcing velocity to zero at every key:
+measured knot-velocity discontinuities of 362 (desktop) / 394 (mobile)
+units per unit-u and a 24–27× speed ratio — the camera pulsed to a stop
+at each waypoint. M18 restores the standard Hermite end-basis (the
+pre-M17 form), which makes knot velocity equal the shared tangent from
+both sides by construction.
+
+The route is redesigned as one physical visitor path with three
+purposeful bends, each motivated by a landmark: (1) a single descending
+arc from the west overlook to the threshold, the pavilion growing
+progressively with its roof diagonal leading the eye (no forecourt
+swoop); (2) entry under the front fascia left of centre, drifting right
+beneath the roof so its crease and fins pass overhead-left, then arcing
+around the Eclipse niche on its east side (the bay mouth faces
+south-east) at ~3 m; (3) one long curve east across the valley floor and
+the pleat furrow near x=0 to the Raw Selvedge side, settling back to
+centre between the Signet/Chain pair and straightening into the
+terminus. Eye height now follows the ground: every key from the
+crossing onward sits 1.75 m above the actual sheet at its (x, z).
+Look targets sit ~10–12 m ahead, biased to the next garment,
+niche, or roof feature — gaze leads, the path never slaloms. Desktop
+and mobile share the same physical route (only overlook start distance
+differs). Re-verified against the production keys (parsed from source):
+heading −6°…+19°, total variation ~93° (world ~61°), minimum turning
+radius ~19 m, speed ratio ~2.2× (largely the preserved world easing),
+knot velocity jump 0.0, z-monotonic, minimum ground clearance 1.43 m,
+roof-underside headroom ≥8.3 m, garment closest approaches 2.6–3.7 m
+(Raw improves from 7.1 m), gaze offsets within −24°…+7° of travel.
+Chapter timing is preserved: garments reach full rise at world
+p≈0.21 (Eclipse, in Ch03), 0.40 (Pivot, Ch04), 0.54 (Raw), 0.77
+(Signet) and 0.79 (Chain, Ch06). Seven chapters, Discovery, catalogue,
+commerce, routes, keyboard/touch/reduced-motion and scroll reversal
+unchanged; no new architecture or vegetation. Visual verification
+incomplete — no browser in the sandbox, so the perceived naturalness
+of the bends is unverified by rendered inspection.
+
 ## Milestone 17 — The Art of Realism: Seven Chapters of the Fashion Journey
 
 An immersive fashion journey in seven chapters — The Aura Within,

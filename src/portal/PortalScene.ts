@@ -1407,7 +1407,6 @@ export class PortalScene {
     this.uPre = this.preVh / total;
     this.uCross = (this.preVh + this.crossVh) / total;
     const startZ = this.isMobile ? 44 : 40;
-    const baseZ = this.isMobile ? 17.5 : 13.5;
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     // world easing whose initial velocity matches the crossing's exit
     // velocity (0.624 of segment average) and which settles to rest
@@ -1416,36 +1415,48 @@ export class PortalScene {
       const p3 = p2 * p;
       return (2 * p3 - 3 * p2 + p) * 0.624 + (-2 * p3 + 3 * p2);
     };
-    const worldPt = (p: number, x: number, y: number, lx: number, ly: number, ahead: number) => {
+    // Eye height follows the ground the visitor walks on: every key from
+    // the crossing onward sits a believable 1.75 m above the actual sheet
+    // at its own (x, z), so the route rises and dips with valleys and
+    // pleats instead of floating at a fixed altitude over them.
+    const eyeAt = (x: number, z: number, h = 1.75) => this.surfaceHeight(x, z, 1) + h;
+    const worldPt = (p: number, x: number, lx: number, ly: number, ahead: number) => {
       const z = lerp(-8, -93, worldEase(p));
-      return { u: this.uCross + p * (1 - this.uCross), pos: V(x, y, z), look: V(lx, ly, z - ahead) };
+      return { u: this.uCross + p * (1 - this.uCross), pos: V(x, eyeAt(x, z), z), look: V(lx, ly, z - ahead) };
     };
-    // Milestone 14 compositions: establishing wide (offset + higher, forecourt
-    // leading lines, Fold against the ridge), approach (threshold edge in the
-    // foreground), crossing (right of the lip, looking up-left at the rib and
-    // spine), garment three-quarter (first niche framed inside its valley).
-    // Milestone 16 — the wandering route. Position and look are composed
-    // together per turn (never a lateral offset on a straight line):
-    //  1. establishing wide from the west clearing, roof diagonal in frame;
-    //  2. a long rightward swing across the forecourt (turn one), then back
-    //     left into an angled pavilion approach;
-    //  3. under the lip, swinging right while looking up-left at rib/fins;
-    //  4. a left pocket alongside the first niche (garment three-quarter);
-    //  5. a rightward clearing sweep revealing the pleat-zone garment;
-    //  6. alternating valley swings to the Details pocket and terminus.
-    // Lateral excursions stay within |x| <= 6.5 where the sheet is low, so
-    // the spline never clips the valleys it travels through.
+    // Milestone 18 — the natural journey. One visitor route with three
+    // purposeful bends, each tied to a landmark (measured heading stays
+    // within -6 deg..+19 deg of forward; the M16/M17 keys swung
+    // -34 deg..+55 deg in a left-right slalom):
+    //  1. a single descending arc from the west overlook (-14, 7.5 m) to
+    //     the threshold (z=14.6) — the pavilion grows progressively with
+    //     its roof diagonal leading the eye; no forecourt swoop.
+    //  2. entry under the front fascia left of centre, drifting right
+    //     beneath the roof (crease and fins pass overhead-left), exiting
+    //     toward the first garment pocket and arcing around the Eclipse
+    //     niche on its east side at ~3 m (its bay mouth faces south-east).
+    //  3. one long curve east across the valley floor and the pleat
+    //     furrow near x=0 to the Raw Selvedge side, then settling back
+    //     to centre between the Signet/Chain pair and straightening
+    //     into the terminus. Gaze biases ~10-12 m ahead toward the next
+    //     garment or architectural feature; the path itself never
+    //     slaloms between pockets.
+    // Desktop and mobile share this same physical route (only the
+    // overlook start distance differs); scroll fractions differ.
     this.journeyKeys = [
       { u: 0, pos: V(-14, 7.5, startZ + 16), look: V(3, 4.0, -24) },
-      { u: this.uPre * 0.45, pos: V(6.5, 4.2, lerp(startZ + 16, baseZ, 0.45)), look: V(-3, 3.6, -10) },
-      { u: this.uPre, pos: V(-2, 2.7, baseZ), look: V(0.5, 3.4, -6) },
-      { u: (this.uPre + this.uCross) / 2, pos: V(3.5, 2.15, (baseZ - 8) / 2), look: V(-3, 4.2, -20) },
-      { u: this.uCross, pos: V(-1.5, 2.05, -8), look: V(-3, 2.2, -34) },
-      worldPt(0.18, -5.5, 2.0, -3.8, 2.05, 17),
-      worldPt(0.38, 4.8, 2.6, -3.2, 2.0, 22),
-      worldPt(0.58, -4.5, 2.3, -1.0, 2.4, 21),
-      worldPt(0.78, 3.8, 2.35, 0.0, 2.4, 20),
-      worldPt(1, 0, 2.3, 0, 2.42, 17),
+      { u: this.uPre * 0.5, pos: V(-9.3, 5.1, lerp(startZ + 16, 14.6, 0.5)), look: V(-2, 4.4, -14) },
+      { u: this.uPre, pos: V(-7.6, 2.7, 14.6), look: V(-4.5, 4.4, -12) },
+      { u: (this.uPre + this.uCross) / 2, pos: V(-7.9, eyeAt(-7.9, 3.2, 1.95), 3.2), look: V(-8.5, 5.4, -18) },
+      { u: this.uCross, pos: V(-6.2, eyeAt(-6.2, -8, 1.8), -8), look: V(-5.0, 3.4, -24) },
+      worldPt(0.16, -3.35, -3.3, 1.6, 12.3),
+      worldPt(0.32, 0.2, -2.2, 2.0, 12.3),
+      worldPt(0.46, -0.2, -2.4, 1.9, 10.5),
+      worldPt(0.6, 1.4, 2.4, 2.0, 9.5),
+      worldPt(0.72, 1.3, 0.8, 2.0, 10),
+      worldPt(0.84, 0.9, 0.9, 2.0, 11.7),
+      worldPt(0.93, 0.3, -0.6, 2.2, 14.2),
+      worldPt(1, 0, 0, 2.6, 17),
     ];
     const us = this.journeyKeys.map((k) => k.u);
     const tx = this.scalarTangents(us, this.journeyKeys.map((k) => k.pos.x));
@@ -1474,7 +1485,12 @@ export class PortalScene {
     const h00 = 2 * t3 - 3 * t2 + 1;
     const h10 = t3 - 2 * t2 + t;
     const h01 = -2 * t3 + 3 * t2;
-    const h11 = t3 - 2 * t2 + t;
+    // Standard cubic Hermite end basis (t^3 - t^2): knot velocity then
+    // equals the shared tangent arriving from either side, so speed and
+    // orientation are continuous at every key. (Milestone 17 duplicated
+    // h10 here, forcing velocity to zero at each key; measured knot
+    // velocity jumps were ~360-390 units/u. Restored in M18 — see README.)
+    const h11 = t3 - t2;
     const pa = this.posTan[i], pb = this.posTan[i + 1];
     const la = this.lookTan[i], lb = this.lookTan[i + 1];
     outPos.set(
