@@ -25,6 +25,19 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 04 — The Cinematic Experience
+
+An upgrade of THE FOLD, not a replacement (baseline checkpointed before work
+began). Arrival is now the **Endless Approach**: scroll drives a slow dolly
+across the still porcelain plain while the surface itself deforms — the
+canopy rises monumental, distant folds emerge, fog thins and the sun swings —
+until the fold looms overhead and ENTER is revealed (**Impossible Reveal**).
+Crossing and the underside world are unchanged at full deformation. Garment
+moments gain an **awakening beam**: light sweeps each piece as it rises from
+the fold. An optional procedural ambient soundscape (WebAudio, muted by
+default, toggle in arrival bar and world HUD) completes the atmosphere
+without ever being required. Commerce behaviour unchanged.
+
 ## Milestone 03 — THE FOLD
 
 The wedge portal and architectural avenue have been replaced by **one

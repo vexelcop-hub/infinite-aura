@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { ArrowRight, ArrowUpRight, RotateCcw, ShoppingBag } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, RotateCcw, ShoppingBag, Volume2, VolumeX } from 'lucide-react';
 import { PortalScene } from './PortalScene';
 import { useCart } from '../context/CartContext';
 import { PRODUCTS, COLLECTIONS } from '../data/products';
@@ -32,6 +32,8 @@ export function PortalExperience() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
+  const preludeSpacerRef = useRef<HTMLDivElement>(null);
+  const portalEnterRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<PortalScene | null>(null);
   const crossTweenRef = useRef<gsap.core.Tween | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -51,6 +53,61 @@ export function PortalExperience() {
   const useFallback = reducedMotion || !webglOk || webglFailed;
 
   const { count, openCart } = useCart();
+  const audioRef = useRef<{ ctx: AudioContext; gain: GainNode } | null>(null);
+  const [soundOn, setSoundOn] = useState(false);
+  const toggleSound = useCallback(() => {
+    try {
+      if (!audioRef.current) {
+        const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const actx = new AC();
+        const gain = actx.createGain();
+        gain.gain.value = 0;
+        gain.connect(actx.destination);
+        const len = actx.sampleRate * 4;
+        const buf = actx.createBuffer(1, len, actx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.02 * white) / 1.02;
+          data[i] = last * 3.2;
+        }
+        const src = actx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const lp = actx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 420;
+        const noiseGain = actx.createGain();
+        noiseGain.gain.value = 0.5;
+        src.connect(lp).connect(noiseGain).connect(gain);
+        src.start();
+        const osc = actx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = 55;
+        const oscGain = actx.createGain();
+        oscGain.gain.value = 0.06;
+        osc.connect(oscGain).connect(gain);
+        osc.start();
+        const lfo = actx.createOscillator();
+        lfo.frequency.value = 0.07;
+        const lfoGain = actx.createGain();
+        lfoGain.gain.value = 140;
+        lfo.connect(lfoGain).connect(lp.frequency);
+        lfo.start();
+        audioRef.current = { ctx: actx, gain };
+      }
+      const a = audioRef.current;
+      if (a.ctx.state === 'suspended') void a.ctx.resume();
+      const now = a.ctx.currentTime;
+      a.gain.gain.cancelScheduledValues(now);
+      a.gain.gain.setTargetAtTime(soundOn ? 0 : 0.055, now, 0.8);
+      setSoundOn((v) => !v);
+    } catch {
+      setSoundOn(false);
+    }
+  }, [soundOn]);
+  useEffect(() => () => { void audioRef.current?.ctx.close().catch(() => undefined); }, []);
 
   // ------------------------------------------------------------ scene setup
   useEffect(() => {
@@ -79,6 +136,7 @@ export function PortalExperience() {
           // Lying in the fold → rising upright as you arrive alongside it.
           el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) rotateX(${it.tiltX.toFixed(1)}deg) rotateY(${it.tiltY.toFixed(1)}deg) scale(${it.scale})`;
           el.style.opacity = String(it.opacity);
+          el.style.setProperty('--rise', it.rise.toFixed(3));
           el.style.pointerEvents = it.opacity > 0.55 ? 'auto' : 'none';
           el.style.visibility = it.opacity <= 0.01 ? 'hidden' : 'visible';
         });
@@ -102,6 +160,72 @@ export function PortalExperience() {
       sceneRef.current = null;
     };
   }, [useFallback]);
+
+  // ------------------------------------------------------------ prelude journey (arrival scroll)
+  useEffect(() => {
+    if (phase !== 'arrival' || useFallback) return;
+    let lenis: Lenis | null = null;
+    let ctx: gsap.Context | undefined;
+    const raf = requestAnimationFrame(() => {
+      try {
+        lenis = new Lenis({ duration: 1.15, smoothWheel: true, touchMultiplier: 1.4 });
+        lenisRef.current = lenis;
+        lenis.on('scroll', ScrollTrigger.update);
+        const tick = (time: number) => lenis?.raf(time * 1000);
+        gsap.ticker.add(tick);
+        gsap.ticker.lagSmoothing(0);
+        (lenis as unknown as { __tick?: (t: number) => void }).__tick = tick;
+      } catch { lenis = null; }
+      ctx = gsap.context(() => {
+        gsap.set(['.prelude-beat--one', '.prelude-beat--two', '.portal-enter'], { opacity: 0, y: 26 });
+        const tl = gsap.timeline({
+          defaults: { ease: 'none' },
+          scrollTrigger: {
+            trigger: preludeSpacerRef.current,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: 0.5,
+            onUpdate: (self) => {
+              sceneRef.current?.setPrelude(self.progress);
+              if (portalEnterRef.current) {
+                const on = self.progress > 0.8;
+                portalEnterRef.current.style.pointerEvents = on ? 'auto' : 'none';
+                portalEnterRef.current.style.visibility = on ? 'visible' : 'hidden';
+              }
+            },
+          },
+        });
+        tl.to('.prelude-hint', { opacity: 0, duration: 0.07 }, 0)
+          .to('.arrival-title-wrap', { opacity: 0, y: -30, duration: 0.16 }, 0.02)
+          .to('.prelude-beat--one', { opacity: 1, y: 0, duration: 0.14 }, 0.2)
+          .to('.prelude-beat--one', { opacity: 0, y: -24, duration: 0.12 }, 0.42)
+          .to('.prelude-beat--two', { opacity: 1, y: 0, duration: 0.14 }, 0.5)
+          .to('.prelude-beat--two', { opacity: 0, y: -24, duration: 0.1 }, 0.72)
+          .to('.prelude-skip', { opacity: 0, duration: 0.08 }, 0.74)
+          .to('.portal-enter', { opacity: 1, y: 0, duration: 0.14 }, 0.82);
+        sceneRef.current?.setPrelude(0);
+      }, rootRef);
+      ScrollTrigger.refresh();
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      ctx?.revert();
+      if (lenis) {
+        const tick = (lenis as unknown as { __tick?: (t: number) => void }).__tick;
+        if (tick) gsap.ticker.remove(tick);
+        lenis.destroy();
+        if (lenisRef.current === lenis) lenisRef.current = null;
+      }
+    };
+  }, [phase, useFallback]);
+
+  const skipJourney = useCallback(() => {
+    const target = preludeSpacerRef.current
+      ? preludeSpacerRef.current.offsetTop + preludeSpacerRef.current.offsetHeight - window.innerHeight
+      : 0;
+    if (lenisRef.current) lenisRef.current.scrollTo(target, { duration: 1.4 });
+    else window.scrollTo({ top: target, behavior: 'smooth' });
+  }, []);
 
   // ------------------------------------------------------------ crossing
   const enterWorld = useCallback(() => {
@@ -173,9 +297,10 @@ export function PortalExperience() {
       ctx = gsap.context(() => {
         // Two typographic beats only — the world does the talking.
         const ch1 = '.chapter--one';
+        const ch2 = '.chapter--two';
         const ch3 = '.chapter--three';
         const hint = '.scroll-hint';
-        gsap.set(ch3, { opacity: 0, y: 70 });
+        gsap.set([ch2, ch3], { opacity: 0, y: 70 });
         const tl = gsap.timeline({
           defaults: { ease: 'none' },
           scrollTrigger: {
@@ -188,6 +313,8 @@ export function PortalExperience() {
         });
         tl.to(hint, { opacity: 0, duration: 0.06 }, 0)
           .to(ch1, { opacity: 0, y: -60, duration: 0.16 }, 0.03)
+          .fromTo(ch2, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.14 }, 0.3)
+          .to(ch2, { opacity: 0, y: -40, duration: 0.12 }, 0.52)
           .to(ch3, { opacity: 1, y: 0, duration: 0.2 }, 0.72);
         sceneRef.current?.setWorldProgress(0);
       }, rootRef);
@@ -249,41 +376,79 @@ export function PortalExperience() {
         <div className="arrival-ui" ref={arrivalUiRef}>
           <header className="arrival-top">
             <p className="arrival-brand">INFINITE&nbsp;AURA<sup>®</sup></p>
-            <p className="arrival-note">Milestone 01 — The Impossible Portal</p>
+            <nav className="arrival-top__nav" aria-label="Arrival">
+              <a className="arrival-top-link" href="#/shop">Shop</a>
+              <a className="arrival-top-link" href="#/story">About</a>
+              <button type="button" className="arrival-top-link" onClick={openCart} aria-label={`Shopping bag, ${count} items`}>
+                Bag{count > 0 ? ` (${count})` : ''}
+              </button>
+              <button
+                type="button"
+                className={`arrival-top-link sound-toggle ${soundOn ? 'sound-toggle--on' : ''}`}
+                onClick={toggleSound}
+                aria-pressed={soundOn}
+                aria-label={soundOn ? 'Mute ambient sound' : 'Play ambient sound'}
+              >
+                {soundOn ? <Volume2 size={14} aria-hidden /> : <VolumeX size={14} aria-hidden />}
+                <span>Sound</span>
+              </button>
+              <span className="arrival-note">An endless approach</span>
+            </nav>
           </header>
 
           <div className="arrival-bottom">
-            <div className="arrival-title">
-              <p className="arrival-eyebrow">You are still outside</p>
+            <div className="arrival-title arrival-title-wrap">
+              <p className="arrival-eyebrow">Stillness</p>
               <h1 aria-label="Infinite Aura">
                 <span className="mask-line"><span className="mask-line__inner d1">INFINITE</span></span>
                 <span className="mask-line"><span className="mask-line__inner d2">AURA<sup>®</sup></span></span>
               </h1>
               <p className="arrival-tag">The art of dressing is the new aura.</p>
             </div>
-
-            <div className="arrival-enter">
-              <p className="arrival-enter__hint">Cross the threshold</p>
-              <button
-                type="button"
-                className="enter-btn"
-                onClick={startCrossing}
-                disabled={phase === 'crossing'}
-                aria-label="Enter Infinite Aura — cross the portal"
-              >
-                <span>Enter</span>
-                <ArrowRight size={20} aria-hidden />
-              </button>
-              <p className="arrival-enter__sub">Move your cursor — the fold catches light.</p>
-              <a className="arrival-skip" href="#/shop">
-                Skip to shopping <ArrowRight size={13} aria-hidden />
-              </a>
-            </div>
           </div>
 
-          <p className="arrival-corner arrival-corner--l" aria-hidden="true">PORCELAIN HALL — 001</p>
+          {!useFallback && (
+            <>
+              <p className="prelude-beat prelude-beat--one">Somewhere beyond the familiar.</p>
+              <p className="prelude-beat prelude-beat--two">Something is taking shape.</p>
+              <p className="prelude-hint" aria-hidden="true">
+                Scroll to begin <span className="prelude-hint__line" />
+              </p>
+              <button type="button" className="prelude-skip" onClick={skipJourney}>
+                Skip the journey <ArrowRight size={13} aria-hidden />
+              </button>
+            </>
+          )}
+
+          <div
+            className="portal-enter"
+            ref={portalEnterRef}
+            style={useFallback ? { opacity: 1 } : { opacity: 0, pointerEvents: 'none', visibility: 'hidden' }}
+          >
+            <p className="arrival-enter__hint">Enter the infinite</p>
+            <button
+              type="button"
+              className="enter-btn"
+              onClick={startCrossing}
+              disabled={phase === 'crossing'}
+              aria-label="Enter Infinite Aura — pass beneath the fold"
+            >
+              <span>Enter</span>
+              <ArrowRight size={20} aria-hidden />
+            </button>
+            <a className="arrival-skip" href="#/shop">
+              Skip to shopping <ArrowRight size={13} aria-hidden />
+            </a>
+          </div>
+
+          <p className="arrival-corner arrival-corner--l" aria-hidden="true">THE FOLD — 001</p>
           <p className="arrival-corner arrival-corner--r" aria-hidden="true">8.5241° N / 76.9366° E</p>
         </div>
+      )}
+
+      {/* PRELUDE SCROLL SPACE (the endless approach) */}
+      {phase === 'arrival' && !useFallback && (
+        <div className="prelude-spacer" ref={preludeSpacerRef} aria-hidden="true" />
       )}
 
       {/* CROSSING UI */}
@@ -308,6 +473,8 @@ export function PortalExperience() {
       {isWorld && (
         <>
           <WorldHud
+            soundOn={soundOn}
+            onToggleSound={toggleSound}
             bagCount={count}
             onBag={openCart}
             onExplore={scrollExplore}
@@ -329,10 +496,14 @@ export function PortalExperience() {
                   </h2>
                 </section>
 
+                <p className="chapter chapter--two" aria-hidden="true">
+                  Not just what you wear.
+                </p>
+
                 <section className="chapter chapter--three">
                   <p className="chapter-eyebrow">Beyond the fold — The Aura Shift</p>
                   <p className="chapter-quote">
-                    Not just what you wear. <em>What you become.</em>
+                    What you <em>become.</em>
                   </p>
                   <h2>
                     This is only
@@ -378,6 +549,7 @@ export function PortalExperience() {
                 >
                   <span className="garment-vitrine__imgwrap">
                     <img src={p.image} alt={p.alt} loading="lazy" decoding="async" />
+                    <span className="garment-vitrine__beam" aria-hidden="true" />
                   </span>
                   <span className="garment-vitrine__meta">
                     <span className="garment-vitrine__eyebrow">
@@ -471,12 +643,16 @@ export function PortalExperience() {
 }
 
 function WorldHud({
+  soundOn,
+  onToggleSound,
   bagCount,
   onBag,
   onExplore,
   onCollections,
   onAbout,
 }: {
+  soundOn: boolean;
+  onToggleSound: () => void;
   bagCount: number;
   onBag: () => void;
   onExplore: () => void;
@@ -497,6 +673,9 @@ function WorldHud({
         <button type="button" onClick={onExplore}>Explore</button>
         <button type="button" onClick={onCollections}>Collections</button>
         <button type="button" onClick={onAbout}>About</button>
+        <button type="button" onClick={onToggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Mute ambient sound' : 'Play ambient sound'}>
+          {soundOn ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
+        </button>
         <button type="button" className="world-hud__bag" onClick={onBag} aria-label={`Shopping bag, ${bagCount} items`}>
           <ShoppingBag size={17} />
           <span>Bag</span>

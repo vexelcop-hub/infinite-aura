@@ -409,6 +409,98 @@
   .chapter--three { justify-content: flex-end; }
 }
 
+/* ---------- Milestone 04: the endless approach ---------- */
+.prelude-spacer { height: 300vh; position: relative; z-index: 1; }
+.arrival-top__nav { display: flex; align-items: baseline; gap: clamp(14px, 2.5vw, 30px); }
+.arrival-top-link {
+  pointer-events: auto;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+  color: rgba(37,37,37,0.72); text-decoration: none;
+  padding: 10px 2px; min-height: 44px; display: inline-flex; align-items: center; gap: 6px;
+  border-bottom: 1px solid transparent;
+  transition: color 0.3s, border-color 0.3s;
+}
+.arrival-top-link:hover { color: #252525; border-color: rgba(37,37,37,0.55); }
+.sound-toggle--on { color: #252525; }
+.prelude-beat {
+  position: absolute; z-index: 2;
+  font-family: var(--font-head); font-weight: 700;
+  font-size: clamp(1.3rem, 3.2vw, 2.4rem); letter-spacing: -0.015em; line-height: 1.2;
+  color: #252525; max-width: 20ch;
+  pointer-events: none;
+}
+.prelude-beat--one { left: clamp(20px, 5vw, 64px); bottom: 30%; }
+.prelude-beat--two { right: clamp(20px, 5vw, 64px); bottom: 38%; text-align: right; }
+.prelude-hint {
+  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase;
+  color: rgba(37,37,37,0.6); pointer-events: none; white-space: nowrap;
+}
+.prelude-hint__line { width: 1px; height: 44px; background: rgba(37,37,37,0.45); position: relative; overflow: hidden; }
+.prelude-hint__line::after {
+  content: ''; position: absolute; inset: 0; background: #eae8e1;
+  animation: hintDrop 2s cubic-bezier(0.65,0,0.35,1) infinite;
+}
+.prelude-skip {
+  pointer-events: auto;
+  position: absolute; right: clamp(20px, 5vw, 64px); bottom: 26px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+  color: rgba(37,37,37,0.55); padding: 12px 2px; min-height: 44px;
+  border-bottom: 1px solid rgba(37,37,37,0.3);
+  transition: color 0.3s;
+}
+.prelude-skip:hover { color: #252525; }
+.portal-enter {
+  position: absolute; z-index: 3;
+  right: clamp(20px, 5vw, 64px); bottom: clamp(24px, 4vw, 52px);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  text-align: right;
+}
+.portal-enter .arrival-enter__hint { color: rgba(37,37,37,0.66); }
+.arrival-skip {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+  color: rgba(37,37,37,0.62); text-decoration: none;
+  padding: 10px 2px; min-height: 44px;
+  border-bottom: 1px solid rgba(37,37,37,0.35);
+  transition: color 0.3s, border-color 0.3s;
+}
+.arrival-skip:hover { color: #252525; border-color: #252525; }
+.chapter-quote {
+  font-family: var(--font-head); font-weight: 700;
+  font-size: clamp(1.15rem, 2.6vw, 1.7rem); line-height: 1.25; letter-spacing: -0.01em;
+  color: rgba(247,246,242,0.88); margin-bottom: 6px;
+}
+.chapter-quote em { font-style: normal; color: #b6a58d; }
+.chapter--two {
+  justify-content: flex-end; align-items: center; text-align: center;
+  padding-bottom: 104px;
+  font-family: var(--font-head); font-weight: 700;
+  font-size: clamp(1.05rem, 2.4vw, 1.6rem); letter-spacing: 0.01em;
+  color: rgba(247,246,242,0.9);
+}
+/* the awakening beam — light sweeps the garment as it rises from the fold */
+.garment-vitrine__beam {
+  position: absolute; inset: -10% -30%;
+  background: linear-gradient(105deg, transparent 42%, rgba(255,240,214,0.38) 50%, transparent 58%);
+  transform: translateX(calc((0.5 - var(--rise, 0)) * 260%));
+  pointer-events: none;
+}
+.garment-vitrine__imgwrap { position: relative; }
+@media (max-width: 820px) {
+  .prelude-spacer { height: 340vh; }
+  .portal-enter { left: clamp(20px, 5vw, 64px); right: clamp(20px, 5vw, 64px); align-items: stretch; text-align: center; }
+  .portal-enter .enter-btn { justify-content: center; width: 100%; }
+  .portal-enter .arrival-skip { align-self: center; }
+  .prelude-beat--one { bottom: 36%; }
+  .prelude-beat--two { bottom: 42%; }
+  .arrival-note { display: none; }
+  .prelude-skip { bottom: auto; top: 84px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mask-line__inner { animation: none; transform: none; }
   .portal-loader__bar span, .scroll-hint__line::after { animation: none; }
