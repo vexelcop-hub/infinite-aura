@@ -25,6 +25,47 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 27 — Visual Realism Rescue
+
+One focused pass aimed at *why* the world still read as an architectural
+render after M21–M25, ranked by visual impact from a source audit (no
+browser exists in this sandbox — cache re-checked, still empty — so
+**nothing here was seen rendered**; the user's live preview is the judge).
+
+1. **Foliage form (biggest).** Crowns were faceted icosphere "balls" with
+   flat shading and no leaf-scale detail — the loudest low-poly tell.
+   Canopy/shrub geometry is now vertex-welded (`mergeVertices`) with smooth
+   normals, and both gained a procedural leaf-cluster bump (soft clumps +
+   2,600 rotated leaf dabs, tile-wrapped) that mip-averages at distance and
+   grains the surface up close. Silhouette displacement, crown gradient,
+   instance colours and all placements are unchanged. Trunks/branches also
+   gained bark bump from the existing photographic bump set — they were
+   perfectly smooth tubes.
+2. **Terrain surface.** The 256px single-scale speckle repeated 90× read
+   as uniform procedural wash. The detail canvas is now 512px with 34 soft
+   tonal patches beneath 16,000 grains — multi-scale variation breaks the
+   tiling read without touching terrain geometry or vertex colours.
+3. **Sky backdrop.** A 1024×1024 gradient with 30 faint ellipses stretched
+   around the sphere. Now 2048×1024 with 64 stronger cloud forms and a soft
+   warm horizon glow (azimuth-uniform; the same canvas feeds PMREM, so sky
+   and environment light stay one atmosphere).
+4. **Residual ambient flatness** — identified, deliberately *not* re-tuned:
+   light levels were already adjusted blind twice (M22/M25); more blind
+   numbers are exactly what this rescue avoids. The `?tone=agx` live A/B
+   hook from M25 remains the honest lever here.
+5. **Structured placement repetition** (terrace-line rocks, cluster
+   centres) — identified, deliberately not shuffled blind; composition
+   changes without rendered evidence risk making it worse.
+
+Journey/terrain/planting blocks are hash-identical to baseline; the full
+quality gate passes (67 tests, lint, build); preview HTTP 200. Portal
+chunk 646.2 kB (+3.7 kB for the merge utility); no new draw calls, mobile
+geometry detail unchanged. What remains artificial until a human looks:
+crown silhouette softness at close range, parametric terrain fold
+regularity, and the still-smooth canvas sky — the next honest step is a
+rendered viewing pass (yours, or CI's Playwright screenshots), not more
+code.
+
 ## Milestone 26 — Frontend Completion & Quality Gate
 
 A pre-launch audit of every route, component and interaction, followed by

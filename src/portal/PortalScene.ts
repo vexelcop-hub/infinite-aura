@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * THE FOLD — Milestone 05 (The Realism Pass).
@@ -505,7 +506,12 @@ export class PortalScene {
    *  is the sky the visitor sees. Warm horizon melt, faint stratocumulus. */
   private createSkyTexture() {
     if (this.skyTexture) return this.skyTexture;
-    const W = 1024; const H = 1024;
+    // Visual Realism Rescue: the sky was a 1024x1024 gradient stretched
+    // around a sphere — a painted backdrop. 2048 wide doubles horizontal
+    // detail; cloud count/alpha up; a soft warm horizon glow (uniform in
+    // azimuth, so no sun-alignment risk) lifts the melt line. The same
+    // canvas feeds the PMREM environment, so sky and light stay coherent.
+    const W = 2048; const H = 1024;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d')!;
     const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -513,15 +519,20 @@ export class PortalScene {
     g.addColorStop(0.54, '#e0d7bf'); g.addColorStop(0.62, '#c9bb9c'); g.addColorStop(1, '#8d8676');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     const rand = mulberry32(2027);
-    for (let i = 0; i < 30; i++) {
-      const cy = 60 + rand() * 560; const cw = 90 + rand() * 320; const ch = 8 + rand() * 22;
+    for (let i = 0; i < 64; i++) {
+      const cy = 60 + rand() * 560; const cw = 180 + rand() * 560; const ch = 10 + rand() * 30;
       const col: string = rand() > 0.45 ? '#ffffff' : '#8d8676';
       const cx0 = rand() * W;
-      ctx.save(); ctx.globalAlpha = 0.04 + rand() * 0.05; ctx.fillStyle = col;
-      ctx.shadowColor = col; ctx.shadowBlur = 40;
+      ctx.save(); ctx.globalAlpha = 0.05 + rand() * 0.07; ctx.fillStyle = col;
+      ctx.shadowColor = col; ctx.shadowBlur = 60;
       for (const ox of [-W, 0, W]) { ctx.beginPath(); ctx.ellipse(cx0 + ox, cy, cw, ch, 0, 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
     }
+    const hg = ctx.createLinearGradient(0, H * 0.5 - 90, 0, H * 0.5 + 90);
+    hg.addColorStop(0, 'rgba(255,244,220,0)');
+    hg.addColorStop(0.5, 'rgba(255,244,220,0.20)');
+    hg.addColorStop(1, 'rgba(255,244,220,0)');
+    ctx.fillStyle = hg; ctx.fillRect(0, H * 0.5 - 90, W, 180);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
     this.skyTexture = tex;
@@ -850,15 +861,29 @@ export class PortalScene {
       terrGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
       terrGeo.computeVertexNormals();
       const terrBump = under.bump.clone(); terrBump.repeat.set(90, 90); terrBump.anisotropy = maxAniso; terrBump.needsUpdate = true;
-      const detC = document.createElement('canvas'); detC.width = detC.height = 256;
+      const detC = document.createElement('canvas'); detC.width = detC.height = 512;
       const dctx = detC.getContext('2d')!;
-      dctx.fillStyle = '#c9c3b6'; dctx.fillRect(0, 0, 256, 256);
+      dctx.fillStyle = '#c9c3b6'; dctx.fillRect(0, 0, 512, 512);
       const detRand = mulberry32(99);
-      for (let i = 0; i < 9000; i++) {
+      // Visual Realism Rescue: large soft tonal patches beneath the grain,
+      // so the tile stops reading as uniform repeating speckle at distance.
+      for (let i = 0; i < 34; i++) {
+        const bx = detRand() * 512; const by = detRand() * 512; const br = 40 + detRand() * 130;
+        const pa = 0.10 + detRand() * 0.10;
+        const col = detRand() > 0.5 ? 'rgba(232,224,204,1)' : 'rgba(148,138,116,1)';
+        for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+          const pg = dctx.createRadialGradient(bx + ox, by + oy, 0, bx + ox, by + oy, br);
+          pg.addColorStop(0, col); pg.addColorStop(1, 'rgba(0,0,0,0)');
+          dctx.globalAlpha = pa; dctx.fillStyle = pg;
+          dctx.fillRect(bx + ox - br, by + oy - br, br * 2, br * 2);
+        }
+      }
+      dctx.globalAlpha = 1;
+      for (let i = 0; i < 16000; i++) {
         const v = 150 + Math.floor(detRand() * 90);
         dctx.fillStyle = `rgb(${v},${v - 6},${v - 16})`;
         dctx.globalAlpha = 0.25 + detRand() * 0.4;
-        dctx.fillRect(detRand() * 256, detRand() * 256, 1 + detRand() * 2.5, 1 + detRand() * 2.5);
+        dctx.fillRect(detRand() * 512, detRand() * 512, 1 + detRand() * 2.5, 1 + detRand() * 2.5);
       }
       dctx.globalAlpha = 1;
       const terrDetail = new THREE.CanvasTexture(detC);
@@ -933,8 +958,11 @@ export class PortalScene {
         g.computeVertexNormals();
         return g;
       };
-      const trunkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffffff'), roughness: 1.0 });
-      const branchMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), roughness: 1.0 });
+      // Visual Realism Rescue: bark grain from the existing photographic
+      // underside bump set — trunks/branches were perfectly smooth tubes.
+      const barkBump = under.bump.clone(); barkBump.repeat.set(3, 2); barkBump.anisotropy = maxAniso; barkBump.needsUpdate = true;
+      const trunkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffffff'), bumpMap: barkBump, bumpScale: 0.6, roughness: 1.0 });
+      const branchMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), bumpMap: barkBump, bumpScale: 0.5, roughness: 1.0 });
       const trunkMeshes = [
         new THREE.InstancedMesh(mkTrunkGeo(TRUNK_BENDS[0][0], TRUNK_BENDS[0][1], 0.09), trunkMat, treePts.length),
         new THREE.InstancedMesh(mkTrunkGeo(TRUNK_BENDS[1][0], TRUNK_BENDS[1][1], 0.11), trunkMat, treePts.length),
@@ -962,7 +990,10 @@ export class PortalScene {
       // keep the rich detail-2 canopy on desktop; background planting uses
       // the lighter variants.
       const mkCanopyGeo = (seed: number, detail: number, squash: number) => {
-        const g = new THREE.IcosahedronGeometry(1.5, detail);
+        // Visual Realism Rescue: weld duplicated polyhedron vertices so
+        // normals can be smooth. Faceted icosphere "balls" were the single
+        // loudest low-poly tell; displacement/gradient math is unchanged.
+        const g = mergeVertices(new THREE.IcosahedronGeometry(1.5, detail));
         const cp = g.getAttribute('position') as THREE.BufferAttribute;
         const vv = new THREE.Vector3();
         // Milestone 25: per-vertex crown gradient (dark interior → lit top,
@@ -983,8 +1014,47 @@ export class PortalScene {
         g.computeVertexNormals();
         return g;
       };
+      // Visual Realism Rescue: procedural leaf-cluster grain (soft clumps +
+      // small rotated leaf dabs, tile-wrapped) so crowns read as foliage
+      // masses with photographic grain instead of smooth plastic balls.
+      // At distance it mip-averages away; close up it breaks the surface.
+      const leafCanvas = document.createElement('canvas'); leafCanvas.width = leafCanvas.height = 512;
+      const lctx = leafCanvas.getContext('2d')!;
+      lctx.fillStyle = '#808080'; lctx.fillRect(0, 0, 512, 512);
+      const leafRand = mulberry32(4711);
+      for (let i = 0; i < 70; i++) {
+        const bx = leafRand() * 512; const by = leafRand() * 512; const br = 30 + leafRand() * 80;
+        const ba = 0.10 + leafRand() * 0.14;
+        const bcol = leafRand() > 0.5 ? 'rgba(210,210,210,1)' : 'rgba(70,70,70,1)';
+        for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+          const bg = lctx.createRadialGradient(bx + ox, by + oy, 0, bx + ox, by + oy, br);
+          bg.addColorStop(0, bcol); bg.addColorStop(1, 'rgba(0,0,0,0)');
+          lctx.globalAlpha = ba; lctx.fillStyle = bg;
+          lctx.fillRect(bx + ox - br, by + oy - br, br * 2, br * 2);
+        }
+      }
+      lctx.globalAlpha = 1;
+      for (let i = 0; i < 2600; i++) {
+        const dx = leafRand() * 512; const dy = leafRand() * 512;
+        const dw = 6 + leafRand() * 16; const dh = 3 + leafRand() * 6;
+        const rot = leafRand() * Math.PI;
+        const gv = 90 + Math.floor(leafRand() * 115);
+        lctx.fillStyle = `rgb(${gv},${gv},${gv})`;
+        lctx.globalAlpha = 0.25 + leafRand() * 0.3;
+        for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+          lctx.save();
+          lctx.translate(dx + ox, dy + oy);
+          lctx.rotate(rot);
+          lctx.beginPath(); lctx.ellipse(0, 0, dw, dh, 0, 0, Math.PI * 2); lctx.fill();
+          lctx.restore();
+        }
+      }
+      lctx.globalAlpha = 1;
+      const leafBump = new THREE.CanvasTexture(leafCanvas);
+      leafBump.wrapS = leafBump.wrapT = THREE.RepeatWrapping;
+      leafBump.repeat.set(3, 2); leafBump.anisotropy = maxAniso;
       // Milestone 25: vertexColors multiplies the crown gradient above.
-      const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.42, vertexColors: true });
+      const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1.0, bumpMap: leafBump, bumpScale: 0.9, envMapIntensity: 0.42, vertexColors: true });
       const canopyMeshes = [
         new THREE.InstancedMesh(mkCanopyGeo(0, this.isMobile ? 1 : 2, 0.82), canopyMat, treePts.length * 12),
         new THREE.InstancedMesh(mkCanopyGeo(37.7, 1, 0.74), canopyMat, treePts.length * 12),
@@ -1072,7 +1142,7 @@ export class PortalScene {
       this.scene.add(...trunkMeshes, ...branchMeshes, ...canopyMeshes);
 
       const shrubCenters: [number, number][] = [[-22, 20], [23, 6], [-22, -24], [18, -38], [-19, -58], [22, -70], [-23, -84]];
-      const shrubGeo = new THREE.IcosahedronGeometry(0.55, 1);
+      const shrubGeo = mergeVertices(new THREE.IcosahedronGeometry(0.55, 1));
       {
         // Milestone 25: same crown-gradient treatment as the canopy.
         const sp = shrubGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -1086,7 +1156,7 @@ export class PortalScene {
       }
       const shrubs = new THREE.InstancedMesh(
         shrubGeo,
-        new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.25, vertexColors: true }),
+        new THREE.MeshStandardMaterial({ roughness: 1.0, bumpMap: leafBump, bumpScale: 0.7, envMapIntensity: 0.25, vertexColors: true }),
         shrubCenters.length * 8,
       );
       let si = 0;
