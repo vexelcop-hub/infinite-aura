@@ -25,6 +25,43 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 21 — The Art of Natural Realism
+
+A realism pass over the M19 world, not a rebuild. The journey, campaign imagery,
+placements, typography and copy are untouched; only the world's physical
+convincingness changed. Audit found the most artificial patterns were, in impact
+order: the periodic sine-ring hill silhouette, cloned tree canopies in two
+flanking rows, naked-box terraces and a cylindrical "ridge", sine-quilted terrain
+colouring, an apron plane slicing through distant undulations, flat-grey pavilion
+fascia, and exponential fog washing the mid-ground.
+
+- **Landscape** — the hill rim is now value noise sampled on a circle (seamless,
+  heights 5–20 m vs the old 2–24 m lobes); terrain colour patches use noise
+  octaves instead of sine products, with exposed earth concentrated in gullies
+  and moisture-dark low ground. The apron now sits below every undulation.
+- **Vegetation** — three canopy-geometry variants (the sixteen hand-placed
+  framing trees keep the rich variant), variable 2–4 branch counts, warmer tips,
+  and 60 clustered background trees in natural depth layers outside the corridor
+  (exact replica-verified: corridor-clear, slope-screened, terrain-grounded).
+  Shrubs embed by their own scale; grass blades are smaller with a soft-edged
+  corridor and noise patches — no mown line, no oversized spikes.
+- **Architecture** — terraces rebuilt as ground-following battered retaining
+  walls with vertex-shaded bases (and the old ridge cylinder removed);
+  porcelain fascia material replaces the flat grey band; columns gain bearing
+  capitals and base trim; soft contact shadows ground every support.
+- **Light & atmosphere** — PCFSoft shadows on desktop, linear distance fog
+  (55–75 m → 300–360 m) instead of exponential wash, lifted shade floor so the
+  pavilion underside never crushes, and a finer 1024 sky canvas feeding both
+  the visible dome and the PMREM environment.
+
+Preservation is proven, not asserted: the route keys, journey splines,
+`surfaceHeight`, `roofHeight` and fold setup are byte-identical to the M20
+baseline (hash-compared); lint and production build pass; preview serves the
+app, textures and imagery with HTTP 200. Visual verification remains
+**incomplete** — no browser is available in the build sandbox, so the realism
+changes still deserve a human viewing pass (opening landscape, pavilion
+underside, garment discoveries, mobile).
+
 ## Milestone 20 — The Complete Brand Transformation
 
 One brand-wide visual, editorial and content overhaul on top of the preserved M19

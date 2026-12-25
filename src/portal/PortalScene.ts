@@ -311,7 +311,7 @@ export class PortalScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobile ? 1.6 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -324,7 +324,7 @@ export class PortalScene {
     this.lookTarget.copy(this.journeyLook);
 
     this.scene.background = PORCELAIN.clone();
-    this.scene.fog = new THREE.FogExp2(PORCELAIN.clone(), 0.02);
+    this.scene.fog = new THREE.Fog(PORCELAIN.clone(), 70, 340);
 
     this.hemiLight = new THREE.HemisphereLight(OFFWHITE, new THREE.Color('#8f897c'), 0.22);
     this.scene.add(this.hemiLight);
@@ -490,20 +490,20 @@ export class PortalScene {
    *  is the sky the visitor sees. Warm horizon melt, faint stratocumulus. */
   private createSkyTexture() {
     if (this.skyTexture) return this.skyTexture;
-    const W = 512; const H = 512;
+    const W = 1024; const H = 1024;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d')!;
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#f8f3e9'); g.addColorStop(0.42, '#ece7da');
-    g.addColorStop(0.54, '#e6dfd0'); g.addColorStop(0.62, '#cfc6b0'); g.addColorStop(1, '#8d8676');
+    g.addColorStop(0, '#f4efe3'); g.addColorStop(0.42, '#eae3d3');
+    g.addColorStop(0.54, '#e2d9c4'); g.addColorStop(0.62, '#cabd9f'); g.addColorStop(1, '#8d8676');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     const rand = mulberry32(2027);
-    for (let i = 0; i < 18; i++) {
-      const cy = 40 + rand() * 290; const cw = 60 + rand() * 190; const ch = 6 + rand() * 16;
+    for (let i = 0; i < 30; i++) {
+      const cy = 60 + rand() * 560; const cw = 90 + rand() * 320; const ch = 8 + rand() * 22;
       const col: string = rand() > 0.45 ? '#ffffff' : '#8d8676';
       const cx0 = rand() * W;
-      ctx.save(); ctx.globalAlpha = 0.05 + rand() * 0.05; ctx.fillStyle = col;
-      ctx.shadowColor = col; ctx.shadowBlur = 26;
+      ctx.save(); ctx.globalAlpha = 0.04 + rand() * 0.05; ctx.fillStyle = col;
+      ctx.shadowColor = col; ctx.shadowBlur = 40;
       for (const ox of [-W, 0, W]) { ctx.beginPath(); ctx.ellipse(cx0 + ox, cy, cw, ch, 0, 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
     }
@@ -553,10 +553,17 @@ export class PortalScene {
       + 0.4 * Math.sin(x * 0.15 + 0.8) * Math.cos(z * 0.12);
     h += 0.85 * this.vnoise(x * 0.075, z * 0.075) + 0.38 * this.vnoise(x * 0.21 + 13.7, z * 0.21 - 7.3);
     h *= flat;
+    // Milestone 21: the rim is value noise sampled on a circle (cos/sin),
+    // so the silhouette is seamless around the horizon — no repeating
+    // sine lobes, no visible ring rhythm. Height range matches the old rim.
     const r = Math.hypot(x, z + 30);
     const th = Math.atan2(z + 30, x);
-    const rJ = r - 16 * Math.sin(th * 5 + 1.0) - 8 * Math.sin(th * 9 - 0.5);
-    const hills = smooth((rJ - 150) / 130) * Math.max(0, 13 + 7 * Math.sin(th * 3 + 1.2) + 4 * Math.sin(th * 7 - 0.6));
+    const cs = Math.cos(th); const sn = Math.sin(th);
+    const ridgeN = 0.62 * this.vnoise(2.7 + cs * 2.3, 5.1 + sn * 2.3)
+      + 0.28 * this.vnoise(8.4 + cs * 5.2, 1.9 + sn * 5.2)
+      + 0.14 * this.vnoise(0.6 + cs * 11.0, 9.3 + sn * 11.0);
+    const ridgeR = r - 14 * this.vnoise(4.2 + cs * 2.0, 7.7 + sn * 2.0) - 6 * this.vnoise(1.3 + cs * 4.6, 3.4 + sn * 4.6);
+    const hills = smooth((ridgeR - 148) / 135) * Math.max(0, 12 + 11 * ridgeN);
     return -0.68 + h + hills;
   }
 
@@ -702,7 +709,7 @@ export class PortalScene {
     });
     const apron = new THREE.Mesh(new THREE.CircleGeometry(280, 48), this.apronMat);
     apron.rotation.x = -Math.PI / 2;
-    apron.position.y = -0.78; // underlay only — terrain carries the land now
+    apron.position.y = -6.5; // underlay only, below every terrain undulation — horizon filler beyond the land
     apron.receiveShadow = true;
     this.scene.add(apron);
 
@@ -737,19 +744,57 @@ export class PortalScene {
       color: new THREE.Color('#5a564e'), bumpMap: stoneBump, bumpScale: 0.06,
       roughness: 0.95, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide,
     });
+    // Milestone 21: terraces rebuilt as ground-following retaining walls —
+    // battered front face, level cap, ends tapering into the land, base
+    // shaded by vertex colour — replacing the plain boxes. The old
+    // cylindrical "ridge" is removed: the terrain's own noise rim (see
+    // terrainHeight) now carries the horizon.
+    const terrTex = slab.map.clone(); terrTex.repeat.set(1, 1); terrTex.needsUpdate = true;
+    const terrBumpT = slab.bump.clone(); terrBumpT.repeat.set(1, 1); terrBumpT.needsUpdate = true;
+    const terraceMat = new THREE.MeshStandardMaterial({
+      map: terrTex, bumpMap: terrBumpT, bumpScale: 0.07, color: new THREE.Color('#a39c8e'),
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.35, vertexColors: true, side: THREE.DoubleSide,
+    });
     for (const sx of [-24.3, 24.3]) {
-      const terrace = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.15, 118), stoneMat);
-      terrace.position.set(sx, -0.13, -2);
+      const sgn = sx < 0 ? -1 : 1;
+      const zSegs = 30; const zA = 57; const zB = -61;
+      const prof: [number, number, number][] = []; // z, groundY, topY
+      let smoothTop = 0;
+      for (let k = 0; k <= zSegs; k++) {
+        const z = zA + ((zB - zA) * k) / zSegs;
+        const gy = this.terrainHeight(sx, z);
+        const endFade = Math.min(1, Math.min(k, zSegs - k) / 5);
+        const target = gy + 1.02 * endFade;
+        smoothTop = k === 0 ? target : smoothTop + (target - smoothTop) * 0.45;
+        prof.push([z, gy, smoothTop]);
+      }
+      const tp3: number[] = []; const tuv3: number[] = []; const tc3: number[] = []; const tidx3: number[] = [];
+      prof.forEach(([z, gy, topY], k) => {
+        const pts: [number, number, number][] = [ // [x, y, shade]
+          [sx - sgn * 0.8, gy - 0.35, 0.62],
+          [sx - sgn * 0.8, topY, 1.0],
+          [sx, topY, 1.0],
+          [sx + sgn * 0.55, gy - 0.3, 0.66],
+        ];
+        for (const [px, py, sh] of pts) {
+          tp3.push(px, py, z);
+          tuv3.push(z * 0.16, py * 0.16);
+          tc3.push(sh, sh, sh);
+        }
+        if (k < zSegs) {
+          const a = k * 4; const b = a + 4;
+          for (let f = 0; f < 3; f++) tidx3.push(a + f, b + f, a + f + 1, b + f, b + f + 1, a + f + 1);
+        }
+      });
+      const tg = new THREE.BufferGeometry();
+      tg.setAttribute('position', new THREE.Float32BufferAttribute(tp3, 3));
+      tg.setAttribute('uv', new THREE.Float32BufferAttribute(tuv3, 2));
+      tg.setAttribute('color', new THREE.Float32BufferAttribute(tc3, 3));
+      tg.setIndex(tidx3); tg.computeVertexNormals();
+      const terrace = new THREE.Mesh(tg, terraceMat);
       terrace.castShadow = true; terrace.receiveShadow = true;
       this.scene.add(terrace);
     }
-    const ridgeGeo = new THREE.CylinderGeometry(1.5, 1.5, 260, 20, 1);
-    ridgeGeo.rotateZ(Math.PI / 2);
-    const ridge = new THREE.Mesh(ridgeGeo, stoneMat);
-    ridge.scale.y = 0.4;
-    ridge.position.set(0, -0.72, -132);
-    ridge.receiveShadow = true;
-    this.scene.add(ridge);
 
     const threshMap = slab.map.clone(); threshMap.repeat.set(3, 2); threshMap.needsUpdate = true;
     const threshBump = slab.bump.clone(); threshBump.repeat.set(3, 2); threshBump.needsUpdate = true;
@@ -775,11 +820,12 @@ export class PortalScene {
         const wx = tp.getX(vi); const wz = tp.getZ(vi) - 30;
         const h = this.terrainHeight(wx, wz);
         tp.setY(vi, h);
-        const n = 0.5 + 0.5 * Math.sin(wx * 0.09 + wz * 0.05) * Math.sin(wx * 0.027 - wz * 0.041 + 2.0);
-        const n2 = 0.5 + 0.5 * Math.sin(wx * 0.33 + wz * 0.21) * Math.sin(wx * 0.19 - wz * 0.27);
-        cTmp.lerpColors(cGrass, cDry, Math.min(1, n * 0.75 + n2 * 0.35));
+        const n = 0.5 + 0.5 * this.vnoise(wx * 0.045 + 7.1, wz * 0.045 - 3.4);
+        const n2 = 0.5 + 0.5 * this.vnoise(wx * 0.16 - 11.2, wz * 0.16 + 5.9);
+        cTmp.lerpColors(cGrass, cDry, Math.min(1, n * 0.8 + n2 * 0.3));
         const slope = Math.hypot(this.terrainHeight(wx + 1.5, wz) - h, this.terrainHeight(wx, wz + 1.5) - h);
-        cTmp.lerp(cEarth, Math.min(1, Math.max(0, (slope - 0.35) * 1.6)) * 0.5);
+        cTmp.lerp(cEarth, Math.min(1, Math.max(0, (slope - 0.5) * 1.5)) * (0.35 + 0.4 * n2));
+        if (h < -1.2) cTmp.lerp(cHill, Math.min(1, (-h - 1.2) / 6) * 0.35); // moisture-dark low ground
         const siteD = Math.hypot(Math.max(Math.abs(wx) - 30, 0), wz > 55 ? wz - 55 : (wz < -50 ? -50 - wz : 0));
         const siteF = smooth((siteD - 4) / 36);
         cTmp.lerp(cEarth, (1 - siteF) * 0.55);
@@ -832,38 +878,74 @@ export class PortalScene {
         [-14, -52, 1.25], [26, -66, 1.3],
         [-26, -40, 1.4], [26, 36, 1.0], [-34, -62, 1.6], [34, -78, 1.5], [-18, -96, 1.3],
       ];
+      // Milestone 21: clustered background planting — natural depth layers
+      // beyond the hand-placed framing trees. Clusters stay clear of the
+      // sheet corridor and pavilion sightlines, avoid steep ground, and
+      // every tree is grounded on the terrain height below.
+      {
+        const clusterCenters: [number, number][] = [
+          [34, 44], [-38, 30], [44, 8], [-42, -8], [38, -34], [-36, -44],
+          [46, -58], [-48, -72], [30, -88], [-32, -100], [58, -30], [-58, -50],
+          [20, -128], [-24, -134], [4, -150],
+        ];
+        for (const [ccx, ccz] of clusterCenters) {
+          const nTree = 3 + Math.floor(rand() * 3);
+          for (let i = 0; i < nTree; i++) {
+            const tx = ccx + (rand() - 0.5) * 13;
+            const tz = ccz + (rand() - 0.5) * 13;
+            if (Math.abs(tx) < 19 && tz > -116 && tz < 50) continue; // corridor stays clear
+            const slopeRise = Math.abs(this.terrainHeight(tx + 1.2, tz) - this.terrainHeight(tx - 1.2, tz))
+              + Math.abs(this.terrainHeight(tx, tz + 1.2) - this.terrainHeight(tx, tz - 1.2));
+            if (slopeRise > 2.6) continue; // not on steep ground
+            treePts.push([tx, tz, 0.9 + rand() * 0.8]);
+          }
+        }
+      }
       const trunkGeo = new THREE.CylinderGeometry(0.09, 0.32, 3.6, 7);
       trunkGeo.translate(0, 1.8, 0);
       const trunkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), roughness: 1.0 });
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePts.length);
       const branchGeo = new THREE.CylinderGeometry(0.035, 0.09, 1, 6);
       branchGeo.translate(0, 0.5, 0);
-      const branches = new THREE.InstancedMesh(branchGeo, trunkMat, treePts.length * 3);
-      const canopyGeo = new THREE.IcosahedronGeometry(1.5, this.isMobile ? 1 : 2);
-      {
-        const cp = canopyGeo.getAttribute('position') as THREE.BufferAttribute;
+      const branches = new THREE.InstancedMesh(branchGeo, trunkMat, treePts.length * 4);
+      // Milestone 21: three displaced-canopy variants (different seeds and
+      // squash) so no two trees repeat a silhouette. The original sixteen
+      // keep the rich detail-2 canopy on desktop; background planting uses
+      // the lighter variants.
+      const mkCanopyGeo = (seed: number, detail: number, squash: number) => {
+        const g = new THREE.IcosahedronGeometry(1.5, detail);
+        const cp = g.getAttribute('position') as THREE.BufferAttribute;
         const vv = new THREE.Vector3();
         for (let vi = 0; vi < cp.count; vi++) {
           vv.set(cp.getX(vi), cp.getY(vi), cp.getZ(vi)).normalize();
-          const sr = Math.sin(vv.x * 12.9898 + vv.y * 78.233 + vv.z * 37.719) * 43758.5453;
-          const rr = 1.5 * (0.82 + (sr - Math.floor(sr)) * 0.36);
-          cp.setXYZ(vi, vv.x * rr, vv.y * rr * 0.82, vv.z * rr);
+          const sr = Math.sin(vv.x * 12.9898 + vv.y * 78.233 + vv.z * 37.719 + seed) * 43758.5453;
+          const rr = 1.5 * (0.8 + (sr - Math.floor(sr)) * 0.4);
+          cp.setXYZ(vi, vv.x * rr, vv.y * rr * squash, vv.z * rr);
         }
-        canopyGeo.computeVertexNormals();
-      }
-      const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.3 }), treePts.length * 9);
-      let bi = 0; let ci = 0;
+        g.computeVertexNormals();
+        return g;
+      };
+      const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.3 });
+      const canopyMeshes = [
+        new THREE.InstancedMesh(mkCanopyGeo(0, this.isMobile ? 1 : 2, 0.82), canopyMat, treePts.length * 12),
+        new THREE.InstancedMesh(mkCanopyGeo(37.7, 1, 0.74), canopyMat, treePts.length * 12),
+        new THREE.InstancedMesh(mkCanopyGeo(91.3, 1, 0.9), canopyMat, treePts.length * 12),
+      ];
+      const canopyCounts = [0, 0, 0];
+      let bi = 0;
       treePts.forEach(([tx, tz, ts], ti) => {
         const inSheet = Math.abs(tx) < 15 && tz < 48 && tz > -112;
         const ty = inSheet ? this.surfaceHeight(tx, tz, 1) - 0.08 : this.terrainHeight(tx, tz) - 0.05;
+        const cm = ti < 16 ? 0 : 1 + (ti % 2);
         const thick = 0.8 + rand() * 0.7; const hVar = 0.85 + rand() * 0.45;
         dummy.position.set(tx, ty, tz);
         dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI, (rand() - 0.5) * 0.1);
         dummy.scale.set(ts * thick, ts * hVar, ts * thick); dummy.updateMatrix();
         trunks.setMatrixAt(ti, dummy.matrix);
         const topY = ty + 3.3 * ts * hVar;
-        for (let b = 0; b < 3; b++) {
-          const az = (b / 3) * Math.PI * 2 + rand() * 1.2;
+        const nb = 2 + Math.floor(rand() * 3);
+        for (let b = 0; b < nb; b++) {
+          const az = (b / nb) * Math.PI * 2 + rand() * 1.2;
           const tilt = 0.55 + rand() * 0.45;
           const dir = new THREE.Vector3(Math.cos(az) * Math.sin(tilt), Math.cos(tilt), Math.sin(az) * Math.sin(tilt)).normalize();
           const blen = (1.7 + rand() * 0.9) * ts;
@@ -884,18 +966,23 @@ export class PortalScene {
             const cs = ts * (0.75 + rand() * 0.75);
             dummy.scale.set(cs * (1.1 + rand() * 0.5), cs * (0.62 + rand() * 0.3), cs * (1.1 + rand() * 0.5));
             dummy.updateMatrix();
-            canopies.setMatrixAt(ci, dummy.matrix);
-            cGreen.setHSL(0.25 + rand() * 0.05, 0.3 + rand() * 0.18, 0.26 + rand() * 0.16);
-            canopies.setColorAt(ci, cGreen);
-            ci++;
+            canopyMeshes[cm].setMatrixAt(canopyCounts[cm], dummy.matrix);
+            cGreen.setHSL(0.24 + rand() * 0.06, 0.3 + rand() * 0.16, 0.24 + q * 0.045 + rand() * 0.13);
+            canopyMeshes[cm].setColorAt(canopyCounts[cm], cGreen);
+            canopyCounts[cm]++;
           }
         }
       });
-      branches.count = bi; canopies.count = ci;
-      trunks.castShadow = true; branches.castShadow = true; canopies.castShadow = true; canopies.receiveShadow = true;
-      for (const m of [trunks, branches, canopies]) m.instanceMatrix.needsUpdate = true;
-      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-      this.scene.add(trunks, branches, canopies);
+      branches.count = bi;
+      trunks.castShadow = true; branches.castShadow = true;
+      trunks.frustumCulled = false; branches.frustumCulled = false;
+      for (const m of [trunks, branches, ...canopyMeshes]) m.instanceMatrix.needsUpdate = true;
+      canopyMeshes.forEach((m, mi) => {
+        m.count = canopyCounts[mi];
+        m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      });
+      this.scene.add(trunks, branches, ...canopyMeshes);
 
       const shrubCenters: [number, number][] = [[-22, 20], [23, 6], [-22, -24], [18, -38], [-19, -58], [22, -70], [-23, -84]];
       const shrubs = new THREE.InstancedMesh(
@@ -908,10 +995,11 @@ export class PortalScene {
         for (let i = 0; i < 8; i++) {
           const sx = sx0 + (rand() - 0.5) * 7; const sz = sz0 + (rand() - 0.5) * 7;
           const inSheet = Math.abs(sx) < 15 && sz < 48 && sz > -112;
-          const sy = (inSheet ? this.surfaceHeight(sx, sz, 1) : this.terrainHeight(sx, sz)) + 0.16;
+          const sScaleY = 0.45 + rand() * 0.5;
+          const sy = (inSheet ? this.surfaceHeight(sx, sz, 1) : this.terrainHeight(sx, sz)) + 0.55 * sScaleY * 0.72 - 0.05;
           dummy.position.set(sx, sy, sz);
           dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-          dummy.scale.set(0.8 + rand() * 1.3, 0.45 + rand() * 0.5, 0.8 + rand() * 1.3);
+          dummy.scale.set(0.8 + rand() * 1.3, sScaleY, 0.8 + rand() * 1.3);
           dummy.updateMatrix();
           shrubs.setMatrixAt(si, dummy.matrix);
           cGreen.setHSL(0.26 + rand() * 0.05, 0.32 + rand() * 0.14, 0.24 + rand() * 0.13);
@@ -922,6 +1010,7 @@ export class PortalScene {
       shrubs.instanceMatrix.needsUpdate = true;
       if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
       shrubs.receiveShadow = true;
+      shrubs.frustumCulled = false;
       this.scene.add(shrubs);
 
       const grassGeo = (() => {
@@ -930,7 +1019,7 @@ export class PortalScene {
           const ang = (b / 5) * Math.PI * 2 + b * 0.7;
           const dx = Math.cos(ang); const dz = Math.sin(ang);
           const px = -dz; const pz = dx;
-          const gw = 0.09; const gh = 0.42 + (b % 3) * 0.07; const lean = 0.16 + (b % 2) * 0.08;
+          const gw = 0.075; const gh = 0.3 + (b % 3) * 0.05; const lean = 0.2 + (b % 2) * 0.09;
           gp.push(px * gw, 0, pz * gw, -px * gw, 0, -pz * gw, dx * lean, gh, dz * lean);
         }
         const g = new THREE.BufferGeometry();
@@ -956,13 +1045,15 @@ export class PortalScene {
           const tp2 = treePts[Math.floor(rand() * treePts.length)];
           gx = tp2[0] + (rand() - 0.5) * 9; gz = tp2[1] + (rand() - 0.5) * 9;
         }
-        if (Math.abs(gx) < 16.5 && gz > -112 && gz < 48) continue;
-        if (Math.abs(gx) < 11 && gz > -16) continue;
-        const patch = Math.sin(gx * 0.08 + 1.3) * Math.sin(gz * 0.06 - 0.7);
-        if (patch < -0.45 && rand() < 0.75) continue;
+        const axg = Math.abs(gx);
+        if (axg < 14.5 && gz > -112 && gz < 48) continue;
+        if (axg < 19 && gz > -112 && gz < 48 && rand() < ((19 - axg) / 4.5) * 0.85) continue; // soft edge — no mown line
+        if (axg < 11 && gz > -16) continue;
+        const patch = this.vnoise(gx * 0.06 + 4.4, gz * 0.06 - 1.9);
+        if (patch < -0.25 && rand() < 0.7) continue;
         dummy.position.set(gx, this.terrainHeight(gx, gz) - 0.02, gz);
         dummy.rotation.set(0, rand() * Math.PI, (rand() - 0.5) * 0.25);
-        dummy.scale.set(0.6 + rand() * 1.5, 0.6 + rand() * 1.1, 0.6 + rand() * 1.5);
+        dummy.scale.set(0.75 + rand() * 1.0, 0.7 + rand() * 0.8, 0.75 + rand() * 1.0);
         dummy.updateMatrix();
         grass.setMatrixAt(placed, dummy.matrix);
         cGreen.setHSL(0.24 + rand() * 0.06, 0.38, 0.3 + rand() * 0.16);
@@ -973,6 +1064,7 @@ export class PortalScene {
       grass.instanceMatrix.needsUpdate = true;
       if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
       grass.receiveShadow = true;
+      grass.frustumCulled = false;
       this.scene.add(grass);
     }
 
@@ -1031,9 +1123,12 @@ export class PortalScene {
       fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
       fGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fUv, 2));
       fGeo.setIndex(fIdx); fGeo.computeVertexNormals();
+      const fasciaTex = porc.map.clone(); fasciaTex.needsUpdate = true;
+      const fasciaBump = porc.bump.clone(); fasciaBump.needsUpdate = true;
+      const fasciaRough = porc.rough.clone(); fasciaRough.needsUpdate = true;
       const fascia = new THREE.Mesh(fGeo, new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#6f6a60'), bumpMap: stoneBump, bumpScale: 0.05,
-        roughness: 0.92, metalness: 0.0, envMapIntensity: 0.4, side: THREE.DoubleSide,
+        color: new THREE.Color('#ddd6c8'), map: fasciaTex, bumpMap: fasciaBump, bumpScale: 0.08,
+        roughnessMap: fasciaRough, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.5, side: THREE.DoubleSide,
       }));
       fascia.castShadow = true; fascia.receiveShadow = true;
       this.scene.add(fascia);
@@ -1101,10 +1196,37 @@ export class PortalScene {
         col.position.set(cx2, -0.7 + ch / 2, cz2);
         col.castShadow = true; col.receiveShadow = true;
         this.scene.add(col);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 1.15), stoneMat);
+        cap.position.set(cx2, topY + 0.02, cz2);
+        cap.castShadow = true; cap.receiveShadow = true;
+        this.scene.add(cap);
         const cpl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 1.4), stoneMat);
         cpl.position.set(cx2, this.surfaceHeight(cx2, cz2, 1) + 0.08, cz2);
         cpl.castShadow = true; cpl.receiveShadow = true;
         this.scene.add(cpl);
+        const btrim = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 1.05), colMat);
+        btrim.position.set(cx2, this.surfaceHeight(cx2, cz2, 1) + 0.3, cz2);
+        btrim.castShadow = true; btrim.receiveShadow = true;
+        this.scene.add(btrim);
+      }
+
+      // Milestone 21: soft contact shadows ground the supports in the
+      // surface — columns on the sheet, fin plinths on the land.
+      const decalMat = new THREE.MeshBasicMaterial({
+        map: dotTexture(), color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false,
+      });
+      const decal = (w: number, d: number, x: number, y: number, z: number) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), decalMat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(x, y, z);
+        m.renderOrder = 1;
+        this.scene.add(m);
+      };
+      for (const [dcx, dcz] of [[13.5, 0], [13.5, -14], [13.5, -27]] as [number, number][]) {
+        decal(2.7, 2.7, dcx, this.surfaceHeight(dcx, dcz, 1) + 0.05, dcz);
+      }
+      for (const dfz of [-6, -22]) {
+        decal(2.7, 6.6, -16.5, this.terrainHeight(-16.5, dfz) + 0.04, dfz);
       }
     }
 
@@ -1669,10 +1791,10 @@ export class PortalScene {
     const valley = smooth((edgeMax - 3.2) / 5) * clamp01((sD - 20) / 12);
     const shade = Math.min(1, Math.max(canopy, valley * 0.85));
     const open = 1 - shade;
-    this.scene.environmentIntensity = lerp(0.3, 0.5, open);
-    this.hemiLight.intensity = lerp(0.16, 0.22, open);
-    this.fillLight.intensity = lerp(0.1, 0.14, open);
-    this.keyLight.intensity = lerp(1.7, 2.35, open);
+    this.scene.environmentIntensity = lerp(0.32, 0.55, open);
+    this.hemiLight.intensity = lerp(0.2, 0.24, open);
+    this.fillLight.intensity = lerp(0.11, 0.15, open);
+    this.keyLight.intensity = lerp(1.75, 2.28, open);
     // one fixed sun direction for the whole journey; the shadow frustum
     // travels with a target ahead of the visitor, the direction never does
     this.tmpTarget.copy(this.journeyPos).lerp(this.journeyLook, 0.38);
@@ -1684,9 +1806,10 @@ export class PortalScene {
     this.tmpColor.copy(PORCELAIN).lerp(DARK_BG, shade);
     (this.scene.background as THREE.Color).copy(this.tmpColor);
     if (this.scene.fog) {
-      const fog = this.scene.fog as THREE.FogExp2;
+      const fog = this.scene.fog as THREE.Fog;
       fog.color.copy(this.tmpColor);
-      fog.density = lerp(0.0075, 0.0055, open);
+      fog.near = lerp(55, 75, open);
+      fog.far = lerp(300, 360, open);
     }
     if (this.skyMat) {
       const dim = 1 - shade * 0.55;
