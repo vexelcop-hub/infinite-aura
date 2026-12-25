@@ -25,6 +25,25 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 15 — The Living Fold: Monumental Roof in a Living Landscape
+
+Hybrid direction: nature is the world, architecture is the destination,
+fashion is the discovery. The sheet-canopy that failed to read as a roof
+is replaced by a separate monumental folded-roof pavilion over the
+crossing — porcelain folded plate (diagonal Crease sweeping the span,
+rising to ~16 m at the back-left) with real 0.9 m thickness, a dark
+mineral underside, perimeter fascia, two fin walls under the high edge
+and two slender columns at the right — while the sheet beneath becomes
+ground. Around it: rolling terrain (flattened at the site, hill rim at
+distance, grass/earth vertex-colour mosaic), composed trees framing the
+roof, shrub clusters at the terraces, and instanced grass with a subtle
+wind sway. The opening camera now starts high and wide (−9.5 m, 6.8 m)
+so the first frame is landscape + roof silhouette + threshold, with
+architecture leading and typography subordinate. Journey, M12 garment
+presentation (incl. the M14 first niche), Discovery, catalogue and all
+commerce systems preserved. Visual verification incomplete — no browser
+in the sandbox; the opening composition needs screenshot evaluation.
+
 ## Milestone 14 — Proof of Place: THE FOLD Becomes a Place
 
 Direction B from the Creative Reality Audit, prototyped on one segment

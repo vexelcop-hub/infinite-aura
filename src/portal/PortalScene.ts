@@ -261,6 +261,7 @@ export class PortalScene {
   private worldLight: THREE.PointLight;
   private skyMat: THREE.MeshBasicMaterial | null = null;
   private skyTexture: THREE.Texture | null = null;
+  private windUniform = { value: 0 };
   private contactMat: THREE.MeshBasicMaterial | null = null;
   private contactShadows: THREE.Mesh[] = [];
   private apronMat: THREE.MeshStandardMaterial | null = null;
@@ -413,7 +414,7 @@ export class PortalScene {
 
   private creaseAmp(s: number) {
     return (
-      2.1 * env(s, 2, 6, 18, 24) + // portal fold — the strongest crease
+      0.5 * env(s, 2, 6, 18, 24) + // ground fold beneath the roof (the roof carries the Crease now)
       1.25 * env(s, 24, 29, 40, 47) + // valley one
       0.55 * env(s, 42, 46, 52, 57) + // pleats quieten it
       1.5 * env(s, 55, 60, 68, 75) + // valley two
@@ -444,12 +445,9 @@ export class PortalScene {
       h += d * far * 1.9 * (0.6 + 0.4 * Math.sin(x * 0.07 + 1.3)) * smooth((Math.abs(x) - 3) / 7);
     }
 
-    // THE FOLD overhead (arrival portal): a canopy rising from the left,
-    // its leading edge a diagonal the camera slips beneath on the right.
-    // In stillness it is a low, barely perceptible swell; the approach raises it.
-    const edge = -1.2 - clamp01((s - 4) / 16) * 2.2;
-    const canT = smooth((edge + 2.8 - x) / 6.1);
-    h += 11 * (0.16 + 0.84 * d) * canT * env(s, 3, 8.5, 16, 23);
+    // Milestone 15: the overhead canopy is now a separate monumental roof
+    // pavilion (roofHeight/buildFold) — the sheet stays ground here so the
+    // roof reads as architecture against landscape, not as terrain.
 
     // valleys — edges rise to cradle the path; garments rest in them
     const relief = 0.4 + 0.6 * d;
@@ -520,7 +518,7 @@ export class PortalScene {
       const cy = 40 + rand() * 290; const cw = 60 + rand() * 190; const ch = 6 + rand() * 16;
       const col: string = rand() > 0.45 ? '#ffffff' : '#8d8676';
       const cx0 = rand() * W;
-      ctx.save(); ctx.globalAlpha = 0.03 + rand() * 0.045; ctx.fillStyle = col;
+      ctx.save(); ctx.globalAlpha = 0.05 + rand() * 0.05; ctx.fillStyle = col;
       ctx.shadowColor = col; ctx.shadowBlur = 26;
       for (const ox of [-W, 0, W]) { ctx.beginPath(); ctx.ellipse(cx0 + ox, cy, cw, ch, 0, 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
@@ -529,6 +527,41 @@ export class PortalScene {
     tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
     this.skyTexture = tex;
     return tex;
+  }
+
+  /** Height of the monumental folded roof pavilion (Milestone 15): a
+   *  folded plate over the crossing — rising toward the back-left, its
+   *  diagonal Crease sweeping across the span. The sheet below is ground;
+   *  this is roof, carried on fins and columns (see buildFold). */
+  private roofHeight(x: number, z: number) {
+    const u = clamp01((2 - z) / 32); // 0 front edge -> 1 back edge
+    const v = clamp01((x + 19) / 34); // 0 left -> 1 right
+    let h = lerp(9.0, 13.5, u) + lerp(3.2, -1.2, v);
+    const xc = lerp(6, -10, u);
+    const dc = (x - xc) / 2.4;
+    h += 2.3 * Math.exp(-dc * dc);
+    const xv = xc + 7; const dv = (x - xv) / 3.2;
+    h -= 0.9 * Math.exp(-dv * dv);
+    h += 0.7 * Math.sin(v * Math.PI);
+    return h;
+  }
+
+  /** Natural terrain: rolling land flattened at the architectural site,
+   *  rising to a hill rim at distance. Base level -0.68 meets the sheet's
+   *  foundation walls (skirt bottoms at APRON_Y). */
+  private terrainHeight(x: number, z: number) {
+    const dx = Math.max(Math.abs(x) - 30, 0);
+    const dzc = z > 55 ? z - 55 : (z < -50 ? -50 - z : 0);
+    const dSite = Math.hypot(dx, dzc);
+    const flat = smooth((dSite - 4) / 36);
+    let h = 2.4 * Math.sin(x * 0.021 + 1.7) * Math.cos(z * 0.017 - 0.6)
+      + 1.15 * Math.sin(x * 0.052 - 0.4) * Math.sin(z * 0.044 + 2.1)
+      + 0.4 * Math.sin(x * 0.15 + 0.8) * Math.cos(z * 0.12);
+    h *= flat;
+    const r = Math.hypot(x, z + 30);
+    const th = Math.atan2(z + 30, x);
+    const hills = smooth((r - 150) / 130) * Math.max(0, 13 + 7 * Math.sin(th * 3 + 1.2) + 4 * Math.sin(th * 7 - 0.6));
+    return -0.68 + h + hills;
   }
 
   private buildFold() {
@@ -623,6 +656,18 @@ export class PortalScene {
       vertexColors: true,
       side: THREE.BackSide,
     });
+    const roofTopMat = new THREE.MeshStandardMaterial({
+      map: porc.map.clone(), bumpMap: porc.bump.clone(), bumpScale: 0.12,
+      roughnessMap: porc.rough.clone(), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.65,
+    });
+    const roofUnderMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#cfc9bd'),
+      map: under.map.clone(), bumpMap: under.bump.clone(), bumpScale: 0.18,
+      roughnessMap: under.rough.clone(), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.4,
+    });
+    for (const rt of [roofTopMat.map, roofTopMat.bumpMap, roofTopMat.roughnessMap, roofUnderMat.map, roofUnderMat.bumpMap, roofUnderMat.roughnessMap]) {
+      if (rt) rt.needsUpdate = true;
+    }
     const edgeMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#6e695f'),
       roughness: 0.92,
@@ -661,7 +706,7 @@ export class PortalScene {
     });
     const apron = new THREE.Mesh(new THREE.CircleGeometry(280, 48), this.apronMat);
     apron.rotation.x = -Math.PI / 2;
-    apron.position.y = -0.7;
+    apron.position.y = -0.78; // underlay only — terrain carries the land now
     apron.receiveShadow = true;
     this.scene.add(apron);
 
@@ -675,9 +720,18 @@ export class PortalScene {
       map: slab.map, bumpMap: slab.bump, bumpScale: 0.1,
       roughnessMap: slab.rough, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.4,
     });
-    const forecourt = new THREE.Mesh(new THREE.PlaneGeometry(18, 60), foreMat);
-    forecourt.rotation.x = -Math.PI / 2;
-    forecourt.position.set(0, 0.055, 18);
+    const foreGeo = new THREE.PlaneGeometry(18, 60, 20, 56);
+    foreGeo.rotateX(-Math.PI / 2);
+    {
+      const fp = foreGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let vi = 0; vi < fp.count; vi++) {
+        const wx = fp.getX(vi); const wz = fp.getZ(vi) + 18;
+        fp.setY(vi, Math.max(0.055, this.surfaceHeight(wx, wz, 1) + 0.045));
+      }
+      foreGeo.computeVertexNormals();
+    }
+    const forecourt = new THREE.Mesh(foreGeo, foreMat);
+    forecourt.position.set(0, 0, 18);
     forecourt.receiveShadow = true;
     this.scene.add(forecourt);
 
@@ -711,7 +765,236 @@ export class PortalScene {
     threshold.castShadow = true; threshold.receiveShadow = true;
     this.scene.add(threshold);
 
-    this.loadPhotoMaterials(topMat, underMat, this.apronMat);
+    // ---- Natural terrain (M15): rolling land flattened at the site,
+    // rising to a hill rim; vertex-colour grass/earth mosaic.
+    {
+      const terrGeo = new THREE.PlaneGeometry(560, 560, 100, 100);
+      terrGeo.rotateX(-Math.PI / 2);
+      const tp = terrGeo.getAttribute('position') as THREE.BufferAttribute;
+      const tCols = new Float32Array(tp.count * 3);
+      const cGrass = new THREE.Color('#6f7f57'); const cDry = new THREE.Color('#9c9478');
+      const cEarth = new THREE.Color('#877b67'); const cHill = new THREE.Color('#5f7160');
+      const cTmp = new THREE.Color();
+      for (let vi = 0; vi < tp.count; vi++) {
+        const wx = tp.getX(vi); const wz = tp.getZ(vi) - 30;
+        const h = this.terrainHeight(wx, wz);
+        tp.setY(vi, h);
+        const n = 0.5 + 0.5 * Math.sin(wx * 0.09 + wz * 0.05) * Math.sin(wx * 0.027 - wz * 0.041 + 2.0);
+        cTmp.lerpColors(cGrass, cDry, n);
+        const siteD = Math.hypot(Math.max(Math.abs(wx) - 30, 0), wz > 55 ? wz - 55 : (wz < -50 ? -50 - wz : 0));
+        const siteF = smooth((siteD - 4) / 36);
+        cTmp.lerp(cEarth, (1 - siteF) * 0.55);
+        if (h > 4) cTmp.lerp(cHill, Math.min(1, (h - 4) / 14) * 0.6);
+        tCols[vi * 3] = cTmp.r; tCols[vi * 3 + 1] = cTmp.g; tCols[vi * 3 + 2] = cTmp.b;
+      }
+      terrGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
+      terrGeo.computeVertexNormals();
+      const terrBump = under.bump.clone(); terrBump.repeat.set(56, 56); terrBump.needsUpdate = true;
+      const terrain = new THREE.Mesh(terrGeo, new THREE.MeshStandardMaterial({
+        vertexColors: true, bumpMap: terrBump, bumpScale: 0.12, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.25,
+      }));
+      terrain.position.set(0, 0, -30);
+      terrain.receiveShadow = true;
+      this.scene.add(terrain);
+    }
+
+    // Composed vegetation: a few distinctive trees framing the roof,
+    // shrub clusters where planting meets the terraces/foundations, and
+    // instanced grass with a subtle wind sway. Deterministic scatter.
+    {
+      const rand = mulberry32(777);
+      const dummy = new THREE.Object3D();
+      const cGreen = new THREE.Color();
+      const treePts: [number, number, number][] = [
+        [19, 22, 1.5], [-20, 34, 1.25], [21, -6, 1.1], [-21, -16, 1.35], [19, -30, 1.2],
+        [-26, -40, 1.4], [26, 34, 1.0], [-34, -62, 1.6], [34, -78, 1.5], [-18, -96, 1.3],
+      ];
+      const trunkGeo = new THREE.CylinderGeometry(0.13, 0.3, 3.4, 7);
+      trunkGeo.translate(0, 1.7, 0);
+      const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), roughness: 1.0 }), treePts.length);
+      const canopyGeo = new THREE.IcosahedronGeometry(1.7, 1);
+      const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.3 }), treePts.length * 3);
+      const blobs: [number, number, number][] = [[0, 4.7, 0], [1.25, 3.9, 0.45], [-1.15, 4.05, -0.35]];
+      let ci = 0;
+      treePts.forEach(([tx, tz, ts], ti) => {
+        const ty = this.terrainHeight(tx, tz) - 0.05;
+        dummy.position.set(tx, ty, tz);
+        dummy.rotation.set((rand() - 0.5) * 0.08, rand() * Math.PI, (rand() - 0.5) * 0.08);
+        dummy.scale.set(ts, ts, ts); dummy.updateMatrix();
+        trunks.setMatrixAt(ti, dummy.matrix);
+        for (const [ox, oy, oz] of blobs) {
+          dummy.position.set(tx + ox * ts, ty + oy * ts, tz + oz * ts);
+          dummy.rotation.set(rand() * 0.6, rand() * Math.PI, rand() * 0.6);
+          dummy.scale.set(ts * (1.25 + rand() * 0.3), ts * 0.82, ts * (1.25 + rand() * 0.3));
+          dummy.updateMatrix();
+          canopies.setMatrixAt(ci, dummy.matrix);
+          cGreen.setHSL(0.26 + rand() * 0.04, 0.32 + rand() * 0.15, 0.3 + rand() * 0.12);
+          canopies.setColorAt(ci, cGreen);
+          ci++;
+        }
+      });
+      trunks.castShadow = true; canopies.castShadow = true; canopies.receiveShadow = true;
+      trunks.instanceMatrix.needsUpdate = true; canopies.instanceMatrix.needsUpdate = true;
+      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+      this.scene.add(trunks, canopies);
+
+      const shrubs = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(0.55, 1),
+        new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.25 }),
+        44,
+      );
+      for (let i = 0; i < 44; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const sx = side * (21.5 + rand() * 3);
+        const sz = 26 - i * 1.45 + (rand() - 0.5) * 2;
+        dummy.position.set(sx, this.terrainHeight(sx, sz) + 0.18, sz);
+        dummy.rotation.set(0, rand() * Math.PI, 0);
+        const ss = 0.8 + rand() * 1.1;
+        dummy.scale.set(ss, ss * 0.62, ss); dummy.updateMatrix();
+        shrubs.setMatrixAt(i, dummy.matrix);
+        cGreen.setHSL(0.27 + rand() * 0.03, 0.35, 0.26 + rand() * 0.1);
+        shrubs.setColorAt(i, cGreen);
+      }
+      shrubs.instanceMatrix.needsUpdate = true;
+      if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
+      shrubs.receiveShadow = true;
+      this.scene.add(shrubs);
+
+      const grassGeo = new THREE.ConeGeometry(0.17, 0.55, 5);
+      grassGeo.translate(0, 0.27, 0);
+      const grassMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.2 });
+      grassMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWindTime = this.windUniform;
+        shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\ntransformed.x += sin(uWindTime * 1.4 + instanceMatrix[3][0] * 0.35 + instanceMatrix[3][2] * 0.27) * 0.045 * smoothstep(0.0, 0.55, transformed.y);',
+        );
+      };
+      const grassMax = this.isMobile ? 900 : 2200;
+      const grass = new THREE.InstancedMesh(grassGeo, grassMat, grassMax);
+      let placed = 0; let attempts = 0;
+      while (placed < grassMax && attempts < grassMax * 5) {
+        attempts++;
+        const gx = -48 + rand() * 96; const gz = -85 + rand() * 145;
+        if (Math.abs(gx) < 16.5 && gz > -112 && gz < 48) continue;
+        if (Math.abs(gx) < 11 && gz > -16) continue;
+        dummy.position.set(gx, this.terrainHeight(gx, gz) - 0.02, gz);
+        dummy.rotation.set(0, rand() * Math.PI, (rand() - 0.5) * 0.25);
+        const gs = 0.7 + rand() * 1.1;
+        dummy.scale.set(gs, gs * (0.8 + rand() * 0.7), gs); dummy.updateMatrix();
+        grass.setMatrixAt(placed, dummy.matrix);
+        cGreen.setHSL(0.24 + rand() * 0.06, 0.38, 0.3 + rand() * 0.16);
+        grass.setColorAt(placed, cGreen);
+        placed++;
+      }
+      grass.count = placed;
+      grass.instanceMatrix.needsUpdate = true;
+      if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+      grass.receiveShadow = true;
+      this.scene.add(grass);
+    }
+
+    // ---- Monumental folded roof pavilion (M15): folded porcelain plate
+    // with real thickness (0.9 m), dark mineral underside, perimeter fascia,
+    // carried by two fin walls under the high left edge and two slender
+    // columns at the right — a cantilevered roof over the crossing.
+    {
+      const RX0 = -19; const RX1 = 15; const RZ0 = 2; const RZ1 = -30; const TH = 0.9;
+      const SEGX = 64; const SEGZ = 56;
+      const mkSurf = (yOff: number, flip: boolean) => {
+        const pos: number[] = []; const uv: number[] = []; const idx: number[] = [];
+        for (let j = 0; j <= SEGZ; j++) {
+          const z = RZ0 + ((RZ1 - RZ0) * j) / SEGZ;
+          for (let i = 0; i <= SEGX; i++) {
+            const x = RX0 + ((RX1 - RX0) * i) / SEGX;
+            pos.push(x, this.roofHeight(x, z) + yOff, z);
+            uv.push((x - RX0) * 0.15, -z * 0.15);
+          }
+        }
+        const W = SEGX + 1;
+        for (let j = 0; j < SEGZ; j++) for (let i = 0; i < SEGX; i++) {
+          const a = j * W + i; const b = a + 1; const c = a + W; const d = c + 1;
+          if (!flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(idx); g.computeVertexNormals();
+        return g;
+      };
+      const roofTop = new THREE.Mesh(mkSurf(0, false), roofTopMat);
+      roofTop.castShadow = true; roofTop.receiveShadow = true;
+      this.scene.add(roofTop);
+      const roofUnder = new THREE.Mesh(mkSurf(-TH, true), roofUnderMat);
+      roofUnder.receiveShadow = true;
+      this.scene.add(roofUnder);
+      // perimeter fascia: the visible 0.9 m edge thickness all round
+      const fPos: number[] = []; const fIdx: number[] = [];
+      const loopPts: [number, number][] = [];
+      for (let i = 0; i <= SEGX; i++) loopPts.push([RX0 + ((RX1 - RX0) * i) / SEGX, RZ0]);
+      for (let j = 1; j <= SEGZ; j++) loopPts.push([RX1, RZ0 + ((RZ1 - RZ0) * j) / SEGZ]);
+      for (let i = SEGX - 1; i >= 0; i--) loopPts.push([RX0 + ((RX1 - RX0) * i) / SEGX, RZ1]);
+      for (let j = SEGZ - 1; j >= 1; j--) loopPts.push([RX0, RZ0 + ((RZ1 - RZ0) * j) / SEGZ]);
+      for (const [lx, lz] of loopPts) {
+        const ty = this.roofHeight(lx, lz);
+        fPos.push(lx, ty, lz, lx, ty - TH, lz);
+      }
+      for (let k = 0; k < loopPts.length; k++) {
+        const k2 = (k + 1) % loopPts.length;
+        const a = k * 2; const b = a + 1; const c = k2 * 2; const d = c + 1;
+        fIdx.push(a, b, c, c, b, d);
+      }
+      const fGeo = new THREE.BufferGeometry();
+      fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
+      fGeo.setIndex(fIdx); fGeo.computeVertexNormals();
+      const fascia = new THREE.Mesh(fGeo, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#6f6a60'), bumpMap: stoneBump, bumpScale: 0.05,
+        roughness: 0.92, metalness: 0.0, envMapIntensity: 0.4, side: THREE.DoubleSide,
+      }));
+      fascia.castShadow = true; fascia.receiveShadow = true;
+      this.scene.add(fascia);
+      // supports: fin walls under the high left edge, slender columns right
+      for (const fz of [-6, -22]) {
+        const fx = -16.5; const fh2 = 0.45;
+        const fz0 = fz - 2.25; const fz1 = fz + 2.25; const fseg = 4;
+        const fp2: number[] = []; const fidx: number[] = [];
+        for (let k = 0; k <= fseg; k++) {
+          const z = fz0 + ((fz1 - fz0) * k) / fseg;
+          const top = this.roofHeight(fx, z) - TH + 0.25;
+          fp2.push(fx + fh2, -0.7, z, fx + fh2, top, z, fx - fh2, top, z, fx - fh2, -0.7, z);
+        }
+        for (let k = 0; k < fseg; k++) {
+          const a = k * 4; const b = a + 4;
+          fidx.push(a, b, a + 1, b, b + 1, a + 1);
+          fidx.push(a + 1, b + 1, a + 2, b + 1, b + 2, a + 2);
+          fidx.push(a + 2, b + 2, a + 3, b + 2, b + 3, a + 3);
+        }
+        const fgeo = new THREE.BufferGeometry();
+        fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fp2, 3));
+        fgeo.setIndex(fidx); fgeo.computeVertexNormals();
+        const fin = new THREE.Mesh(fgeo, stoneMat);
+        fin.castShadow = true; fin.receiveShadow = true;
+        this.scene.add(fin);
+        const fpl = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 5.2), stoneMat);
+        fpl.position.set(fx, -0.58, fz);
+        fpl.castShadow = true; fpl.receiveShadow = true;
+        this.scene.add(fpl);
+      }
+      for (const [cx2, cz2] of [[13.5, 0], [13.5, -27]] as [number, number][]) {
+        const topY = this.roofHeight(cx2, cz2) - TH;
+        const ch = topY + 0.2 + 0.7; // top embedded 0.2 into the slab
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, ch, 0.55), stoneMat);
+        col.position.set(cx2, -0.7 + ch / 2, cz2);
+        col.castShadow = true; col.receiveShadow = true;
+        this.scene.add(col);
+        const cpl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 1.4), stoneMat);
+        cpl.position.set(cx2, this.surfaceHeight(cx2, cz2, 1) + 0.08, cz2);
+        cpl.castShadow = true; cpl.receiveShadow = true;
+        this.scene.add(cpl);
+      }
+    }
+
+    this.loadPhotoMaterials(topMat, underMat, this.apronMat, roofTopMat, roofUnderMat);
 
     // garment moments — anchored in valleys / on creases of the surface
     const defs: [number, number][] = [
@@ -755,67 +1038,6 @@ export class PortalScene {
       this.contactShadows.push(m);
       this.scene.add(m);
     });
-
-    // Load-bearing spine under the canopy: a longitudinal fin wall whose
-    // top is embedded in the sheet underside, landing on a plinth. This is
-    // how the high left canopy is carried — one coherent structural idea,
-    // aligned with the Fold's own geometry, no random supports.
-    {
-      const spineX = -8.2; const sh = 0.3;
-      const rows: number[] = [];
-      for (let z = -4; z >= -24; z -= 2) rows.push(z);
-      const posArr: number[] = []; const idx: number[] = [];
-      for (const z of rows) {
-        const top = this.surfaceHeight(spineX, z, 1) + 0.3;
-        posArr.push(spineX + sh, -0.7, z, spineX + sh, top, z, spineX - sh, top, z, spineX - sh, -0.7, z);
-      }
-      for (let r = 0; r < rows.length - 1; r++) {
-        const a = r * 4; const b = a + 4;
-        idx.push(a, b, a + 1, b, b + 1, a + 1);
-        idx.push(a + 1, b + 1, a + 2, b + 1, b + 2, a + 2);
-        idx.push(a + 2, b + 2, a + 3, b + 2, b + 3, a + 3);
-      }
-      const sg = new THREE.BufferGeometry();
-      sg.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
-      sg.setIndex(idx); sg.computeVertexNormals();
-      const spine = new THREE.Mesh(sg, stoneMat);
-      spine.castShadow = true; spine.receiveShadow = true;
-      this.scene.add(spine);
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 20.5), stoneMat);
-      plinth.position.set(spineX, -0.6, -14);
-      plinth.castShadow = true; plinth.receiveShadow = true;
-      this.scene.add(plinth);
-    }
-    // Stiffening rib tucked under the canopy lip, following the diagonal
-    // where the surface turns overhead — the edge condition made physical.
-    {
-      const rows: number[] = [];
-      for (let z = -8; z >= -23; z -= 2.5) rows.push(z);
-      const posArr: number[] = []; const idx: number[] = [];
-      for (const z of rows) {
-        const sD = -z;
-        const edge = -1.2 - clamp01((sD - 4) / 16) * 2.2;
-        const cx = edge - 0.2;
-        const xr = cx + 0.75; const xl = cx - 0.75;
-        const tr = this.surfaceHeight(xr, z, 1) + 0.25;
-        const tl = this.surfaceHeight(xl, z, 1) + 0.25;
-        const br = this.surfaceHeight(xr, z, 1) - 0.55;
-        const bl = this.surfaceHeight(xl, z, 1) - 0.55;
-        posArr.push(xr, tr, z, xr, br, z, xl, bl, z, xl, tl, z);
-      }
-      for (let r = 0; r < rows.length - 1; r++) {
-        const a = r * 4; const b = a + 4;
-        idx.push(a, b, a + 1, b, b + 1, a + 1);
-        idx.push(a + 1, b + 1, a + 2, b + 1, b + 2, a + 2);
-        idx.push(a + 2, b + 2, a + 3, b + 2, b + 3, a + 3);
-      }
-      const rg = new THREE.BufferGeometry();
-      rg.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
-      rg.setIndex(idx); rg.computeVertexNormals();
-      const rib = new THREE.Mesh(rg, stoneMat);
-      rib.castShadow = true; rib.receiveShadow = true;
-      this.scene.add(rib);
-    }
 
     // architectural recess for the Discovery garment: a dark mineral liner
     // draped onto the slope at the anchor, so the photograph rises out of
@@ -878,7 +1100,7 @@ export class PortalScene {
    * set renders first, so nothing waits. (Environment stays the shared
    * procedural sky — see createSkyTexture.)
    */
-  private loadPhotoMaterials(topMat: THREE.MeshStandardMaterial, underMat: THREE.MeshStandardMaterial, apronMat?: THREE.MeshStandardMaterial) {
+  private loadPhotoMaterials(topMat: THREE.MeshStandardMaterial, underMat: THREE.MeshStandardMaterial, apronMat?: THREE.MeshStandardMaterial, roofTopMat?: THREE.MeshStandardMaterial, roofUnderMat?: THREE.MeshStandardMaterial) {
     const loader = new THREE.TextureLoader();
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const load = (url: string, srgb: boolean, apply: (t: THREE.Texture) => void, repeat = 1) => {
@@ -917,6 +1139,8 @@ export class PortalScene {
     swap(topMat, tex('porcelain-albedo'), tex('porcelain-normal'), tex('porcelain-rough'), [0.55, 0.22], false);
     swap(underMat, tex('underside-albedo'), tex('underside-normal'), tex('underside-rough'), [0.6, 0.32], true, 1, '#a9a49a', true);
     if (apronMat) swap(apronMat, tex('porcelain-albedo'), '', tex('porcelain-rough'), [0, 0], false, 56, '#e8e2d4');
+    if (roofTopMat) swap(roofTopMat, tex('porcelain-albedo'), tex('porcelain-normal'), tex('porcelain-rough'), [0.4, 0.18], false);
+    if (roofUnderMat) swap(roofUnderMat, tex('underside-albedo'), tex('underside-normal'), tex('underside-rough'), [0.5, 0.25], true, 1, '#a9a49a');
     // Environment remains the shared procedural sky above: the sourced HDRI
     // is a snowy shoreline panorama — acceptable as unseen IBL, wrong as this
     // place's visible sky. Unity of sky and light wins (Milestone 14).
@@ -1092,10 +1316,10 @@ export class PortalScene {
     // foreground), crossing (right of the lip, looking up-left at the rib and
     // spine), garment three-quarter (first niche framed inside its valley).
     this.journeyKeys = [
-      { u: 0, pos: V(-4.6, 4.3, startZ + 4), look: V(1.6, 1.9, -30) },
-      { u: this.uPre * 0.45, pos: V(-2.4, 3.1, lerp(startZ + 4, baseZ, 0.44)), look: V(0.9, 2.6, -14) },
-      { u: this.uPre, pos: V(-1.3, 2.4, baseZ), look: V(0.8, 2.9, -4) },
-      { u: (this.uPre + this.uCross) / 2, pos: V(1.5, 2.15, (baseZ - 8) / 2), look: V(-1.8, 3.1, -19) },
+      { u: 0, pos: V(-9.5, 6.8, startZ + 16), look: V(2.5, 4.2, -26) },
+      { u: this.uPre * 0.45, pos: V(-5.2, 4.4, lerp(startZ + 16, baseZ, 0.45)), look: V(1.2, 3.4, -16) },
+      { u: this.uPre, pos: V(-1.6, 2.7, baseZ), look: V(0.6, 3.2, -5) },
+      { u: (this.uPre + this.uCross) / 2, pos: V(1.5, 2.15, (baseZ - 8) / 2), look: V(-2.2, 3.6, -20) },
       { u: this.uCross, pos: V(0.7, 2.05, -8), look: V(-2.6, 2.2, -36) },
       worldPt(0.18, -1.1, 2.0, -2.9, 2.1, 17),
       worldPt(0.38, -0.7, 2.05, -1.0, 2.3, 18),
@@ -1300,6 +1524,7 @@ export class PortalScene {
     const nowMs = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastTime) / 1000));
     this.lastTime = nowMs;
+    this.windUniform.value = nowMs / 1000;
 
     // frame-rate independent pointer smoothing (was a fixed per-frame
     // factor, so 120Hz displays reacted twice as fast as 60Hz)
