@@ -353,7 +353,7 @@ export class PortalScene {
 
     // photographic sky: gradient dome melting into the fog horizon + sun glow
     const skyC = document.createElement('canvas');
-    skyC.width = 64; skyC.height = 512;
+    skyC.width = 256; skyC.height = 512;
     const sg2 = skyC.getContext('2d')!;
     const sgrad = sg2.createLinearGradient(0, 0, 0, 512);
     sgrad.addColorStop(0, '#f7f2e8');
@@ -362,7 +362,28 @@ export class PortalScene {
     sgrad.addColorStop(0.6, '#c9c0aa');
     sgrad.addColorStop(1, '#8d8676');
     sg2.fillStyle = sgrad;
-    sg2.fillRect(0, 0, 64, 512);
+    sg2.fillRect(0, 0, 256, 512);
+    // faint distant stratocumulus bands — atmosphere, not decoration
+    const skyRand = mulberry32(2027);
+    for (let i = 0; i < 16; i++) {
+      const cy = 36 + skyRand() * 280;
+      const cw = 50 + skyRand() * 170;
+      const ch = 5 + skyRand() * 15;
+      const col: string = skyRand() > 0.45 ? '#ffffff' : '#8d8676';
+      const cx0 = skyRand() * 256;
+      sg2.save();
+      sg2.globalAlpha = 0.03 + skyRand() * 0.045;
+      sg2.fillStyle = col;
+      sg2.shadowColor = col;
+      sg2.shadowBlur = 22;
+      for (const ox of [-256, 0, 256]) {
+        sg2.beginPath();
+        sg2.ellipse(cx0 + ox, cy, cw, ch, 0, 0, Math.PI * 2);
+        sg2.fill();
+      }
+      sg2.restore();
+    }
+    sg2.globalAlpha = 1;
     const skyTex2 = new THREE.CanvasTexture(skyC);
     skyTex2.colorSpace = THREE.SRGBColorSpace;
     this.skyMat = new THREE.MeshBasicMaterial({ map: skyTex2, side: THREE.BackSide, fog: false, depthWrite: false });
@@ -497,7 +518,7 @@ export class PortalScene {
       const x = latX(i);
       const z = latZ(j);
       positions.push(x, 0, z);
-      uvs.push((x + HW) * 0.2, -z * 0.2 - yOff * 0.2);
+      uvs.push((x + HW) * 0.15, -z * 0.15 - yOff * 0.15);
       colors.push(1, 1, 1);
       vLatArr.push(j * (NX + 1) + i);
       vOffArr.push(yOff);
@@ -571,8 +592,6 @@ export class PortalScene {
     });
     const edgeMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#6e695f'),
-      bumpMap: porc.bump,
-      bumpScale: 0.08,
       roughness: 0.92,
       metalness: 0.0,
       envMapIntensity: 0.45,
@@ -732,9 +751,10 @@ export class PortalScene {
         if (mirrorToRecess && this.recessMat) { this.recessMat.roughnessMap = t; this.recessMat.needsUpdate = true; }
       }, repeat);
     };
-    swap(topMat, '/textures/porcelain-albedo.jpg', '/textures/porcelain-normal.jpg', '/textures/porcelain-rough.jpg', [0.55, 0.22], false);
-    swap(underMat, '/textures/underside-albedo.jpg', '/textures/underside-normal.jpg', '/textures/underside-rough.jpg', [0.6, 0.32], true, 1, '#a9a49a', true);
-    if (apronMat) swap(apronMat, '/textures/porcelain-albedo.jpg', '', '/textures/porcelain-rough.jpg', [0, 0], false, 56, '#e8e2d4');
+    const tex = (n: string) => `/textures/${n}${this.isMobile ? '-512' : ''}.jpg`;
+    swap(topMat, tex('porcelain-albedo'), tex('porcelain-normal'), tex('porcelain-rough'), [0.55, 0.22], false);
+    swap(underMat, tex('underside-albedo'), tex('underside-normal'), tex('underside-rough'), [0.6, 0.32], true, 1, '#a9a49a', true);
+    if (apronMat) swap(apronMat, tex('porcelain-albedo'), '', tex('porcelain-rough'), [0, 0], false, 56, '#e8e2d4');
     try {
       new RGBELoader().load('/textures/sky.hdr', (hdr) => {
         if (this.disposed) { hdr.dispose(); return; }
@@ -820,6 +840,29 @@ export class PortalScene {
       pos.needsUpdate = true;
       col.needsUpdate = true;
       geo.computeVertexNormals();
+      // The sheet is non-indexed, so computeVertexNormals yields flat
+      // per-triangle facets — visible banding on a sculptural surface.
+      // Replace sheet normals with analytic heightfield normals; skirt
+      // (foundation wall) vertices keep their true face normals.
+      const nor = geo.getAttribute('normal') as THREE.BufferAttribute;
+      const ex = (2 * HW) / NX;
+      const ez = Math.abs(zF - zB) / NZ;
+      if (this.vOff) {
+        for (let v = 0; v < nor.count; v++) {
+          if (this.vOff[v] !== 0) continue;
+          const li = this.vLat[v];
+          const i = li % W;
+          const j = Math.floor(li / W);
+          const dx = H[j * W + Math.min(NX, i + 1)] - H[j * W + Math.max(0, i - 1)];
+          const dz = H[Math.min(NZ, j + 1) * W + i] - H[Math.max(0, j - 1) * W + i];
+          let nx = -dx / (2 * ex);
+          let nz = -dz / (2 * ez);
+          let ny = 1;
+          const inv = 1 / Math.hypot(nx, ny, nz);
+          nor.setXYZ(v, nx * inv, ny * inv, nz * inv);
+        }
+        nor.needsUpdate = true;
+      }
     };
     const f0 = makeFields(0);
     const f1 = makeFields(1);
@@ -960,7 +1003,7 @@ export class PortalScene {
     this.scene.environmentIntensity = lerp(0.16, 0.5, open);
     this.hemiLight.intensity = lerp(0.09, 0.22, open);
     this.fillLight.intensity = lerp(0.05, 0.28, open);
-    this.keyLight.intensity = lerp(2.25, 2.65, open);
+    this.keyLight.intensity = lerp(2.1, 2.35, open);
     this.worldLight.intensity = lerp(10, 0, open);
     // one fixed sun direction for the whole journey; the shadow frustum
     // travels with a target ahead of the visitor, the direction never does
@@ -977,13 +1020,13 @@ export class PortalScene {
     if (this.scene.fog) {
       const fog = this.scene.fog as THREE.FogExp2;
       fog.color.copy(this.tmpColor);
-      fog.density = lerp(0.0075, 0.023, open);
+      fog.density = lerp(0.006, 0.017, open);
     }
     if (this.skyMat) {
       const dim = 1 - shade * 0.94;
       this.skyMat.color.setRGB(dim, dim, dim);
     }
-    this.renderer.toneMappingExposure = lerp(0.98, 1.04, open);
+    this.renderer.toneMappingExposure = lerp(0.97, 1.0, open);
     if (this.apronMat) this.apronMat.color.lerpColors(APRON_SHADE, APRON_LIGHT, open);
   }
 

@@ -15,3 +15,5 @@ recorded here for provenance.
   derivation as above.
 - `sky.hdr` — "752 HDRI Skies" pure-sky HDRI (1k), CC0, sourced from the
   three.js repository examples (https://github.com/mrdoob/three.js).
+- `*-512.jpg` — 512px downscales of the sets above, served to mobile
+  devices (Milestone 13).

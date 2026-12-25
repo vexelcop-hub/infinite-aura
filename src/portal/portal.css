@@ -637,7 +637,7 @@
     inset 0 0 0 1px rgba(234, 232, 225, 0.16),
     inset 0 1px 0 rgba(255, 255, 255, 0.10),
     inset 0 -18px 32px rgba(0, 0, 0, 0.18),
-    16px 24px 44px rgba(0, 0, 0, 0.42);
+    -14px 22px 44px rgba(0, 0, 0, 0.42);
 }
 .garment-vitrine__imgwrap img {
   filter: contrast(1.03) saturate(0.96) brightness(1.005);
@@ -684,7 +684,7 @@
     inset 0 0 0 1px rgba(234, 232, 225, 0.18),
     inset 0 0 44px rgba(0, 0, 0, 0.22),
     0 0 calc(var(--att, 0) * 46px) rgba(255, 214, 150, 0.18),
-    16px 24px 44px rgba(0, 0, 0, 0.45);
+    -14px 22px 44px rgba(0, 0, 0, 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {

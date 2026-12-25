@@ -25,6 +25,22 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 13 — The Natural World: Photographic Authenticity
+
+Evidence-led corrections only (no browser was available for visual
+judgement, so every change follows a diagnosed cause): sheet normals
+are now analytic heightfield normals instead of flat per-triangle
+facets from the non-indexed geometry; texture tile enlarged (0.20→0.15
+UV scale) so the motif repeats less often along the journey; the
+foundation-wall bump map (stretched vertically over tall walls) is
+removed; the sky gains faint stratocumulus banding over a horizon that
+melts into the fog colour; open-air fog thinned (0.023→0.017) and sun/
+exposure pulled back (2.65→2.35, exposure ≤1.0) to protect highlight
+roll-off on the porcelain; garment aperture shadows now fall away from
+the sun's actual direction; and mobile loads 512px variants of the PBR
+sets (~170KB instead of ~1.6MB). THE FOLD, the M12 garment presentation
+and all commerce systems are preserved.
+
 ## Milestone 12 — The Art of Discovery: Photographic Realism + Fashion Presentation
 
 Garment presentation is rebuilt as photographs mounted in the Fold:
