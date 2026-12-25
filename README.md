@@ -25,6 +25,31 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 23 — The Cinematic Experience
+
+A coherence pass over the M22 world: landscape as one geographical place,
+vegetation habits varied, sky/fog shade relationship tightened. No camera,
+route, placement, copy or commerce changes — and with no browser in the build
+sandbox, no speculative composition changes either (brief §7): every change
+below is supported by source inspection or numerical replica, and the journey
+blocks are again byte-identical to baseline (hash-verified: route keys,
+splines, `surfaceHeight`, `roofHeight`, `terrainHeight`, fold setup, cluster
+planting and grass placement rules).
+
+- **Three grass tuft structures** (star, fan, dense) share the placement rules
+  and wind material — the sward stops reading as one stencil.
+- **Rock outcrops now form geology**: satellite shards cluster around main
+  stones (140 mains + 204 satellites, exact replica: zero corridor violations,
+  worst-case still half-buried, per-variant counts within capacity).
+- **Canopy rhythm varies per branch**: 2–3 blobs at jittered stations instead
+  of a fixed three-blob ladder (capacity-safe by construction).
+- **Sky/fog coherence under shade**: the dome now dims to 28% under the roof
+  (was 45%), stepping with the fog instead of glowing against it at exits.
+
+Verification: lint/build pass, preview HTTP 200. **Visual verification remains
+incomplete** — no browser tooling in the sandbox (rechecked); desktop/mobile
+views were not rendered, and nothing here is claimed as seen.
+
 ## Milestone 22 — Cinematic Worldcraft
 
 A focused refinement pass on the M21 world — vegetation character, geological

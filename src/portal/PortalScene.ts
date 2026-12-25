@@ -1003,8 +1003,9 @@ export class PortalScene {
           const bm2 = rand() < 0.5 ? 0 : 1;
           branchMeshes[bm2].setMatrixAt(branchCounts[bm2]++, dummy.matrix);
           dummy.quaternion.identity();
-          for (let q = 0; q < 3; q++) {
-            const along = blen * [0.5, 0.78, 1.0][q];
+          const nq = 2 + Math.floor(rand() * 2);
+          for (let q = 0; q < nq; q++) {
+            const along = blen * [0.45, 0.72, 1.0][q] * (0.92 + rand() * 0.16);
             dummy.position.set(
               start.x + dir.x * along + (rand() - 0.5) * 0.7 * ts,
               start.y + dir.y * along + (rand() - 0.5) * 0.4 * ts,
@@ -1067,20 +1068,38 @@ export class PortalScene {
       shrubs.frustumCulled = false;
       this.scene.add(shrubs);
 
-      const grassGeo = (() => {
+      // Milestone 23: three genuinely different tuft habits — the original
+      // 5-blade star, a flat 3-blade fan, and a dense 7-blade tuft — so the
+      // sward reads as growth, not one stencil repeated 2,200 times.
+      const mkTuft = (blades: { dx: number; dz: number; gw: number; gh: number; lean: number }[]) => {
         const gp: number[] = [];
-        for (let b = 0; b < 5; b++) {
-          const ang = (b / 5) * Math.PI * 2 + b * 0.7;
-          const dx = Math.cos(ang); const dz = Math.sin(ang);
-          const px = -dz; const pz = dx;
-          const gw = 0.075; const gh = 0.3 + (b % 3) * 0.05; const lean = 0.2 + (b % 2) * 0.09;
-          gp.push(px * gw, 0, pz * gw, -px * gw, 0, -pz * gw, dx * lean, gh, dz * lean);
+        for (const bl of blades) {
+          const px = -bl.dz; const pz = bl.dx;
+          gp.push(px * bl.gw, 0, pz * bl.gw, -px * bl.gw, 0, -pz * bl.gw, bl.dx * bl.lean, bl.gh, bl.dz * bl.lean);
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
         g.computeVertexNormals();
         return g;
-      })();
+      };
+      const tuftGeos = [
+        mkTuft(Array.from({ length: 5 }, (_, b) => {
+          const ang = (b / 5) * Math.PI * 2 + b * 0.7;
+          return { dx: Math.cos(ang), dz: Math.sin(ang), gw: 0.075, gh: 0.3 + (b % 3) * 0.05, lean: 0.2 + (b % 2) * 0.09 };
+        })),
+        mkTuft([
+          { dx: Math.cos(-0.62), dz: Math.sin(-0.62), gw: 0.08, gh: 0.32, lean: 0.26 },
+          { dx: 1, dz: 0, gw: 0.085, gh: 0.4, lean: 0.12 },
+          { dx: Math.cos(0.58), dz: Math.sin(0.58), gw: 0.08, gh: 0.35, lean: 0.24 },
+        ]),
+        mkTuft([
+          { dx: 0, dz: -1, gw: 0.055, gh: 0.46, lean: 0.05 },
+          ...Array.from({ length: 6 }, (_, b) => {
+            const ang = (b / 6) * Math.PI * 2 + 0.4;
+            return { dx: Math.cos(ang), dz: Math.sin(ang), gw: 0.055, gh: 0.26 + (b % 3) * 0.04, lean: 0.2 + (b % 2) * 0.05 };
+          }),
+        ]),
+      ];
       const grassMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.2, side: THREE.DoubleSide });
       grassMat.onBeforeCompile = (shader) => {
         shader.uniforms.uWindTime = this.windUniform;
@@ -1090,7 +1109,8 @@ export class PortalScene {
         );
       };
       const grassMax = this.isMobile ? 900 : 2200;
-      const grass = new THREE.InstancedMesh(grassGeo, grassMat, grassMax);
+      const grassMeshes = tuftGeos.map((g) => new THREE.InstancedMesh(g, grassMat, grassMax));
+      const grassCounts = [0, 0, 0];
       let placed = 0; let attempts = 0;
       while (placed < grassMax && attempts < grassMax * 6) {
         attempts++;
@@ -1109,17 +1129,21 @@ export class PortalScene {
         dummy.rotation.set(0, rand() * Math.PI, (rand() - 0.5) * 0.25);
         dummy.scale.set(0.75 + rand() * 1.0, 0.7 + rand() * 0.8, 0.75 + rand() * 1.0);
         dummy.updateMatrix();
-        grass.setMatrixAt(placed, dummy.matrix);
+        const gm2 = Math.floor(rand() * 3);
+        grassMeshes[gm2].setMatrixAt(grassCounts[gm2], dummy.matrix);
         cGreen.setHSL(0.24 + rand() * 0.06, 0.38, 0.3 + rand() * 0.16);
-        grass.setColorAt(placed, cGreen);
+        grassMeshes[gm2].setColorAt(grassCounts[gm2], cGreen);
+        grassCounts[gm2]++;
         placed++;
       }
-      grass.count = placed;
-      grass.instanceMatrix.needsUpdate = true;
-      if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
-      grass.receiveShadow = true;
-      grass.frustumCulled = false;
-      this.scene.add(grass);
+      grassMeshes.forEach((m, mi) => {
+        m.count = grassCounts[mi];
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+      });
+      this.scene.add(...grassMeshes);
     }
 
     // ---- Milestone 22: scattered rock outcrops — geological anchors
@@ -1143,8 +1167,8 @@ export class PortalScene {
       const rockBump = under.bump.clone(); rockBump.repeat.set(3, 3); rockBump.needsUpdate = true;
       const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.98, metalness: 0.0, bumpMap: rockBump, bumpScale: 0.1, envMapIntensity: 0.3, flatShading: true });
       const rockMeshes = [
-        new THREE.InstancedMesh(mkRockGeo(11.3), rockMat, 170),
-        new THREE.InstancedMesh(mkRockGeo(47.9), rockMat, 170),
+        new THREE.InstancedMesh(mkRockGeo(11.3), rockMat, 260),
+        new THREE.InstancedMesh(mkRockGeo(47.9), rockMat, 260),
       ];
       const rockCounts = [0, 0];
       const rockRand = mulberry32(20240);
@@ -1152,7 +1176,8 @@ export class PortalScene {
       const cRock = new THREE.Color();
       const rockMax = this.isMobile ? 70 : 140;
       let rAttempts = 0;
-      while (rockCounts[0] + rockCounts[1] < rockMax && rAttempts < rockMax * 10) {
+      let placedMains = 0;
+      while (placedMains < rockMax && rAttempts < rockMax * 10) {
         rAttempts++;
         let rx = -95 + rockRand() * 190;
         let rz = -175 + rockRand() * 245;
@@ -1175,6 +1200,28 @@ export class PortalScene {
         cRock.setHSL(0.09 + rockRand() * 0.03, 0.08 + rockRand() * 0.1, 0.3 + rockRand() * 0.18);
         rockMeshes[rm].setColorAt(rockCounts[rm], cRock);
         rockCounts[rm]++;
+        placedMains++;
+        // Milestone 23: outcrop satellites — clustered shards around a main
+        // stone read as one geological formation, not scattered pebbles.
+        if (rockRand() < 0.45) {
+          const nSat = 2 + Math.floor(rockRand() * 3);
+          for (let sIdx = 0; sIdx < nSat; sIdx++) {
+            const sx2 = rx + (rockRand() - 0.5) * 2.4 * sc;
+            const sz2 = rz + (rockRand() - 0.5) * 2.4 * sc;
+            if (Math.abs(sx2) < 16.5 && sz2 > -112 && sz2 < 48) continue;
+            const ssc = sc * (0.35 + rockRand() * 0.3);
+            const srm = rockRand() < 0.5 ? 0 : 1;
+            if (rockCounts[srm] >= 260) continue;
+            rDummy.position.set(sx2, this.terrainHeight(sx2, sz2) + ssc * 0.3, sz2);
+            rDummy.rotation.set(rockRand() * 0.6, rockRand() * Math.PI * 2, rockRand() * 0.6);
+            rDummy.scale.set(ssc * (0.8 + rockRand() * 0.6), ssc * (0.6 + rockRand() * 0.5), ssc * (0.8 + rockRand() * 0.6));
+            rDummy.updateMatrix();
+            rockMeshes[srm].setMatrixAt(rockCounts[srm], rDummy.matrix);
+            cRock.setHSL(0.09 + rockRand() * 0.03, 0.08 + rockRand() * 0.1, 0.3 + rockRand() * 0.18);
+            rockMeshes[srm].setColorAt(rockCounts[srm], cRock);
+            rockCounts[srm]++;
+          }
+        }
       }
       rockMeshes.forEach((m, mi) => {
         m.count = rockCounts[mi];
@@ -1932,7 +1979,7 @@ export class PortalScene {
     this.tmpColor.copy(PORCELAIN).lerp(DARK_BG, shade);
     (this.scene.background as THREE.Color).copy(this.tmpColor);
     if (this.skyMat) {
-      const dim = 1 - shade * 0.55;
+      const dim = 1 - shade * 0.72;
       this.skyMat.color.setRGB(dim, dim, dim);
     }
     this.renderer.toneMappingExposure = lerp(0.97, 1.0, open);
