@@ -25,6 +25,40 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 22 — Cinematic Worldcraft
+
+A focused refinement pass on the M21 world — vegetation character, geological
+detail and cinematic natural light. The M19 journey, M20 brand layer, campaign
+imagery, placements and commerce are untouched; the route keys, splines,
+`surfaceHeight`, `roofHeight`, `terrainHeight` and the M21 cluster planting are
+byte-identical to the baseline (hash-verified), so camera composition is
+preserved by construction rather than re-tuned blind.
+
+- **Vegetation with individual character** — three bent/leaning trunk variants
+  with per-instance bark tint (branch origins follow the bent trunk top
+  exactly), a kinked branch variant alongside the straight one, five canopy
+  geometry variants with smooth lump-plus-grain displacement replacing the
+  hash spikes, and a lifted foliage colour/env response so canopies transmit
+  light instead of crushing. The 60 M21 background trees now rotate through
+  four silhouettes; the sixteen framing trees keep the rich variant.
+- **Geological detail** — 140 instanced rock outcrops (70 on mobile), two
+  displaced variants, slope-screened and half-buried (replica-verified worst
+  case still buried), clustered along the terrace lines and hill foot. Desktop
+  terrain resolution rises 160² → 192² over the same analytic heights; mobile
+  stays 128².
+- **Cinematic natural light** — sun lowered 44.5° → 38.3° for raking modelling
+  across folds and land (the PMREM environment sun card moved in exact
+  proportion, so visible light and environment still agree); fog now melts
+  toward the sky's horizon tone instead of porcelain cream; the sky canvas
+  gains a cooler zenith whisper separating sky from horizon melt; key light
+  softened a touch and the shade floor lifted for underside detail.
+
+Verification: lint and production build pass; preview serves HTTP 200 for the
+app, textures and imagery. **Visual verification is incomplete** — no browser
+exists in the build sandbox (checked again this milestone), so desktop/mobile
+rendered views could not be captured. Structural and numerical checks above
+are proven; how the world *looks* still awaits a human viewing pass.
+
 ## Milestone 21 — The Art of Natural Realism
 
 A realism pass over the M19 world, not a rebuild. The journey, campaign imagery,

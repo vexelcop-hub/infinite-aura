@@ -23,7 +23,8 @@ const APRON_SHADE = new THREE.Color('#8f8a80');
 const APRON_Y = -0.74;
 /** Fixed physical sun direction: the key light keeps this offset from its
  *  target for the whole journey, so shadows never sweep arbitrarily. */
-const SUN_OFFSET = new THREE.Vector3(13, 21, 17);
+const SUN_OFFSET = new THREE.Vector3(14, 18, 18);
+const HORIZON_FOG = new THREE.Color('#d9d0ba');
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -344,7 +345,7 @@ export class PortalScene {
         new THREE.PlaneGeometry(16, 16),
         new THREE.MeshBasicMaterial({ map: dotTexture(), color: sunCol, transparent: true, depthWrite: false }),
       );
-      sunCard.position.set(16.5, 26.6, 21.5); // SUN_OFFSET direction — env sun and shadow sun agree
+      sunCard.position.set(17.7, 22.8, 22.8); // SUN_OFFSET × 1.27 — env sun and shadow sun agree
       sunCard.lookAt(0, 0, 0);
       envScene.add(sunCard);
       this.scene.environment = pmrem.fromScene(envScene, 0.06).texture;
@@ -494,8 +495,8 @@ export class PortalScene {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d')!;
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#f4efe3'); g.addColorStop(0.42, '#eae3d3');
-    g.addColorStop(0.54, '#e2d9c4'); g.addColorStop(0.62, '#cabd9f'); g.addColorStop(1, '#8d8676');
+    g.addColorStop(0, '#eef0ea'); g.addColorStop(0.42, '#eae3d3');
+    g.addColorStop(0.54, '#e0d7bf'); g.addColorStop(0.62, '#c9bb9c'); g.addColorStop(1, '#8d8676');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     const rand = mulberry32(2027);
     for (let i = 0; i < 30; i++) {
@@ -809,7 +810,7 @@ export class PortalScene {
     // ---- Natural terrain (M15): rolling land flattened at the site,
     // rising to a hill rim; vertex-colour grass/earth mosaic.
     {
-      const terrGeo = new THREE.PlaneGeometry(560, 560, this.isMobile ? 128 : 160, this.isMobile ? 128 : 160);
+      const terrGeo = new THREE.PlaneGeometry(560, 560, this.isMobile ? 128 : 192, this.isMobile ? 128 : 192);
       terrGeo.rotateX(-Math.PI / 2);
       const tp = terrGeo.getAttribute('position') as THREE.BufferAttribute;
       const tCols = new Float32Array(tp.count * 3);
@@ -901,13 +902,47 @@ export class PortalScene {
           }
         }
       }
-      const trunkGeo = new THREE.CylinderGeometry(0.09, 0.32, 3.6, 7);
-      trunkGeo.translate(0, 1.8, 0);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), roughness: 1.0 });
-      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePts.length);
+      // Milestone 22: individually grown character — three bent/leaning
+      // trunk variants with per-instance bark tint, plus a kinked branch
+      // variant, replacing the single straight trunk/branch templates.
+      const TRUNK_BENDS: [number, number][] = [[0.38, -0.14], [-0.22, 0.42], [0.08, 0.1]];
+      const mkTrunkGeo = (bendX: number, bendZ: number, topR: number) => {
+        const g = new THREE.CylinderGeometry(topR, 0.32, 3.6, 7);
+        g.translate(0, 1.8, 0);
+        const tp = g.getAttribute('position') as THREE.BufferAttribute;
+        for (let vi = 0; vi < tp.count; vi++) {
+          const yy = tp.getY(vi) / 3.6;
+          const f = yy * yy;
+          tp.setX(vi, tp.getX(vi) + bendX * f);
+          tp.setZ(vi, tp.getZ(vi) + bendZ * f);
+        }
+        g.computeVertexNormals();
+        return g;
+      };
+      const trunkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffffff'), roughness: 1.0 });
+      const branchMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#574b3e'), roughness: 1.0 });
+      const trunkMeshes = [
+        new THREE.InstancedMesh(mkTrunkGeo(TRUNK_BENDS[0][0], TRUNK_BENDS[0][1], 0.09), trunkMat, treePts.length),
+        new THREE.InstancedMesh(mkTrunkGeo(TRUNK_BENDS[1][0], TRUNK_BENDS[1][1], 0.11), trunkMat, treePts.length),
+        new THREE.InstancedMesh(mkTrunkGeo(TRUNK_BENDS[2][0], TRUNK_BENDS[2][1], 0.08), trunkMat, treePts.length),
+      ];
+      const trunkCounts = [0, 0, 0];
       const branchGeo = new THREE.CylinderGeometry(0.035, 0.09, 1, 6);
       branchGeo.translate(0, 0.5, 0);
-      const branches = new THREE.InstancedMesh(branchGeo, trunkMat, treePts.length * 4);
+      const branchGeoB = branchGeo.clone();
+      {
+        const bp = branchGeoB.getAttribute('position') as THREE.BufferAttribute;
+        for (let vi = 0; vi < bp.count; vi++) {
+          const by = bp.getY(vi);
+          if (by > 0.45) bp.setX(vi, bp.getX(vi) + (by - 0.45) * 0.4);
+        }
+        branchGeoB.computeVertexNormals();
+      }
+      const branchMeshes = [
+        new THREE.InstancedMesh(branchGeo, branchMat, treePts.length * 4),
+        new THREE.InstancedMesh(branchGeoB, branchMat, treePts.length * 4),
+      ];
+      const branchCounts = [0, 0];
       // Milestone 21: three displaced-canopy variants (different seeds and
       // squash) so no two trees repeat a silhouette. The original sixteen
       // keep the rich detail-2 canopy on desktop; background planting uses
@@ -919,29 +954,41 @@ export class PortalScene {
         for (let vi = 0; vi < cp.count; vi++) {
           vv.set(cp.getX(vi), cp.getY(vi), cp.getZ(vi)).normalize();
           const sr = Math.sin(vv.x * 12.9898 + vv.y * 78.233 + vv.z * 37.719 + seed) * 43758.5453;
-          const rr = 1.5 * (0.8 + (sr - Math.floor(sr)) * 0.4);
+          const grain = 0.94 + (sr - Math.floor(sr)) * 0.12;
+          const lump = 0.9 + 0.2 * Math.sin(vv.x * 3.4 + seed) * Math.sin(vv.y * 2.9 + seed * 2.1) + 0.11 * Math.sin(vv.z * 5.3 - seed);
+          const rr = 1.5 * lump * grain;
           cp.setXYZ(vi, vv.x * rr, vv.y * rr * squash, vv.z * rr);
         }
         g.computeVertexNormals();
         return g;
       };
-      const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.3 });
+      const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1.0, flatShading: true, envMapIntensity: 0.42 });
       const canopyMeshes = [
         new THREE.InstancedMesh(mkCanopyGeo(0, this.isMobile ? 1 : 2, 0.82), canopyMat, treePts.length * 12),
         new THREE.InstancedMesh(mkCanopyGeo(37.7, 1, 0.74), canopyMat, treePts.length * 12),
         new THREE.InstancedMesh(mkCanopyGeo(91.3, 1, 0.9), canopyMat, treePts.length * 12),
+        new THREE.InstancedMesh(mkCanopyGeo(55.2, 1, 0.68), canopyMat, treePts.length * 12),
+        new THREE.InstancedMesh(mkCanopyGeo(123.9, 1, 0.84), canopyMat, treePts.length * 12),
       ];
-      const canopyCounts = [0, 0, 0];
-      let bi = 0;
+      const canopyCounts = [0, 0, 0, 0, 0];
       treePts.forEach(([tx, tz, ts], ti) => {
         const inSheet = Math.abs(tx) < 15 && tz < 48 && tz > -112;
         const ty = inSheet ? this.surfaceHeight(tx, tz, 1) - 0.08 : this.terrainHeight(tx, tz) - 0.05;
-        const cm = ti < 16 ? 0 : 1 + (ti % 2);
+        const cm = ti < 16 ? 0 : 1 + (ti % 4);
         const thick = 0.8 + rand() * 0.7; const hVar = 0.85 + rand() * 0.45;
         dummy.position.set(tx, ty, tz);
         dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI, (rand() - 0.5) * 0.1);
         dummy.scale.set(ts * thick, ts * hVar, ts * thick); dummy.updateMatrix();
-        trunks.setMatrixAt(ti, dummy.matrix);
+        const tm = ti % 3;
+        trunkMeshes[tm].setMatrixAt(trunkCounts[tm], dummy.matrix);
+        cGreen.setHSL(0.08 + rand() * 0.02, 0.24 + rand() * 0.1, 0.27 + rand() * 0.11);
+        trunkMeshes[tm].setColorAt(trunkCounts[tm], cGreen);
+        trunkCounts[tm]++;
+        // branch origins follow the bent trunk top (instance Y-rotation applied)
+        const tBend = TRUNK_BENDS[tm];
+        const trunkRY = dummy.rotation.y;
+        const bOffX = (tBend[0] * Math.cos(trunkRY) + tBend[1] * Math.sin(trunkRY)) * ts * thick;
+        const bOffZ = (-tBend[0] * Math.sin(trunkRY) + tBend[1] * Math.cos(trunkRY)) * ts * thick;
         const topY = ty + 3.3 * ts * hVar;
         const nb = 2 + Math.floor(rand() * 3);
         for (let b = 0; b < nb; b++) {
@@ -949,11 +996,12 @@ export class PortalScene {
           const tilt = 0.55 + rand() * 0.45;
           const dir = new THREE.Vector3(Math.cos(az) * Math.sin(tilt), Math.cos(tilt), Math.sin(az) * Math.sin(tilt)).normalize();
           const blen = (1.7 + rand() * 0.9) * ts;
-          const start = new THREE.Vector3(tx + (rand() - 0.5) * 0.2, topY - rand() * 0.7 * ts, tz + (rand() - 0.5) * 0.2);
+          const start = new THREE.Vector3(tx + bOffX + (rand() - 0.5) * 0.2, topY - rand() * 0.7 * ts, tz + bOffZ + (rand() - 0.5) * 0.2);
           dummy.position.copy(start);
           dummy.quaternion.setFromUnitVectors(upV, dir);
           dummy.scale.set(thick, blen, thick); dummy.updateMatrix();
-          branches.setMatrixAt(bi++, dummy.matrix);
+          const bm2 = rand() < 0.5 ? 0 : 1;
+          branchMeshes[bm2].setMatrixAt(branchCounts[bm2]++, dummy.matrix);
           dummy.quaternion.identity();
           for (let q = 0; q < 3; q++) {
             const along = blen * [0.5, 0.78, 1.0][q];
@@ -967,22 +1015,28 @@ export class PortalScene {
             dummy.scale.set(cs * (1.1 + rand() * 0.5), cs * (0.62 + rand() * 0.3), cs * (1.1 + rand() * 0.5));
             dummy.updateMatrix();
             canopyMeshes[cm].setMatrixAt(canopyCounts[cm], dummy.matrix);
-            cGreen.setHSL(0.24 + rand() * 0.06, 0.3 + rand() * 0.16, 0.24 + q * 0.045 + rand() * 0.13);
+            cGreen.setHSL(0.24 + rand() * 0.06, 0.3 + rand() * 0.16, 0.27 + q * 0.05 + rand() * 0.14);
             canopyMeshes[cm].setColorAt(canopyCounts[cm], cGreen);
             canopyCounts[cm]++;
           }
         }
       });
-      branches.count = bi;
-      trunks.castShadow = true; branches.castShadow = true;
-      trunks.frustumCulled = false; branches.frustumCulled = false;
-      for (const m of [trunks, branches, ...canopyMeshes]) m.instanceMatrix.needsUpdate = true;
+      trunkMeshes.forEach((m, mi) => {
+        m.count = trunkCounts[mi];
+        m.castShadow = true; m.frustumCulled = false;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      });
+      branchMeshes.forEach((m, mi) => {
+        m.count = branchCounts[mi];
+        m.castShadow = true; m.frustumCulled = false;
+      });
+      for (const m of [...trunkMeshes, ...branchMeshes, ...canopyMeshes]) m.instanceMatrix.needsUpdate = true;
       canopyMeshes.forEach((m, mi) => {
         m.count = canopyCounts[mi];
         m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       });
-      this.scene.add(trunks, branches, ...canopyMeshes);
+      this.scene.add(...trunkMeshes, ...branchMeshes, ...canopyMeshes);
 
       const shrubCenters: [number, number][] = [[-22, 20], [23, 6], [-22, -24], [18, -38], [-19, -58], [22, -70], [-23, -84]];
       const shrubs = new THREE.InstancedMesh(
@@ -1066,6 +1120,69 @@ export class PortalScene {
       grass.receiveShadow = true;
       grass.frustumCulled = false;
       this.scene.add(grass);
+    }
+
+    // ---- Milestone 22: scattered rock outcrops — geological anchors
+    // tying vegetation and terraces to the land. Two displaced variants,
+    // mostly pebbles with occasional boulders, slope-screened, half-buried,
+    // grey-brown per-instance tint. Own seeded stream (deterministic).
+    {
+      const mkRockGeo = (seed: number) => {
+        const g = new THREE.IcosahedronGeometry(1, 1);
+        const rp = g.getAttribute('position') as THREE.BufferAttribute;
+        const rv = new THREE.Vector3();
+        for (let vi = 0; vi < rp.count; vi++) {
+          rv.set(rp.getX(vi), rp.getY(vi), rp.getZ(vi)).normalize();
+          const sr = Math.sin(rv.x * 12.9898 + rv.y * 78.233 + rv.z * 37.719 + seed) * 43758.5453;
+          const rr = 0.82 + (sr - Math.floor(sr)) * 0.38;
+          rp.setXYZ(vi, rv.x * rr, rv.y * rr * 0.68, rv.z * rr);
+        }
+        g.computeVertexNormals();
+        return g;
+      };
+      const rockBump = under.bump.clone(); rockBump.repeat.set(3, 3); rockBump.needsUpdate = true;
+      const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.98, metalness: 0.0, bumpMap: rockBump, bumpScale: 0.1, envMapIntensity: 0.3, flatShading: true });
+      const rockMeshes = [
+        new THREE.InstancedMesh(mkRockGeo(11.3), rockMat, 170),
+        new THREE.InstancedMesh(mkRockGeo(47.9), rockMat, 170),
+      ];
+      const rockCounts = [0, 0];
+      const rockRand = mulberry32(20240);
+      const rDummy = new THREE.Object3D();
+      const cRock = new THREE.Color();
+      const rockMax = this.isMobile ? 70 : 140;
+      let rAttempts = 0;
+      while (rockCounts[0] + rockCounts[1] < rockMax && rAttempts < rockMax * 10) {
+        rAttempts++;
+        let rx = -95 + rockRand() * 190;
+        let rz = -175 + rockRand() * 245;
+        if (rAttempts % 3 === 0) { // cluster along the terrace lines
+          const side = rockRand() < 0.5 ? -24.3 : 24.3;
+          rx = side + (rockRand() - 0.5) * 10;
+          rz = -60 + rockRand() * 120;
+        }
+        if (Math.abs(rx) < 16.5 && rz > -112 && rz < 48) continue; // never on the sheet
+        const rise = Math.abs(this.terrainHeight(rx + 1.2, rz) - this.terrainHeight(rx - 1.2, rz))
+          + Math.abs(this.terrainHeight(rx, rz + 1.2) - this.terrainHeight(rx, rz - 1.2));
+        if (rise > 3.2) continue;
+        const sc = 0.35 + Math.pow(rockRand(), 2.2) * 1.9; // mostly pebbles, occasional boulder
+        const rm = rockRand() < 0.5 ? 0 : 1;
+        rDummy.position.set(rx, this.terrainHeight(rx, rz) + sc * 0.3, rz);
+        rDummy.rotation.set(rockRand() * 0.6, rockRand() * Math.PI * 2, rockRand() * 0.6);
+        rDummy.scale.set(sc * (0.8 + rockRand() * 0.6), sc * (0.6 + rockRand() * 0.5), sc * (0.8 + rockRand() * 0.6));
+        rDummy.updateMatrix();
+        rockMeshes[rm].setMatrixAt(rockCounts[rm], rDummy.matrix);
+        cRock.setHSL(0.09 + rockRand() * 0.03, 0.08 + rockRand() * 0.1, 0.3 + rockRand() * 0.18);
+        rockMeshes[rm].setColorAt(rockCounts[rm], cRock);
+        rockCounts[rm]++;
+      }
+      rockMeshes.forEach((m, mi) => {
+        m.count = rockCounts[mi];
+        m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      });
+      this.scene.add(...rockMeshes);
     }
 
     // ---- Monumental folded roof pavilion (M15): folded porcelain plate
@@ -1791,10 +1908,10 @@ export class PortalScene {
     const valley = smooth((edgeMax - 3.2) / 5) * clamp01((sD - 20) / 12);
     const shade = Math.min(1, Math.max(canopy, valley * 0.85));
     const open = 1 - shade;
-    this.scene.environmentIntensity = lerp(0.32, 0.55, open);
+    this.scene.environmentIntensity = lerp(0.36, 0.55, open);
     this.hemiLight.intensity = lerp(0.2, 0.24, open);
     this.fillLight.intensity = lerp(0.11, 0.15, open);
-    this.keyLight.intensity = lerp(1.75, 2.28, open);
+    this.keyLight.intensity = lerp(1.7, 2.15, open);
     // one fixed sun direction for the whole journey; the shadow frustum
     // travels with a target ahead of the visitor, the direction never does
     this.tmpTarget.copy(this.journeyPos).lerp(this.journeyLook, 0.38);
@@ -1803,14 +1920,17 @@ export class PortalScene {
     this.keyLight.target.position.copy(this.tmpTarget);
     this.keyLight.position.copy(this.tmpTarget).add(SUN_OFFSET);
     this.keyLight.target.updateMatrixWorld();
-    this.tmpColor.copy(PORCELAIN).lerp(DARK_BG, shade);
-    (this.scene.background as THREE.Color).copy(this.tmpColor);
+    // Fog melts toward the sky's horizon tone — distance stays atmospheric
+    // without washing cream over the hills (Milestone 22).
+    this.tmpColor.copy(HORIZON_FOG).lerp(DARK_BG, shade);
     if (this.scene.fog) {
       const fog = this.scene.fog as THREE.Fog;
       fog.color.copy(this.tmpColor);
       fog.near = lerp(55, 75, open);
       fog.far = lerp(300, 360, open);
     }
+    this.tmpColor.copy(PORCELAIN).lerp(DARK_BG, shade);
+    (this.scene.background as THREE.Color).copy(this.tmpColor);
     if (this.skyMat) {
       const dim = 1 - shade * 0.55;
       this.skyMat.color.setRGB(dim, dim, dim);
