@@ -794,34 +794,37 @@ export class PortalScene {
     }
     this.crossing = t;
     const e = smooth(t);
+    // travel keeps a walker's near-constant velocity; the eased curve is
+    // only a whisper on top of linear motion, never a launched tween
+    const ce = lerp(t, e, 0.3);
 
     const baseZ = this.isMobile ? 17.5 : 13.5;
-    this.camera.position.set(lerp(0, 0.3, e), lerp(2.6, 2.1, e), lerp(baseZ, -8, e));
-    this.lookTarget.set(lerp(0, 0.5, e), lerp(3.2, 2.3, e), lerp(0, -40, e));
-    this.camera.fov = lerp(this.isMobile ? 54 : 44, 57, e);
+    this.camera.position.set(lerp(0, 0.3, ce), lerp(2.6, 2.1, ce), lerp(baseZ, -8, ce));
+    this.lookTarget.set(lerp(0, 0.5, ce), lerp(3.2, 2.3, ce), lerp(0, -40, ce));
+    this.camera.fov = lerp(this.isMobile ? 54 : 44, this.isMobile ? 56 : 46, e);
     this.camera.updateProjectionMatrix();
 
-    const bg = PORCELAIN.clone().lerp(DARK_BG, e);
+    const bg = PORCELAIN.clone().lerp(DARK_BG, ce);
     (this.scene.background as THREE.Color).copy(bg);
     if (this.scene.fog) {
       (this.scene.fog as THREE.FogExp2).color.copy(bg);
-      (this.scene.fog as THREE.FogExp2).density = lerp(0.02, 0.015, e);
+      (this.scene.fog as THREE.FogExp2).density = lerp(0.02, 0.015, ce);
     }
     // the sun sweeps across the fold as you pass beneath it
-    this.keyLight.position.set(lerp(9, -5, e), lerp(14, 10, e), lerp(11, -22, e));
-    this.keyLight.target.position.set(0, 1, lerp(-6, -20, e));
-    this.keyLight.intensity = lerp(2.6, 1.25, e);
+    this.keyLight.position.set(lerp(9, -5, ce), lerp(14, 10, ce), lerp(11, -22, ce));
+    this.keyLight.target.position.set(0, 1, lerp(-6, -20, ce));
+    this.keyLight.intensity = lerp(2.6, 1.25, ce);
     this.worldLight.intensity = lerp(0, 26, smooth(clamp01((t - 0.45) / 0.55)));
     // exposure adapts as the eyes cross from porcelain glare to the dark side
-    this.renderer.toneMappingExposure = lerp(1.02, 0.94, e);
+    this.renderer.toneMappingExposure = lerp(1.02, 0.94, ce);
     // the sky itself dims as you pass beneath the fold
     if (this.skyMat) {
-      const dim = 1 - e * 0.985;
+      const dim = 1 - ce * 0.985;
       this.skyMat.color.setRGB(dim, dim, dim);
     }
-    if (this.sunSprite) (this.sunSprite.material as THREE.SpriteMaterial).opacity = 0.32 * (1 - e);
+    if (this.sunSprite) (this.sunSprite.material as THREE.SpriteMaterial).opacity = 0.32 * (1 - ce);
     // the surrounding ground falls dark with the interior
-    if (this.apronMat) this.apronMat.color.lerpColors(APRON_LIGHT, APRON_DARK, e);
+    if (this.apronMat) this.apronMat.color.lerpColors(APRON_LIGHT, APRON_DARK, ce);
     this.worldBase = this.camera.position.clone();
   }
 
@@ -832,13 +835,21 @@ export class PortalScene {
     const p = this.worldProgress;
     const e = smooth(p);
     this.camera.position.z = lerp(-8, -93, e);
-    this.camera.position.y = 2.15 + Math.sin(p * Math.PI * 3) * 0.4 + Math.sin(p * Math.PI) * 0.45 + (1 - smooth(clamp01(p / 0.1))) * 0.55;
+    this.camera.position.y = 2.15 + Math.sin(p * Math.PI * 3) * 0.4 + Math.sin(p * Math.PI) * 0.45 + Math.sin(clamp01(p / 0.12) * Math.PI) * 0.4;
     this.camera.position.x = Math.sin(p * Math.PI * 2) * 0.85;
     this.lookTarget.set(
       Math.sin(p * Math.PI * 2 + 0.6) * 1.5,
       2.3 + Math.cos(p * Math.PI * 2) * 0.45,
       this.camera.position.z - 14,
     );
+    // seamless hand-off from the crossing's final frame — no snap at the seam
+    if (p < 0.05) {
+      const s = smooth(clamp01(p / 0.05));
+      this.camera.position.x = lerp(0.3, this.camera.position.x, s);
+      this.lookTarget.x = lerp(0.5, this.lookTarget.x, s);
+      this.lookTarget.y = lerp(2.3, this.lookTarget.y, s);
+      this.lookTarget.z = lerp(this.camera.position.z - 32, this.lookTarget.z, s);
+    }
     // sun continues its arc — light direction is part of the story
     this.keyLight.position.set(lerp(-5, 9, smooth(clamp01((p - 0.45) / 0.55))), 11 - p * 3, lerp(-22, -88, e));
     this.keyLight.target.position.set(0, 1, this.camera.position.z - 6);
@@ -970,11 +981,6 @@ export class PortalScene {
     }
 
     this.camera.lookAt(this.lookTarget);
-    // passing beneath the fold rolls the horizon a few degrees — you feel it
-    if (this.crossing > 0 && this.crossing < 1) {
-      this.camera.rotateZ(Math.sin(this.crossing * Math.PI) * 0.07);
-    }
-
     // free gaze inside the world: the pointer steers the look,
     // scroll still owns the travel (fine pointers only; touch keeps the calm path)
     if (this.crossing >= 1 && this.finePointer) {

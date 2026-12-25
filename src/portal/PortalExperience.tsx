@@ -38,12 +38,9 @@ export function PortalExperience() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
-  const preludeSpacerRef = useRef<HTMLDivElement>(null);
   const portalEnterRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<PortalScene | null>(null);
-  const crossTweenRef = useRef<gsap.core.Tween | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
-  const skipBtnRef = useRef<HTMLButtonElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const arrivalUiRef = useRef<HTMLDivElement>(null);
   const garmentRefs = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -52,6 +49,11 @@ export function PortalExperience() {
   const soundOnRef = useRef(false);
   const [destination, setDestination] = useState('02 · The Passage');
   const destRef = useRef('02 · The Passage');
+  const phaseRef = useRef<Phase>('loading');
+  const applyPhase = useCallback((p: Phase) => {
+    phaseRef.current = p;
+    setPhase(p);
+  }, []);
 
   const [phase, setPhase] = useState<Phase>('loading');
   const [reducedMotion] = useState(
@@ -130,7 +132,7 @@ export function PortalExperience() {
     let scene: PortalScene | null = null;
     try {
       scene = new PortalScene(canvasRef.current, {
-        onReady: () => setPhase((p) => (p === 'loading' ? 'arrival' : p)),
+        onReady: () => { if (phaseRef.current === 'loading') applyPhase('arrival'); },
       });
       sceneRef.current = scene;
       // Project garment vitrines into their 3D alcoves every frame (direct
@@ -169,7 +171,7 @@ export function PortalExperience() {
       });
     } catch {
       setWebglFailed(true);
-      setPhase('arrival');
+      applyPhase('arrival');
       return;
     }
 
@@ -187,126 +189,15 @@ export function PortalExperience() {
     };
   }, [useFallback]);
 
-  // ------------------------------------------------------------ prelude journey (arrival scroll)
+  // ------------------------------------------------------------ the one journey (plain → crossing → chamber)
+  // A single scroll owns the whole entrance. Approaching the plain,
+  // passing beneath the fold, and standing in the chamber are one
+  // continuous travel — the visitor's own scrolling is the locomotion,
+  // so there is no button handoff and no watched animation.
   useEffect(() => {
-    if (phase !== 'arrival' || useFallback) return;
+    if (useFallback) return;
     let lenis: Lenis | null = null;
     let ctx: gsap.Context | undefined;
-    const raf = requestAnimationFrame(() => {
-      try {
-        lenis = new Lenis({ duration: 1.15, smoothWheel: true, touchMultiplier: 1.4 });
-        lenisRef.current = lenis;
-        lenis.on('scroll', ScrollTrigger.update);
-        const tick = (time: number) => lenis?.raf(time * 1000);
-        gsap.ticker.add(tick);
-        gsap.ticker.lagSmoothing(0);
-        (lenis as unknown as { __tick?: (t: number) => void }).__tick = tick;
-      } catch { lenis = null; }
-      ctx = gsap.context(() => {
-        gsap.set(['.prelude-beat--one', '.prelude-beat--two', '.portal-enter'], { opacity: 0, y: 26 });
-        const tl = gsap.timeline({
-          defaults: { ease: 'none' },
-          scrollTrigger: {
-            trigger: preludeSpacerRef.current,
-            start: 'top top',
-            end: 'bottom bottom',
-            scrub: 0.5,
-            onUpdate: (self) => {
-              sceneRef.current?.setPrelude(self.progress);
-              if (portalEnterRef.current) {
-                const on = self.progress > 0.8;
-                portalEnterRef.current.style.pointerEvents = on ? 'auto' : 'none';
-                portalEnterRef.current.style.visibility = on ? 'visible' : 'hidden';
-              }
-            },
-          },
-        });
-        tl.to('.prelude-hint', { opacity: 0, duration: 0.07 }, 0)
-          .to('.arrival-title-wrap', { opacity: 0, y: -30, duration: 0.16 }, 0.02)
-          .to('.prelude-beat--one', { opacity: 1, y: 0, duration: 0.14 }, 0.2)
-          .to('.prelude-beat--one', { opacity: 0, y: -24, duration: 0.12 }, 0.42)
-          .to('.prelude-beat--two', { opacity: 1, y: 0, duration: 0.14 }, 0.5)
-          .to('.prelude-beat--two', { opacity: 0, y: -24, duration: 0.1 }, 0.72)
-          .to('.prelude-skip', { opacity: 0, duration: 0.08 }, 0.74)
-          .to('.portal-enter', { opacity: 1, y: 0, duration: 0.14 }, 0.82);
-        sceneRef.current?.setPrelude(0);
-      }, rootRef);
-      ScrollTrigger.refresh();
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      ctx?.revert();
-      if (lenis) {
-        const tick = (lenis as unknown as { __tick?: (t: number) => void }).__tick;
-        if (tick) gsap.ticker.remove(tick);
-        lenis.destroy();
-        if (lenisRef.current === lenis) lenisRef.current = null;
-      }
-    };
-  }, [phase, useFallback]);
-
-  const skipJourney = useCallback(() => {
-    const target = preludeSpacerRef.current
-      ? preludeSpacerRef.current.offsetTop + preludeSpacerRef.current.offsetHeight - window.innerHeight
-      : 0;
-    if (lenisRef.current) lenisRef.current.scrollTo(target, { duration: 1.4 });
-    else window.scrollTo({ top: target, behavior: 'smooth' });
-  }, []);
-
-  // ------------------------------------------------------------ crossing
-  const enterWorld = useCallback(() => {
-    crossTweenRef.current = null;
-    window.scrollTo(0, 0);
-    setPhase('world');
-  }, []);
-
-  const skipCrossing = useCallback(() => {
-    if (crossTweenRef.current) {
-      crossTweenRef.current.kill();
-      crossTweenRef.current = null;
-    }
-    sceneRef.current?.applyCrossing(1);
-    enterWorld();
-  }, [enterWorld]);
-
-  const startCrossing = useCallback(() => {
-    if (phase !== 'arrival') return;
-    if (useFallback) {
-      enterWorld();
-      return;
-    }
-    setPhase('crossing');
-    requestAnimationFrame(() => skipBtnRef.current?.focus());
-
-    const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
-    const state = { t: 0 };
-    crossTweenRef.current = gsap.to(state, {
-      t: 1,
-      duration: isMobile ? 2.6 : 3.4,
-      ease: 'power2.inOut',
-      onUpdate: () => {
-        sceneRef.current?.applyCrossing(state.t);
-        if (progressRef.current) progressRef.current.style.transform = `scaleX(${state.t})`;
-      },
-      onComplete: () => enterWorld(),
-    });
-
-    if (arrivalUiRef.current) {
-      gsap.to(arrivalUiRef.current, {
-        opacity: 0,
-        y: -18,
-        duration: 0.7,
-        ease: 'power2.out',
-      });
-    }
-  }, [phase, useFallback, enterWorld]);
-
-  // ------------------------------------------------------------ world scroll journey
-  useEffect(() => {
-    if (phase !== 'world' || useFallback) return;
-    let lenis: Lenis | null = null;
-    let ctx: gsap.Context | undefined;
-
     const raf = requestAnimationFrame(() => {
       try {
         lenis = new Lenis({ duration: 1.15, smoothWheel: true, touchMultiplier: 1.4 });
@@ -320,40 +211,70 @@ export function PortalExperience() {
         lenis = null;
       }
 
+      const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+      const seg0 = journeySegments();
+      const fPre = seg0.pre / seg0.total;
+      const fCrEnd = (seg0.pre + seg0.cr) / seg0.total;
+      const P = (x: number) => x * fPre;
+
+      let inCross = false;
+      const route = (y: number) => {
+        const sc = sceneRef.current;
+        if (!sc) return;
+        const seg = journeySegments();
+        if (y < seg.pre) {
+          if (inCross) {
+            sc.applyCrossing(0);
+            inCross = false;
+          }
+          sc.setPrelude(clamp01(y / seg.pre));
+          if (phaseRef.current !== 'arrival') applyPhase('arrival');
+        } else if (y < seg.pre + seg.cr) {
+          const t = clamp01((y - seg.pre) / seg.cr);
+          sc.setPrelude(1);
+          sc.applyCrossing(t);
+          inCross = true;
+          if (progressRef.current) progressRef.current.style.transform = `scaleX(${t})`;
+          if (phaseRef.current !== 'crossing') applyPhase('crossing');
+        } else {
+          inCross = false;
+          const p = clamp01((y - seg.pre - seg.cr) / seg.wo);
+          sc.setWorldProgress(p);
+          if (phaseRef.current !== 'world') applyPhase('world');
+          const d = destinationAt(p);
+          if (d !== destRef.current) {
+            destRef.current = d;
+            setDestination(d);
+          }
+        }
+      };
+
       ctx = gsap.context(() => {
-        // Two typographic beats only — the world does the talking.
-        const ch1 = '.chapter--one';
-        const ch2 = '.chapter--two';
-        const ch3 = '.chapter--three';
-        const hint = '.scroll-hint';
-        gsap.set([ch2, ch3], { opacity: 0, y: 70 });
+        gsap.set(['.prelude-beat--one', '.prelude-beat--two'], { opacity: 0, y: 26 });
         const tl = gsap.timeline({
           defaults: { ease: 'none' },
           scrollTrigger: {
             trigger: spacerRef.current,
             start: 'top top',
             end: 'bottom bottom',
-            scrub: 0.6,
-            onUpdate: (self) => {
-              sceneRef.current?.setWorldProgress(self.progress);
-              const d = destinationAt(self.progress);
-              if (d !== destRef.current) {
-                destRef.current = d;
-                setDestination(d);
-              }
-            },
+            scrub: 0.5,
+            onUpdate: (self) => route(self.scroll()),
           },
         });
-        tl.to(hint, { opacity: 0, duration: 0.06 }, 0)
-          .to(ch1, { opacity: 0, y: -60, duration: 0.16 }, 0.03)
-          .fromTo(ch2, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.14 }, 0.3)
-          .to(ch2, { opacity: 0, y: -40, duration: 0.12 }, 0.52)
-          .to(ch3, { opacity: 1, y: 0, duration: 0.2 }, 0.72);
-        sceneRef.current?.setWorldProgress(0);
+        // approach: the title falls away, two quiet beats pass, and the
+        // arrival chrome dissolves as the fold takes over overhead
+        tl.to('.arrival-title-wrap', { opacity: 0, y: -30, duration: 0.16 * fPre }, P(0.02))
+          .to('.prelude-beat--one', { opacity: 1, y: 0, duration: 0.14 * fPre }, P(0.2))
+          .to('.prelude-beat--one', { opacity: 0, y: -24, duration: 0.12 * fPre }, P(0.42))
+          .to('.prelude-beat--two', { opacity: 1, y: 0, duration: 0.14 * fPre }, P(0.5))
+          .to('.prelude-beat--two', { opacity: 0, y: -24, duration: 0.1 * fPre }, P(0.72))
+          .to('.prelude-skip', { opacity: 0, duration: 0.08 * fPre }, P(0.88))
+          .to('.prelude-hint', { opacity: 0, duration: 0.04 }, fPre + 0.015)
+          .to(['.arrival-top', '.arrival-bottom', '.arrival-corner'], { opacity: 0, y: -12, duration: (fCrEnd - fPre) * 0.45 }, fPre + 0.02);
+        route(window.scrollY);
       }, rootRef);
       ScrollTrigger.refresh();
     });
-
     return () => {
       cancelAnimationFrame(raf);
       ctx?.revert();
@@ -361,27 +282,87 @@ export function PortalExperience() {
         const tick = (lenis as unknown as { __tick?: (t: number) => void }).__tick;
         if (tick) gsap.ticker.remove(tick);
         lenis.destroy();
-        lenisRef.current = null;
+        if (lenisRef.current === lenis) lenisRef.current = null;
       }
+    };
+  }, [useFallback]);
+
+  // chamber typography — created only when the world is entered, scrubbed
+  // over the final segment of the same scroll
+  useEffect(() => {
+    if (phase !== 'world' || useFallback) return;
+    let ctx: gsap.Context | undefined;
+    const raf = requestAnimationFrame(() => {
+      ctx = gsap.context(() => {
+        const ch2 = '.chapter--two';
+        const ch3 = '.chapter--three';
+        const hint = '.scroll-hint';
+        gsap.set([ch2, ch3], { autoAlpha: 0, y: 70 });
+        gsap.timeline({
+          defaults: { ease: 'none' },
+          scrollTrigger: {
+            trigger: spacerRef.current,
+            start: () => {
+              const seg = journeySegments();
+              return seg.pre + seg.cr;
+            },
+            end: 'bottom bottom',
+            scrub: 0.6,
+          },
+        })
+          .to(hint, { autoAlpha: 0, duration: 0.06 }, 0)
+          .fromTo(ch2, { autoAlpha: 0, y: 40 }, { autoAlpha: 1, y: 0, duration: 0.14 }, 0.3)
+          .to(ch2, { autoAlpha: 0, y: -40, duration: 0.12 }, 0.52)
+          .to(ch3, { autoAlpha: 1, y: 0, duration: 0.2 }, 0.72);
+      }, rootRef);
+      ScrollTrigger.refresh();
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      ctx?.revert();
     };
   }, [phase, useFallback]);
 
-  const returnToPortal = useCallback(() => {
-    lenisRef.current?.scrollTo(0, { immediate: true });
-    window.scrollTo(0, 0);
-    sceneRef.current?.reset();
-    if (arrivalUiRef.current) gsap.set(arrivalUiRef.current, { opacity: 1, y: 0 });
-    setPhase('arrival');
-  }, []);
-
-  const jumpToJourney = useCallback((p: number) => {
-    const el = spacerRef.current;
-    if (!el) return;
-    const max = el.offsetHeight - window.innerHeight;
-    const y = el.offsetTop + p * Math.max(0, max);
+  const skipJourney = useCallback(() => {
+    const seg = journeySegments();
+    const y = seg.pre + seg.cr;
     if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.8 });
     else window.scrollTo({ top: y, behavior: 'smooth' });
   }, []);
+
+  const jumpToJourney = useCallback((p: number) => {
+    const seg = journeySegments();
+    const y = seg.pre + seg.cr + p * seg.wo;
+    if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.8 });
+    else window.scrollTo({ top: y, behavior: 'smooth' });
+  }, []);
+
+  // fallback only: without WebGL there is no scroll journey to walk,
+  // so the explicit button remains the way in (reduced-motion path)
+  const enterWorld = useCallback(() => {
+    window.scrollTo(0, 0);
+    applyPhase('world');
+  }, [applyPhase]);
+
+  const startCrossing = useCallback(() => {
+    enterWorld();
+  }, [enterWorld]);
+
+  const skipCrossing = useCallback(() => {
+    jumpToJourney(0);
+  }, [jumpToJourney]);
+
+  const returnToPortal = useCallback(() => {
+    if (useFallback) {
+      window.scrollTo(0, 0);
+      applyPhase('arrival');
+      return;
+    }
+    // scroll back through the chamber and the crossing — the routing
+    // unwinds every system in reverse, no reset snap
+    if (lenisRef.current) lenisRef.current.scrollTo(0, { duration: 2.4 });
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [useFallback, applyPhase]);
 
   const isWorld = phase === 'world';
 
@@ -456,51 +437,46 @@ export function PortalExperience() {
             </>
           )}
 
-          <div
-            className="portal-enter"
-            ref={portalEnterRef}
-            style={useFallback ? { opacity: 1 } : { opacity: 0, pointerEvents: 'none', visibility: 'hidden' }}
-          >
-            <p className="arrival-enter__hint">Enter the infinite</p>
-            <button
-              type="button"
-              className="enter-btn"
-              onClick={startCrossing}
-              disabled={phase === 'crossing'}
-              aria-label="Enter Infinite Aura — pass beneath the fold"
-            >
-              <span>Enter</span>
-              <ArrowRight size={20} aria-hidden />
-            </button>
-            <a className="arrival-skip" href="#/shop">
-              Skip to shopping <ArrowRight size={13} aria-hidden />
-            </a>
-          </div>
+          {useFallback ? (
+            <div className="portal-enter" ref={portalEnterRef}>
+              <p className="arrival-enter__hint">Enter the infinite</p>
+              <button
+                type="button"
+                className="enter-btn"
+                onClick={startCrossing}
+                aria-label="Enter Infinite Aura — pass beneath the fold"
+              >
+                <span>Enter</span>
+                <ArrowRight size={20} aria-hidden />
+              </button>
+              <a className="arrival-skip" href="#/shop">
+                Skip to shopping <ArrowRight size={13} aria-hidden />
+              </a>
+            </div>
+          ) : (
+            <div className="portal-enter portal-enter--skip">
+              <a className="arrival-skip" href="#/shop">
+                Skip to shopping <ArrowRight size={13} aria-hidden />
+              </a>
+            </div>
+          )}
 
           <p className="arrival-corner arrival-corner--l" aria-hidden="true">THE FOLD — 001</p>
           <p className="arrival-corner arrival-corner--r" aria-hidden="true">8.5241° N / 76.9366° E</p>
         </div>
       )}
 
-      {/* PRELUDE SCROLL SPACE (the endless approach) */}
-      {phase === 'arrival' && !useFallback && (
-        <div className="prelude-spacer" ref={preludeSpacerRef} aria-hidden="true" />
-      )}
+      {/* THE ONE JOURNEY — a single scroll: plain, crossing, chamber */}
+      {!useFallback && <div className="journey-spacer" ref={spacerRef} aria-hidden="true" />}
 
       {/* CROSSING UI */}
       {phase === 'crossing' && (
         <div className="crossing-ui">
-          <p className="crossing-label">Crossing</p>
           <div className="crossing-track" aria-hidden="true">
             <div className="crossing-fill" ref={progressRef} />
           </div>
-          <button
-            type="button"
-            ref={skipBtnRef}
-            className="skip-btn"
-            onClick={skipCrossing}
-          >
-            Skip intro
+          <button type="button" className="skip-btn" onClick={skipCrossing}>
+            Skip the crossing
           </button>
         </div>
       )}
@@ -523,17 +499,6 @@ export function PortalExperience() {
           {!useFallback ? (
             <>
               <div className="world-chapters" aria-hidden={false}>
-                <section className="chapter chapter--one">
-                  <p className="chapter-eyebrow">You have entered Infinite Aura®</p>
-                  <h2>
-                    What you
-                    <br />
-                    <span className="hollow-light">wear</span> is only
-                    <br />
-                    the beginning.
-                  </h2>
-                </section>
-
                 <p className="chapter chapter--two" aria-hidden="true">
                   Not just what you wear.
                 </p>
@@ -614,7 +579,6 @@ export function PortalExperience() {
               <p className="scroll-hint" aria-hidden="true">
                 Scroll to travel <span className="scroll-hint__line" />
               </p>
-              <div className="world-spacer" ref={spacerRef} aria-hidden="true" />
             </>
           ) : (
             <div className="world-fallback">
@@ -698,6 +662,15 @@ const DESTINATIONS: { index: string; label: string; sub: string; p: number | nul
   { index: '05', label: 'The Details', sub: 'Accessories, close and quiet', p: 0.82 },
   { index: '06', label: 'The Infinite', sub: 'The collections', p: 0.97 },
 ];
+
+function journeySegments() {
+  const isMob = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
+  const vh = window.innerHeight / 100;
+  const pre = ((isMob ? 340 : 300) - 100) * vh;
+  const cr = (isMob ? 200 : 170) * vh;
+  const wo = 420 * vh;
+  return { pre, cr, wo, total: pre + cr + wo };
+}
 
 function destinationAt(p: number) {
   if (p < 0.1) return '02 · The Passage';

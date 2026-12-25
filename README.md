@@ -25,6 +25,24 @@ world. The previous ecommerce homepage is preserved at `#/classic`, and
 Shop / Product / Checkout / Story remain fully functional — the world HUD's
 Collections, About and Bag link into them.
 
+## Milestone 10 — The Crossing Reimagined: One Continuous Entrance
+
+The entrance is now a single Lenis + ScrollTrigger journey routed by
+absolute scroll position — plain (300vh), crossing (170vh) and chamber
+(420vh) are one continuous travel. The ENTER button and its GSAP tween
+handoff are gone from the WebGL path: the visitor's own scrolling is
+the locomotion, so crossing speed, pauses and reverse travel all belong
+to the visitor. Camera travel keeps a near-constant walking velocity
+(a whisper of ease, not a launch), FOV barely breathes (44→46), the
+horizon roll is removed, and light/fog/exposure evolve gradually as
+the canopy overhead takes the view in. The chamber handoff blends from
+the crossing's final frame — no snap at the seam, and the Discovery
+encounter (gaze light, half-concealed Eclipse Tee) is preserved exactly.
+Skip routes remain at every stage ("Skip the journey", "Skip the
+crossing", HUD destinations); keyboard, touch and reduced-motion paths
+are unchanged, and the no-WebGL fallback keeps its explicit Enter
+button. No commerce changes.
+
 ## Milestone 09 — The Discovery: The World Notices You
 
 The first unforgettable encounter, built after an independent creative
