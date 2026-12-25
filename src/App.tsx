@@ -13,6 +13,10 @@ import { Story } from './pages/Story';
 const PortalExperience = lazy(() =>
   import('./portal/PortalExperience').then((m) => ({ default: m.PortalExperience })),
 );
+// Milestone 01 prototype: isolated `#/world-preview`, lazy like the portal.
+const WorldPreview = lazy(() =>
+  import('./world/WorldPreview').then((m) => ({ default: m.WorldPreview })),
+);
 
 function PortalBoot() {
   return (
@@ -55,7 +59,7 @@ function Shell() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [routeKey(route)]);
 
-  const isPortal = route.name === 'home';
+  const isPortal = route.name === 'home' || route.name === 'world-preview';
 
   return (
     <>
@@ -69,7 +73,7 @@ function Shell() {
         /* Portal renders outside any transformed wrapper so its fixed
            WebGL canvas always tracks the viewport. */
         <Suspense fallback={<PortalBoot />}>
-          <PortalExperience />
+          {route.name === 'world-preview' ? <WorldPreview /> : <PortalExperience />}
         </Suspense>
       ) : (
         <div id="main">

@@ -1,0 +1,167 @@
+import * as THREE from 'three';
+
+/**
+ * THE IMPOSSIBLE PORTAL — layout mathematics for the `#/world-preview`
+ * prototype (Milestone "01: The New World").
+ *
+ * Pure, deterministic geography shared by WorldScene (rendering) and its
+ * unit tests: the valley heightfield, the winding river, the portal's
+ * dimensions/transform, the sun/sky alignment and the Arrival → Reveal →
+ * Approach → Crossing → First-Reveal camera choreography. No scene graph,
+ * no DOM — everything here can be verified headlessly.
+ *
+ * Geography: a north–south valley. The portal stands at the origin on a
+ * flattened architectural site, turned −0.16 rad against the valley axis
+ * (the "impossible" skew). The camera journey travels south→north
+ * (+z → −z), threads the portal passage, and ends looking up the valley
+ * where the river winds toward a rim of hills.
+ */
+
+export const SITE_H = -0.7;
+
+export const PORTAL = {
+  /** Yaw of the whole structure against the valley axis. */
+  rotY: -0.16,
+  /** Passage depth (extrusion), metres. */
+  depth: 7,
+  /** Half opening width at the threshold. */
+  openingHalfWidth: 8.5,
+  /** Pylon tops (asymmetric by design). */
+  leftTop: 34,
+  rightTop: 27.5,
+  /** Highest lintel point. */
+  lintelTop: 35.5,
+} as const;
+
+/** World position of a portal-local point (group at origin, y = SITE_H). */
+export function portalLocalToWorld(x: number, y: number, z: number): THREE.Vector3 {
+  const c = Math.cos(PORTAL.rotY);
+  const s = Math.sin(PORTAL.rotY);
+  return new THREE.Vector3(x * c + z * s, SITE_H + y, -x * s + z * c);
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (t: number) => {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+};
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Deterministic value noise (same hash family as the main portal). */
+function vnoise(x: number, z: number): number {
+  const xi = Math.floor(x);
+  const zi = Math.floor(z);
+  const xf = x - xi;
+  const zf = z - zi;
+  const hash = (a: number, b: number) => {
+    const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const u = xf * xf * (3 - 2 * xf);
+  const v = zf * zf * (3 - 2 * zf);
+  return lerp(lerp(hash(xi, zi), hash(xi + 1, zi), u), lerp(hash(xi, zi + 1), hash(xi + 1, zi + 1), u), v) * 2 - 1;
+}
+
+/** River centreline x as a function of z (exists for z < −14, beyond the portal). */
+export function riverCenterX(z: number): number {
+  return 10 * Math.sin(z * 0.012 + 1.3) + 6 * Math.sin(z * 0.031 + 0.7);
+}
+
+/** Valley heightfield. Flattened at the portal site; river channel carved beyond it. */
+export function terrainHeightAt(x: number, z: number): number {
+  const ax = Math.abs(x);
+  // Valley walls + far lateral rise.
+  let h =
+    -0.7 +
+    Math.pow(smooth((ax - 24) / 72), 1.55) * 17 +
+    smooth((ax - 140) / 200) * 22;
+  // Gentle floor roll, growing away from the walkway.
+  const rollAmp = 0.15 + 0.85 * smooth((ax - 10) / 34);
+  h += rollAmp * (1.1 * vnoise(x * 0.045 + 3.1, z * 0.045 - 1.2) + 0.5 * vnoise(x * 0.13 - 8.2, z * 0.13 + 5.6));
+  // Northern rim (the world the first reveal opens onto) …
+  h += smooth((-z - 175) / 170) * (24 + 13 * (0.5 + 0.5 * vnoise(x * 0.012 + 9.4, z * 0.012 - 4.4)));
+  // … and the southern hills behind the arrival.
+  h += smooth((z - 80) / 190) * 10;
+  // Architectural site: perfectly flat disc, blended out by r ≈ 68 m.
+  const dSite = Math.hypot(x, z);
+  h = lerp(SITE_H, h, smooth((dSite - 26) / 42));
+  // River channel (only where it has emerged from behind the portal).
+  if (z < -14) {
+    const dd = Math.abs(x - riverCenterX(z));
+    h -= 1.05 * smooth((8 - dd) / 8) * smooth((dSite - 30) / 34);
+  }
+  return h;
+}
+
+/** Water surface height along the river centreline. */
+export function waterYAt(z: number): number {
+  return terrainHeightAt(riverCenterX(z), z) + 0.5;
+}
+
+/** Unit direction from the scene toward the sun (matches the sky HDRI's sun). */
+export const WORLD_SUN_DIR = new THREE.Vector3(-0.55, 0.69, 0.45).normalize();
+
+/**
+ * Measured sun position in Kloofendal 43d Clear 1K (brightest 8×8 block):
+ * u ≈ 0.598. Azimuth convention follows the M30 environment alignment:
+ * rotY ≈ targetAzimuth − (u − 0.5)·360°, with azimuth = atan2(z, x).
+ */
+const SKY_SUN_U = 0.598;
+export const WORLD_SKY_ROTATION_Y = THREE.MathUtils.degToRad(
+  (THREE.MathUtils.radToDeg(Math.atan2(WORLD_SUN_DIR.z, WORLD_SUN_DIR.x)) - (SKY_SUN_U - 0.5) * 360 + 360) % 360,
+);
+
+export interface CameraKeys {
+  pos: THREE.CatmullRomCurve3;
+  look: THREE.CatmullRomCurve3;
+}
+
+/**
+ * Arrival → Reveal → Approach → Crossing → First Reveal.
+ * Position keys ride a believable eye height above the ground (portal
+ * passage keys are portal-local, so the path threads the skewed opening
+ * exactly); look keys stay on the structure until the crossing, then
+ * release into the valley.
+ */
+export function buildCameraKeys(isMobile: boolean): CameraKeys {
+  const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  const PL = (x: number, y: number, z: number) => portalLocalToWorld(x, y, z);
+
+  const pos = isMobile
+    ? [
+        eye(5, 47, 3.0),
+        eye(-8, 27, 3.4),
+        eye(3, 14, 2.4),
+        PL(0, 2.4, 11),
+        PL(0, 2.4, -3),
+        PL(1.5, 2.8, -20),
+        eye(10, -44, 7),
+        eye(6, -62, 5.5),
+      ]
+    : [
+        eye(7.5, 58, 2.7),
+        eye(-12, 31, 3.2),
+        eye(4.5, 16, 2.3),
+        PL(0, 2.4, 11),
+        PL(0, 2.4, -3),
+        PL(1.5, 2.8, -20),
+        eye(13, -48, 8),
+        eye(8, -68, 6),
+      ];
+
+  const look = [
+    PL(-9, 17, 0),
+    PL(-3, 12, 0),
+    PL(0, 8, -25),
+    PL(0, 5, -45),
+    PL(0, 4.5, -70),
+    new THREE.Vector3(-10, terrainHeightAt(-10, -120) + 3, -120),
+    new THREE.Vector3(-4, terrainHeightAt(-4, -180) + 5, -180),
+    new THREE.Vector3(0, terrainHeightAt(0, -260) + 7, -260),
+  ];
+
+  return {
+    pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'),
+    look: new THREE.CatmullRomCurve3(look, false, 'centripetal'),
+  };
+}

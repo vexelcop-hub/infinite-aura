@@ -39,6 +39,12 @@ describe('parseRoute', () => {
 });
 
 describe('shopUrl', () => {
+  it('routes the isolated world preview without touching home', () => {
+    expect(parseRoute('#/world-preview')).toEqual({ name: 'world-preview' });
+    expect(parseRoute('#/')).toEqual({ name: 'home' });
+    expect(parseRoute('#/world-preview#intro')).toEqual({ name: 'world-preview' });
+  });
+
   it('builds bare and parameterised shop hashes', () => {
     expect(shopUrl()).toBe('#/shop');
     expect(shopUrl({ collection: 'gym' })).toBe('#/shop?collection=gym');

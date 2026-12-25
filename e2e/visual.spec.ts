@@ -64,3 +64,30 @@ test('screenshot: photographed valley journey views', async ({ page }, testInfo)
     await page.screenshot({ path: `${dir}/${view.name}.png` });
   }
 });
+
+// Milestone 01 "The Impossible Portal": isolated `#/world-preview` capture
+// series at the brief's recognition-success scroll fractions —
+// initial mysterious framing (0.0), architectural reveal (0.2), platform
+// approach (0.5), crossing dark opening (0.65), first-world-almost-revealed
+// (0.85). Compared against the previous run's CI artifact; CI-only here
+// (the sandbox has no WebGL).
+test('screenshot: world-preview portal journey views', async ({ page }, testInfo) => {
+  await page.goto('/#/world-preview');
+  await expect(page.locator('.world-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);
+  const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  const views = [
+    { name: '01-initial-mysterious', fraction: 0.0 },
+    { name: '02-architectural-reveal', fraction: 0.2 },
+    { name: '03-platform-approach', fraction: 0.5 },
+    { name: '04-crossing-dark-opening', fraction: 0.65 },
+    { name: '05-first-world-glimpse', fraction: 0.85 },
+  ];
+  for (const view of views) {
+    await page.evaluate((y) => window.scrollTo(0, y), maxScroll * view.fraction);
+    await page.waitForTimeout(1600);
+    const dir = `e2e/screenshots/${testInfo.project.name}/world-preview`;
+    mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: `${dir}/${view.name}.png` });
+  }
+});

@@ -21,6 +21,7 @@ Environment and ground derivatives (see also `public/textures/ATTRIBUTION.md`):
 | --- | --- | --- | --- |
 | `../environment/day-environment-hdri-011-1k.exr`, `...-512.exr` | Day Environment HDRI 011 (1K EXR; 512px derived by 2×2 box average) | CC0 1.0 | https://ambientcg.com/a/DayEnvironmentHDRI011 |
 | `../textures/photographed-valley/ground013-*.jpg` | Ground 013 (2K-JPG PBR set, resized to 1024/512) | CC0 1.0 | https://ambientcg.com/a/Ground013 |
+| `../environment/kloofendal-43d-clear-1k.hdr`, `...-2k.hdr` (M01 world-preview) | Kloofendal 43d Clear (Pure Sky) (1K/2K Radiance HDR, copied byte-for-byte; sha256 `de7ba9d0b070470dbb70d0144294c8708068df353537b26ab59c394707e84377` (1K) / `462a3cc63bfcd9fe0299137a0f33f4ade84e237f4cb6115fe46f5ab400693fe6` (2K), verified against the mirror MANIFEST.tsv) | CC0 1.0 | https://polyhaven.com/a/kloofendal_43d_clear_puresky |
 
 Sand-box note: direct downloads from polyhaven.org/ambientcg.com are
 blocked in the build sandbox, so the source bytes were fetched from
