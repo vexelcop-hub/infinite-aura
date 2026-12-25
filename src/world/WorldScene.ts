@@ -76,6 +76,8 @@ export class WorldScene {
   private disposed = false;
   private readyFired = false;
   private progress = 0;
+  private idleDrift = true;
+  private driftStart = performance.now();
   private group = new THREE.Group();
   private isMobile: boolean;
   private onReady?: () => void;
@@ -95,7 +97,9 @@ export class WorldScene {
     this.renderer.toneMappingExposure = 1.06;
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 40, 1, 0.3, 1200);
+    // M02: 47° desktop (was a flat 40° telephoto) — nearer, lower opening
+    // camera needs the wider perspective to loom rather than present.
+    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 47, 1, 0.3, 1200);
     this.keys = buildCameraKeys(this.isMobile);
     this.scene.fog = new THREE.Fog(new THREE.Color('#dde2d6'), 80, 430);
     this.scene.add(this.group);
@@ -210,6 +214,7 @@ export class WorldScene {
     const cEarth = new THREE.Color('#7d7260');
     const cWet = new THREE.Color('#5c5546');
     const cRock = new THREE.Color('#8b8d84');
+    const cForest = new THREE.Color('#42513a');
     const cSite = new THREE.Color('#b3ab9c');
     const c = new THREE.Color();
     const CENTER_Z = -110;
@@ -220,8 +225,13 @@ export class WorldScene {
       pos.setY(i, h);
       const n = 0.5 + 0.5 * vnoise(wx * 0.02 + 7.1, wz * 0.02 - 3.4);
       const n2 = 0.5 + 0.5 * vnoise(wx * 0.09 - 11.2, wz * 0.09 + 5.9);
-      c.lerpColors(cGrass, cDry, clamp01(n * 0.75 + n2 * 0.3));
-      c.lerp(cLush, clamp01(n2 - 0.35) * 0.5);
+      // M02: coarse large-scale blotching so the floor never reads flat.
+      const n3 = 0.5 + 0.5 * vnoise(wx * 0.008 - 4.6, wz * 0.008 + 9.1);
+      c.lerpColors(cGrass, cDry, clamp01(n * 0.7 + n3 * 0.35));
+      c.lerp(cLush, clamp01(n2 - 0.35) * 0.55);
+      // M02 distant forest mass: deep canopy tone gathering on the valley
+      // walls and northern rim (gated by height — the site stays clear).
+      if (h > 7) c.lerp(cForest, smooth((h - 7) / 16) * (0.3 + 0.5 * n3));
       const slope =
         Math.abs(terrainHeightAt(wx + 1.5, wz) - h) + Math.abs(terrainHeightAt(wx, wz + 1.5) - h);
       c.lerp(cRock, clamp01((slope - 0.55) * 1.3) * 0.7);
@@ -336,7 +346,9 @@ export class WorldScene {
           `/textures/porcelain-${name}${suffix}.jpg`,
           (t) => {
             t.wrapS = t.wrapT = THREE.RepeatWrapping;
-            t.repeat.set(0.12, 0.12);
+            // M02: larger feature scale (~14 m tiles) — the old 0.12 repeat
+            // tiled visibly across 30 m faces and read as flat concrete.
+            t.repeat.set(0.07, 0.07);
             t.anisotropy = this.maxAnisotropy;
             if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             resolve(t);
@@ -350,14 +362,20 @@ export class WorldScene {
       load('normal', false),
       load('rough', false),
     ]);
-    const mat = new THREE.MeshStandardMaterial({
+    // M02: glazed porcelain, not matte concrete — a whisper of clearcoat
+    // sheen over the photographic PBR set, plus the per-vertex weathering
+    // gradient baked into the geometry (see weatherGeometry).
+    const mat = new THREE.MeshPhysicalMaterial({
       map: map ?? undefined,
       normalMap: normalMap ?? undefined,
       roughnessMap: roughnessMap ?? undefined,
-      color: new THREE.Color('#f2efe7'),
-      roughness: 1,
+      color: new THREE.Color('#f5f2ea'),
+      roughness: 0.92,
       metalness: 0,
-      envMapIntensity: 0.5,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.55,
+      envMapIntensity: 0.55,
+      vertexColors: true,
     });
     return mat;
   }
@@ -368,45 +386,80 @@ export class WorldScene {
     portal.rotation.y = PORTAL.rotY;
     this.scene.add(portal);
 
-    const extrude = (shape: THREE.Shape) => {
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: PORTAL.depth,
-        bevelEnabled: true,
-        bevelThickness: 0.3,
-        bevelSize: 0.3,
-        bevelSegments: 2,
-        steps: 1,
-      });
-      geo.translate(0, 0, -PORTAL.depth / 2);
+    // M02 weathering: subtle vertical gradient (darker, warmer at the
+    // base where ground moisture sits) + faint per-vertex jitter, baked
+    // as vertex colours multiplied over the porcelain maps.
+    const weatherGeometry = (geo: THREE.BufferGeometry) => {
+      geo.computeBoundingBox();
+      const minY = geo.boundingBox!.min.y;
+      const maxY = geo.boundingBox!.max.y;
+      const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
+      const cols = new Float32Array(posAttr.count * 3);
+      const rand = mulberry32(5177);
+      const base = new THREE.Color('#cfc8b8');
+      const top = new THREE.Color('#ffffff');
+      const c = new THREE.Color();
+      for (let i = 0; i < posAttr.count; i++) {
+        const t = clamp01((posAttr.getY(i) - minY) / Math.max(1, maxY - minY));
+        c.lerpColors(base, top, Math.pow(t, 1.4));
+        const j = 0.985 + rand() * 0.03;
+        cols[i * 3] = c.r * j;
+        cols[i * 3 + 1] = c.g * j;
+        cols[i * 3 + 2] = c.b * j;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       return geo;
     };
 
-    // Left pylon: tall, leaning slightly away, top cut on the diagonal.
-    const leftShape = new THREE.Shape();
-    leftShape.moveTo(-17, 0);
-    leftShape.lineTo(-8.5, 0);
-    leftShape.lineTo(-10.2, 29);
-    leftShape.lineTo(-12.8, 34);
-    leftShape.lineTo(-17, 32.4);
-    leftShape.closePath();
+    const extrude = (shape: THREE.Shape, depth: number = PORTAL.depth) => {
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        // M02: softer, more sculptural edge than the old 0.3 m chamfer.
+        bevelThickness: 0.45,
+        bevelSize: 0.45,
+        bevelSegments: 3,
+        steps: 1,
+      });
+      geo.translate(0, 0, -depth / 2);
+      return weatherGeometry(geo);
+    };
 
-    // Right pylon: shorter; inner edge curves gently inward.
+    // Left pylon (M02): a tapered blade — bowed outer edge, scooped inner
+    // edge, slight westward lean, diagonal-cut peak. No straight slab.
+    const leftShape = new THREE.Shape();
+    leftShape.moveTo(-16.5, 0);
+    leftShape.lineTo(-8.5, 0);
+    leftShape.quadraticCurveTo(-9.3, 16, -10.6, 29);
+    leftShape.lineTo(-13.4, 34.5);
+    leftShape.lineTo(-16.8, 32.2);
+    leftShape.quadraticCurveTo(-19.4, 16, -16.5, 0);
+
+    // Right pylon (M02): shorter, with a stronger inward scoop.
     const rightShape = new THREE.Shape();
     rightShape.moveTo(8.5, 0);
-    rightShape.lineTo(15.5, 0);
-    rightShape.lineTo(14, 24);
-    rightShape.lineTo(11, 27.5);
-    rightShape.quadraticCurveTo(8.9, 12, 8.5, 0);
+    rightShape.lineTo(15, 0);
+    rightShape.quadraticCurveTo(14.2, 14, 12.6, 24.5);
+    rightShape.lineTo(11.2, 26.5);
+    rightShape.quadraticCurveTo(9.2, 12, 8.5, 0);
 
-    // Lintel: one folded plate — sloped underside, cantilevered east.
+    // Lintel (M02): one swept wing — deep at the west root, tapering to a
+    // thin blade tip cantilevered well beyond the right pylon.
     const lintelShape = new THREE.Shape();
-    lintelShape.moveTo(-19.5, 24.8);
-    lintelShape.lineTo(18, 21.8);
-    lintelShape.lineTo(18, 28.5);
-    lintelShape.lineTo(14.5, 32.5);
-    lintelShape.lineTo(-12, 35.5);
-    lintelShape.lineTo(-19.5, 33);
+    lintelShape.moveTo(-19.5, 26.5);
+    lintelShape.quadraticCurveTo(2, 23.2, PORTAL.bladeTipX, 20.6);
+    lintelShape.lineTo(PORTAL.bladeTipX, 22.1);
+    lintelShape.quadraticCurveTo(2, 27.8, -14, 33.5);
+    lintelShape.lineTo(-19.5, 31.2);
     lintelShape.closePath();
+
+    // Fin (M02): a single swept sail rising from the lintel root — the
+    // silhouette's apex, and the gesture the opening framing leans on.
+    const finShape = new THREE.Shape();
+    finShape.moveTo(-16.5, 30.5);
+    finShape.quadraticCurveTo(-15.5, 37, -12.2, 41);
+    finShape.quadraticCurveTo(-9.8, 36.5, -8.2, 32.5);
+    finShape.lineTo(-16.5, 30.5);
 
     const parts: THREE.Mesh[] = [];
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
@@ -417,18 +470,27 @@ export class WorldScene {
       parts.push(m);
       return m;
     };
-    const left = add(extrude(leftShape), new THREE.MeshStandardMaterial({ color: new THREE.Color('#f2efe7'), roughness: 0.92 }));
-    const right = add(extrude(rightShape), left.material);
-    const lintel = add(extrude(lintelShape), left.material);
+    const porcelainFallback = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#f2efe7'),
+      roughness: 0.92,
+      vertexColors: true,
+    });
+    const left = add(extrude(leftShape), porcelainFallback);
+    const right = add(extrude(rightShape), porcelainFallback);
+    const lintel = add(extrude(lintelShape), porcelainFallback);
+    const fin = add(extrude(finShape, 2.4), porcelainFallback);
+    void left;
     void right;
     void lintel;
+    void fin;
 
     // Dark throat lining (soft-black plaster) inside the passage.
     const darkMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#4a463f'),
+      // M02: deeper soft-black so the crossing reads as a true dark throat.
+      color: new THREE.Color('#3d3a33'),
       roughness: 0.96,
       metalness: 0,
-      envMapIntensity: 0.25,
+      envMapIntensity: 0.18,
     });
     const lining = (w: number, h: number) => {
       const g = new THREE.PlaneGeometry(w, h);
@@ -452,6 +514,30 @@ export class WorldScene {
     ceiling.position.set(0, 23.2, 0);
     ceiling.rotation.z = -0.175;
 
+    // M02 inner reveal: a recessed second frame inside the throat — the
+    // passage gains layered depth (daylight falls differently on each
+    // shell) instead of reading as one flat slot.
+    for (const sx of [-1, 1]) {
+      const jamb = new THREE.Mesh(
+        weatherGeometry(new THREE.BoxGeometry(1.4, 21, 3.4)),
+        porcelainFallback,
+      );
+      jamb.position.set(sx * 8.3, 10.5, -1.4);
+      jamb.castShadow = true;
+      jamb.receiveShadow = true;
+      portal.add(jamb);
+      parts.push(jamb);
+    }
+    const revealHeader = new THREE.Mesh(
+      weatherGeometry(new THREE.BoxGeometry(18, 2.2, 3.4)),
+      porcelainFallback,
+    );
+    revealHeader.position.set(0, 21.3, -1.4);
+    revealHeader.castShadow = true;
+    revealHeader.receiveShadow = true;
+    portal.add(revealHeader);
+    parts.push(revealHeader);
+
     // Plinth + broad threshold steps.
     const stoneMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#bdb6a6'),
@@ -459,14 +545,16 @@ export class WorldScene {
       metalness: 0,
       envMapIntensity: 0.35,
     });
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(46, 0.9, 18), stoneMat);
-    plinth.position.set(0, 0.45, 0);
+    // M02: lower, broader threshold — a ground plane the monument rests
+    // on, not a building entrance podium.
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(52, 0.55, 21), stoneMat);
+    plinth.position.set(0, 0.28, 0);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     portal.add(plinth);
     for (const s of [1, -1]) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(30, 0.45, 3.4), stoneMat);
-      step.position.set(0, 0.22, s * (9 + 1.7));
+      const step = new THREE.Mesh(new THREE.BoxGeometry(36, 0.3, 3.2), stoneMat);
+      step.position.set(0, 0.15, s * (10.5 + 1.6));
       step.receiveShadow = true;
       step.castShadow = true;
       portal.add(step);
@@ -484,18 +572,22 @@ export class WorldScene {
   private treeAnchors(): { x: number; z: number; rotY: number; scale: number; species: 1 | 2 }[] {
     const rand = mulberry32(4711);
     const anchors: { x: number; z: number; rotY: number; scale: number; species: 1 | 2 }[] = [
-      { x: 17, z: 26, rotY: 2.1, scale: 1.7, species: 1 },
-      { x: -19, z: 18, rotY: 5.0, scale: 2.2, species: 2 },
+      // M02 heroes: larger, and a third framing the opening's east edge.
+      { x: 17, z: 26, rotY: 2.1, scale: 1.9, species: 1 },
+      { x: -19, z: 18, rotY: 5.0, scale: 2.5, species: 2 },
+      { x: 27, z: 41, rotY: 3.9, scale: 2.0, species: 2 },
     ];
     const centers: [number, number][] = [
       [24, 48], [-26, 40], [34, 8], [-32, -6], [40, -40], [-38, -52],
       [-24, -70], [26, -95], [-30, -130], [20, -150], [-16, -185], [30, -175],
+      // M02 riverbank lines so the first reveal reads as a wooded valley.
+      [-14, -42], [18, -58], [-20, -88], [14, -118], [-12, -152],
     ];
     const rise = (x: number, z: number) =>
       Math.abs(terrainHeightAt(x + 1.2, z) - terrainHeightAt(x - 1.2, z)) +
       Math.abs(terrainHeightAt(x, z + 1.2) - terrainHeightAt(x, z - 1.2));
     for (const [cx, cz] of centers) {
-      const n = this.isMobile ? 1 + Math.floor(rand() * 2) : 2 + Math.floor(rand() * 2);
+      const n = this.isMobile ? 1 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 2);
       for (let i = 0; i < n; i++) {
         const x = cx + (rand() - 0.5) * 18;
         const z = cz + (rand() - 0.5) * 18;
@@ -563,7 +655,7 @@ export class WorldScene {
     const rand = mulberry32(8811);
     const anchors = this.treeAnchors();
     const bySource = new Map<THREE.Mesh, { placement: InstancePlacement; tint: THREE.Color }[]>();
-    const target = this.isMobile ? 110 : 200;
+    const target = this.isMobile ? 130 : 300;
     let placed = 0;
     let attempts = 0;
     while (placed < target && attempts < target * 12) {
@@ -611,7 +703,7 @@ export class WorldScene {
     const rand = mulberry32(2213);
     const bySource = new Map<THREE.Mesh, InstancePlacement[]>();
     let idx = 0;
-    const centers = this.isMobile ? 9 : 14;
+    const centers = this.isMobile ? 10 : 18;
     for (let cxi = 0; cxi < centers; cxi++) {
       const cx = (rand() < 0.5 ? -1 : 1) * (17 + Math.pow(rand(), 1.3) * 46);
       const cz = 55 - rand() * 210;
@@ -642,7 +734,26 @@ export class WorldScene {
     if (!sources.length) return;
     const rand = mulberry32(9917);
     const placed: { x: number; z: number }[] = [];
-    const target = this.isMobile ? 10 : 16;
+    // M02: hand-placed moss rocks grounding the plinth corners in the site.
+    const handPlaced: { x: number; z: number; scale: number }[] = [
+      { x: 28, z: 14, scale: 1.15 },
+      { x: -29, z: 10, scale: 0.95 },
+      { x: 26, z: -15, scale: 1.3 },
+      { x: -24, z: -13, scale: 0.8 },
+    ];
+    for (const hp of handPlaced) {
+      const rock = sources[Math.floor(rand() * sources.length)].clone();
+      rock.name = 'rock-moss-set-02';
+      rock.frustumCulled = true;
+      placeObjectOnGround(
+        rock,
+        { x: hp.x, z: hp.z, rotY: rand() * Math.PI * 2, scale: hp.scale, bury: 0.06 + hp.scale * 0.05 },
+        (gx, gz) => terrainHeightAt(gx, gz),
+      );
+      this.group.add(rock);
+      placed.push({ x: hp.x, z: hp.z });
+    }
+    const target = this.isMobile ? 12 : 20;
     let attempts = 0;
     while (placed.length < target && attempts < target * 16) {
       attempts++;
@@ -677,6 +788,9 @@ export class WorldScene {
 
   setProgress(u: number) {
     this.progress = clamp01(u);
+    // First real scroll ends the idle drift for good — the journey is the
+    // visitor's from here (the opening frame stays still while they study).
+    if (u > 0.002) this.idleDrift = false;
     this.applyProgress(this.progress);
   }
 
@@ -690,6 +804,21 @@ export class WorldScene {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
+    if (this.idleDrift && this.progress < 0.002) {
+      // M02 pre-scroll life: a slow breathing drift (±0.9 m over ~30 s) so
+      // the first frame feels alive and monumental before any scroll.
+      // Reduced-motion visitors never reach this scene (static fallback),
+      // so this motion is opt-out by platform preference already.
+      const t = performance.now() - this.driftStart;
+      const p = this.keys.pos.getPointAt(0);
+      const l = this.keys.look.getPointAt(0);
+      this.camera.position.set(
+        p.x + Math.sin(t * 0.00021) * 0.9,
+        p.y + Math.sin(t * 0.00013 + 1.7) * 0.35,
+        p.z + Math.cos(t * 0.00017) * 0.6,
+      );
+      this.camera.lookAt(l);
+    }
     this.renderer.render(this.scene, this.camera);
     if (!this.readyFired) {
       this.readyFired = true;

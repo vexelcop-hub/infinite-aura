@@ -12,8 +12,8 @@ the shipped portal) drives five intentional camera stages:
 1. **Arrival** — partial, mysterious framing of the portal's left pylon
    from the south-east; brand chrome restrained (small wordmark, Shop /
    Story always visible — never an interaction trap).
-2. **Reveal** — the camera drifts to true scale: the whole 38 m-wide,
-   35.5 m composition reads at once. “Discover your aura.” (Bodoni Moda
+2. **Reveal** — the camera drifts to true scale: the whole 44 m-wide,
+   41 m composition reads at once. “Discover your aura.” (Bodoni Moda
    italic on the second word).
 3. **Approach** — the path closes on the dark opening. “Define your
    presence.”
@@ -32,9 +32,11 @@ fullscreen.
 
 Asymmetric monumental porcelain structure on a flattened architectural
 site, yawed −0.16 rad against the valley axis (the “impossible” skew):
-tall left pylon with a diagonal cut top (34 m), shorter right pylon with
-a curved inner edge (27.5 m), one folded lintel plate with a sloped
-underside cantilevering east (35.5 m peak), 17 m clear opening, 7 m
+tapered left blade-pylon with bowed outer edge (34.5 m peak), shorter
+right pylon with a scooped inner edge (26.5 m), one swept-wing lintel
+tapering to a blade tip cantilevered 10 m beyond the right pylon, a
+swept fin rising to 41 m at the west root, a recessed inner reveal
+frame inside the throat, 17 m clear opening, 7 m
 passage depth, plinth + threshold steps both faces. Extruded shapes with
 a small bevel; the existing CC0 porcelain PBR set (albedo/normal/
 roughness, e.g. `public/textures/porcelain-*.jpg`, licensed in

@@ -61,11 +61,14 @@ describe('portal transform', () => {
     expect(Math.hypot(c.x, c.z)).toBeCloseTo(0, 6);
   });
 
-  it('keeps the monumental proportions', () => {
-    expect(PORTAL.lintelTop).toBeGreaterThan(34);
+  it('keeps the monumental proportions (M02 sculpted silhouette)', () => {
+    expect(PORTAL.finTop).toBeGreaterThan(40);
+    expect(PORTAL.lintelTop).toBeGreaterThan(30);
     expect(PORTAL.depth).toBeGreaterThanOrEqual(6);
     expect(PORTAL.openingHalfWidth * 2).toBeGreaterThanOrEqual(16);
-    expect(PORTAL.leftTop).not.toBe(PORTAL.rightTop);
+    expect(PORTAL.leftTop).toBeGreaterThan(PORTAL.rightTop + 6);
+    // Blade tip cantilevers well beyond the opening's east edge.
+    expect(PORTAL.bladeTipX - PORTAL.openingHalfWidth).toBeGreaterThan(14);
   });
 });
 

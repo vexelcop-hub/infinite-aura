@@ -26,11 +26,16 @@ export const PORTAL = {
   depth: 7,
   /** Half opening width at the threshold. */
   openingHalfWidth: 8.5,
-  /** Pylon tops (asymmetric by design). */
-  leftTop: 34,
-  rightTop: 27.5,
-  /** Highest lintel point. */
-  lintelTop: 35.5,
+  /** Pylon peaks (asymmetric by design; M02 sculpted silhouettes). */
+  leftTop: 34.5,
+  rightTop: 26.5,
+  /** Highest point of the lintel plate itself. */
+  lintelTop: 33.5,
+  /** Eastern blade tip of the lintel — a long tapering cantilever well
+   *  beyond the right pylon, the structure's signature gesture. */
+  bladeTipX: 25,
+  /** Swept fin rising from the lintel's west end — overall apex. */
+  finTop: 41,
 } as const;
 
 /** World position of a portal-local point (group at origin, y = SITE_H). */
@@ -127,10 +132,14 @@ export function buildCameraKeys(isMobile: boolean): CameraKeys {
   const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
   const PL = (x: number, y: number, z: number) => portalLocalToWorld(x, y, z);
 
+  // M02 opening: closer, lower, off-axis — the structure looms past the
+  // frame edges (blade tip crops out right, fin near the top) instead of
+  // presenting itself whole like an architectural render. The reveal at
+  // key 1–2 then communicates the true scale as the camera swings in.
   const pos = isMobile
     ? [
-        eye(5, 47, 3.0),
-        eye(-8, 27, 3.4),
+        eye(7, 42, 2.6),
+        eye(-7, 26, 3.2),
         eye(3, 14, 2.4),
         PL(0, 2.4, 11),
         PL(0, 2.4, -3),
@@ -139,8 +148,8 @@ export function buildCameraKeys(isMobile: boolean): CameraKeys {
         eye(6, -62, 5.5),
       ]
     : [
-        eye(7.5, 58, 2.7),
-        eye(-12, 31, 3.2),
+        eye(11, 46, 2.1),
+        eye(-10, 29, 3.0),
         eye(4.5, 16, 2.3),
         PL(0, 2.4, 11),
         PL(0, 2.4, -3),
@@ -150,8 +159,8 @@ export function buildCameraKeys(isMobile: boolean): CameraKeys {
       ];
 
   const look = [
-    PL(-9, 17, 0),
-    PL(-3, 12, 0),
+    PL(-7, 19, 0),
+    PL(-4, 14, 0),
     PL(0, 8, -25),
     PL(0, 5, -45),
     PL(0, 4.5, -70),
