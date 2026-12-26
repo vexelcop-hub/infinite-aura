@@ -25,6 +25,7 @@ import {
   riverCenterX,
   riverHalfWidthAt,
   terrainHeightAt,
+  terrainSplatWeights,
   valleyLakeBandAt,
   waterRouteYAt,
   waterYAt,
@@ -471,5 +472,50 @@ describe('camera choreography', () => {
       pos.getPointAt(t).toArray().forEach((v) => expect(Number.isFinite(v)).toBe(true));
       look.getPointAt(t).toArray().forEach((v) => expect(Number.isFinite(v)).toBe(true));
     }
+  });
+});
+
+describe('Phase 01 - terrain splat weights', () => {
+  it('always sums to 1 across the world samples', () => {
+    const pts: Array<[number, number]> = [
+      [0, 0], [8, 12], [-18, -140], [15, -210], [90, -330], [-70, -300],
+      [200, -1900], [-120, -1750], [34, -560], [140, -2620], [300, -1000],
+      [-400, -600], [560, -1500],
+    ];
+    for (const [x, z] of pts) {
+      const w = terrainSplatWeights(x, z);
+      const sum = w.grass + w.soil + w.rock + w.scree;
+      expect(Math.abs(sum - 1)).toBeLessThan(1e-6);
+      expect(w.grass).toBeGreaterThanOrEqual(0);
+      expect(w.soil).toBeGreaterThanOrEqual(0);
+      expect(w.rock).toBeGreaterThanOrEqual(0);
+      expect(w.scree).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('shoreline is dominant wet soil just off the river centre', () => {
+    const x = riverCenterX(-222) + riverHalfWidthAt(-222) + 1;
+    const w = terrainSplatWeights(x, -222);
+    expect(w.soil).toBeGreaterThan(0.6);
+    expect(w.grass).toBeLessThan(0.2);
+  });
+
+  it('steep valley walls go rock-dominant', () => {
+    expect(terrainSplatWeights(-70, -300).rock).toBeGreaterThan(0.5);
+  });
+
+  it('forest floor is soil/litter dominant', () => {
+    const w = terrainSplatWeights(34, -560);
+    expect(w.soil).toBeGreaterThan(w.grass);
+  });
+
+  it('high massif takes scree or rock, never forest-green', () => {
+    const w = terrainSplatWeights(-120, -1750);
+    expect(w.grass).toBeLessThan(0.15);
+    expect(w.rock + w.scree).toBeGreaterThan(0.7);
+  });
+
+  it('site keeps grass dominant under the portal', () => {
+    expect(terrainSplatWeights(8, 12).grass).toBeGreaterThan(0.5);
   });
 });

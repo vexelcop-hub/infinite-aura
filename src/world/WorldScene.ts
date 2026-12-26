@@ -4,7 +4,6 @@ import {
   collectNamedMeshes,
   createInstancedFromMesh,
   loadPhotographedModel,
-  photographedGroundUrls,
   photographedModelUrl,
   placeObjectOnGround,
   type InstancePlacement,
@@ -32,6 +31,7 @@ import {
   riverCenterX,
   riverHalfWidthAt,
   terrainHeightAt,
+  terrainSplatWeights,
   valleyLakeBandAt,
   waterYAt,
   type CameraKeys,
@@ -98,9 +98,8 @@ export class WorldScene {
   private waterKeys: CameraKeys;
   private heightsKeys: CameraKeys;
   private destinationKeys: CameraKeys;
-  private stripMat: THREE.MeshStandardMaterial | null = null;
+  private terrainUniforms: Record<string, THREE.IUniform> | null = null;
   private portalInv = new THREE.Matrix4();
-  private groundTex: { color: THREE.Texture; normal: THREE.Texture | null; roughness: THREE.Texture | null } | null = null;
   private sun!: THREE.DirectionalLight;
   private waterTime = { value: 0 };
   private raf = 0;
@@ -282,34 +281,138 @@ export class WorldScene {
    * slope — darkening toward the vertex-colour rock — so cliffs read
    * as shaded rock instead of rain-streaked texture.
    */
-  private injectSlopeFade(mat: THREE.MeshStandardMaterial) {
-    mat.onBeforeCompile = (shader) => {
-      shader.vertexShader =
-        'varying vec3 vWorldNormalM11;\n' +
-        shader.vertexShader.replace(
-          '#include <defaultnormal_vertex>',
-          '#include <defaultnormal_vertex>\n vWorldNormalM11 = normalize(mat3(modelMatrix) * objectNormal);',
-        );
-      shader.fragmentShader =
-        'varying vec3 vWorldNormalM11;\n' +
-        shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            float steepM11 = 1.0 - clamp(vWorldNormalM11.y, 0.0, 1.0);
-            float fM11 = smoothstep(0.22, 0.55, steepM11);
-            diffuseColor.rgb *= mix(1.0, 0.42, fM11);
-          }`,
-        ).replace(
-          '#include <normal_fragment_maps>',
-          `#include <normal_fragment_maps>
-          {
-            float steepN11 = 1.0 - clamp(vWorldNormalM11.y, 0.0, 1.0);
-            float fN11 = smoothstep(0.22, 0.55, steepN11);
-            normal = normalize(mix(normal, nonPerturbedNormal, fN11 * 0.85));
-          }`,
-        );
+  /**
+   * Phase 01 — photographic terrain layer textures (CC0 PolyHaven via
+   * mirror; see public/textures/terrain-ph01/ATTRIBUTION.md). Created
+   * once with neutral placeholder images so the material compiles and
+   * shades correctly (vertex-colour look) while the real maps stream
+   * in underneath. World-space UVs in the shader mean one texture set
+   * serves both terrain meshes with no repeat conflicts.
+   */
+  private makeTerrainUniforms(): Record<string, THREE.IUniform> {
+    const mk = (layer: string, kind: 'diff' | 'nor') => {
+      const res = kind === 'diff' && !this.isMobile ? '2k' : '1k';
+      const c = document.createElement('canvas');
+      c.width = c.height = 4;
+      const g = c.getContext('2d')!;
+      g.fillStyle = kind === 'diff' ? '#ffffff' : '#8080ff';
+      g.fillRect(0, 0, 4, 4);
+      const tex = new THREE.Texture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = this.maxAnisotropy;
+      if (kind === 'diff') tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      new THREE.TextureLoader().load(
+        `/textures/terrain-ph01/${layer}-${kind}-${res}.jpg`,
+        (loaded) => {
+          if (this.disposed) return;
+          tex.image = loaded.image as unknown as HTMLCanvasElement;
+          tex.needsUpdate = true;
+        },
+      );
+      return { value: tex };
     };
+    return {
+      tGrassD: mk('grass', 'diff'),
+      tSoilD: mk('soil', 'diff'),
+      tRockD: mk('rock', 'diff'),
+      tScreeD: mk('scree', 'diff'),
+      tGrassN: mk('grass', 'nor'),
+      tSoilN: mk('soil', 'nor'),
+      tRockN: mk('rock', 'nor'),
+      tScreeN: mk('scree', 'nor'),
+    };
+  }
+
+  /**
+   * Phase 01 — shared terrain material: four photographic layers
+   * (grass / soil / rock / scree) blended per-pixel by the baked
+   * aSplat weights (terrainSplatWeights), macro albedo at ~12 m tiles
+   * in world space, detail normals at ~3.3 m, plus a ZY-plane sample
+   * for rock on steep faces so cliffs don't vertically stretch.
+   * Vertex colors still multiply over everything (zone tints: site,
+   * forest shade, wet bands, corridor). Replaces the M02–M12
+   * single-texture approach; geometry and geography unchanged.
+   */
+  private createTerrainMaterial(): THREE.MeshStandardMaterial {
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      color: new THREE.Color(1.14, 1.1, 1.0),
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0.4,
+    });
+    mat.onBeforeCompile = (shader) => {
+      this.terrainUniforms ??= this.makeTerrainUniforms();
+      Object.assign(shader.uniforms, this.terrainUniforms);
+      shader.vertexShader =
+        'attribute vec4 aSplat;\nvarying vec4 vSplat;\nvarying vec3 vWorldPosT;\nvarying vec3 vWorldNormalT;\n' +
+        shader.vertexShader
+          .replace(
+            '#include <defaultnormal_vertex>',
+            '#include <defaultnormal_vertex>\n vWorldNormalT = normalize(mat3(modelMatrix) * objectNormal);',
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vSplat = aSplat;
+            vWorldPosT = (modelMatrix * vec4(position, 1.0)).xyz;`,
+          );
+      shader.fragmentShader =
+        'uniform sampler2D tGrassD;\nuniform sampler2D tSoilD;\nuniform sampler2D tRockD;\nuniform sampler2D tScreeD;\nuniform sampler2D tGrassN;\nuniform sampler2D tSoilN;\nuniform sampler2D tRockN;\nuniform sampler2D tScreeN;\nvarying vec4 vSplat;\nvarying vec3 vWorldPosT;\nvarying vec3 vWorldNormalT;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            {
+              vec2 uvA = vWorldPosT.xz * 0.085;
+              float steepR = smoothstep(0.35, 0.75, 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0));
+              vec3 rockAlb = mix(
+                texture2D(tRockD, uvA).rgb,
+                texture2D(tRockD, vec2(vWorldPosT.z, vWorldPosT.y) * 0.085).rgb,
+                steepR);
+              diffuseColor.rgb *= texture2D(tGrassD, uvA).rgb * vSplat.x
+                + texture2D(tSoilD, uvA).rgb * vSplat.y
+                + rockAlb * vSplat.z
+                + texture2D(tScreeD, uvA).rgb * vSplat.w;
+            }`,
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            {
+              float steepC = 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0);
+              diffuseColor.rgb *= mix(1.0, 0.62, smoothstep(0.3, 0.65, steepC));
+            }`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            roughnessFactor = clamp(dot(vSplat, vec4(0.95, 0.92, 0.88, 0.96)), 0.05, 1.0);`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            {
+              vec3 wN = normalize(vWorldNormalT);
+              vec3 wT0 = normalize(dFdx(vWorldPosT) + vec3(0.0001, 0.0, 0.0));
+              vec3 wB0 = cross(wN, wT0);
+              float bl = length(wB0);
+              vec3 wB = bl > 0.0001 ? wB0 / bl : normalize(cross(wN, vec3(0.0, 0.0, 1.0)));
+              vec3 wT = normalize(cross(wB, wN));
+              vec2 uvN = vWorldPosT.xz * 0.3;
+              vec3 tn = (texture2D(tGrassN, uvN).rgb * 2.0 - 1.0) * vSplat.x
+                + (texture2D(tSoilN, uvN).rgb * 2.0 - 1.0) * vSplat.y
+                + (texture2D(tRockN, uvN).rgb * 2.0 - 1.0) * vSplat.z
+                + (texture2D(tScreeN, uvN).rgb * 2.0 - 1.0) * vSplat.w;
+              vec3 wn = normalize(wT * tn.x + wB * tn.y + wN * tn.z);
+              float fN = smoothstep(0.22, 0.55, 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0));
+              wn = normalize(mix(wn, wN, fN * 0.85));
+              normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+            }`,
+          );
+    };
+    return mat;
   }
 
   private buildTerrain() {
@@ -319,6 +422,7 @@ export class WorldScene {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
+    const splats = new Float32Array(pos.count * 4);
     const cGrass = new THREE.Color('#57683c');
     const cLush = new THREE.Color('#44592b');
     const cDry = new THREE.Color('#877a56');
@@ -374,74 +478,20 @@ export class WorldScene {
       cols[i * 3] = c.r;
       cols[i * 3 + 1] = c.g;
       cols[i * 3 + 2] = c.b;
+      const sw = terrainSplatWeights(wx, wz);
+      splats[i * 4] = sw.grass;
+      splats[i * 4 + 1] = sw.soil;
+      splats[i * 4 + 2] = sw.rock;
+      splats[i * 4 + 3] = sw.scree;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      color: new THREE.Color(1.14, 1.1, 1.0),
-      roughness: 1,
-      metalness: 0,
-      envMapIntensity: 0.4,
-    });
-    this.injectSlopeFade(mat);
+    geo.setAttribute('aSplat', new THREE.BufferAttribute(splats, 4));
+    const mat = this.createTerrainMaterial();
     const terrain = new THREE.Mesh(geo, mat);
     terrain.position.set(0, 0, CENTER_Z);
     terrain.receiveShadow = true;
     this.scene.add(terrain);
-
-    // Photographic Ground 013 maps stream in over the vertex colours.
-    const urls = photographedGroundUrls(this.isMobile);
-    const loader = new THREE.TextureLoader();
-    const loadTex = (url: string, srgb: boolean) =>
-      new Promise<THREE.Texture | null>((resolve) => {
-        loader.load(
-          url,
-          (t) => {
-            if (this.disposed) {
-              t.dispose();
-              resolve(null);
-              return;
-            }
-            t.wrapS = t.wrapT = THREE.RepeatWrapping;
-            t.repeat.set(120, 120);
-            t.anisotropy = this.maxAnisotropy;
-            if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-            resolve(t);
-          },
-          undefined,
-          () => resolve(null),
-        );
-      });
-    void Promise.all([loadTex(urls.color, true), loadTex(urls.normal, false), loadTex(urls.roughness, false)]).then(
-      ([color, normal, roughness]) => {
-        if (this.disposed || !color) return;
-        this.groundTex = { color, normal, roughness };
-        if (this.stripMat) {
-          const c2 = color.clone();
-          c2.repeat.set(118, 124);
-          c2.needsUpdate = true;
-          this.stripMat.map = c2;
-          if (normal) {
-            const n2 = normal.clone();
-            n2.repeat.set(118, 124);
-            n2.needsUpdate = true;
-            this.stripMat.normalMap = n2;
-          }
-          if (roughness) {
-            const r2 = roughness.clone();
-            r2.repeat.set(118, 124);
-            r2.needsUpdate = true;
-            this.stripMat.roughnessMap = r2;
-          }
-          this.stripMat.needsUpdate = true;
-        }
-        mat.map = color;
-        if (normal) mat.normalMap = normal;
-        if (roughness) mat.roughnessMap = roughness;
-        mat.needsUpdate = true;
-      },
-    );
   }
 
   private buildRiver() {
@@ -606,6 +656,7 @@ export class WorldScene {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
+    const splats = new Float32Array(pos.count * 4);
     const cScrub = new THREE.Color('#55663a');
     const cDry = new THREE.Color('#7d7454');
     const cRock = new THREE.Color('#8a887c');
@@ -632,38 +683,16 @@ export class WorldScene {
       cols[i * 3] = c.r;
       cols[i * 3 + 1] = c.g;
       cols[i * 3 + 2] = c.b;
+      const sw = terrainSplatWeights(wx, wz);
+      splats[i * 4] = sw.grass;
+      splats[i * 4 + 1] = sw.soil;
+      splats[i * 4 + 2] = sw.rock;
+      splats[i * 4 + 3] = sw.scree;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      color: new THREE.Color(1.14, 1.1, 1.0),
-      roughness: 1,
-      metalness: 0,
-      envMapIntensity: 0.4,
-    });
-    this.injectSlopeFade(mat);
-    this.stripMat = mat;
-    if (this.groundTex) {
-      const { color, normal, roughness } = this.groundTex;
-      const c2 = color.clone();
-      c2.repeat.set(118, 124);
-      c2.needsUpdate = true;
-      mat.map = c2;
-      if (normal) {
-        const n2 = normal.clone();
-        n2.repeat.set(118, 124);
-        n2.needsUpdate = true;
-        mat.normalMap = n2;
-      }
-      if (roughness) {
-        const r2 = roughness.clone();
-        r2.repeat.set(118, 124);
-        r2.needsUpdate = true;
-        mat.roughnessMap = r2;
-      }
-      mat.needsUpdate = true;
-    }
+    geo.setAttribute('aSplat', new THREE.BufferAttribute(splats, 4));
+    const mat = this.createTerrainMaterial();
     const strip = new THREE.Mesh(geo, mat);
     strip.name = 'heights-terrain';
     strip.position.set(CX, 0, CZ);
@@ -1735,6 +1764,11 @@ export class WorldScene {
 
   dispose() {
     this.disposed = true;
+    if (this.terrainUniforms) {
+      for (const u of Object.values(this.terrainUniforms)) {
+        (u.value as THREE.Texture | undefined)?.dispose?.();
+      }
+    }
     cancelAnimationFrame(this.raf);
     this.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;

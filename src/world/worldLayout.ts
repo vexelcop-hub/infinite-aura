@@ -255,6 +255,58 @@ export function terrainHeightAt(x: number, z: number): number {
   return h;
 }
 
+/** Phase 01 splat weights [grass, soil, rock, scree] for a terrain point.
+ * Pure function of position (heightfield + slope + moisture noise), so
+ * the terrain builder bakes it into a vertex attribute and the shader
+ * mixes the four photographic layers. Vertex interpolation between
+ * 7.7 m samples softens every boundary — no mask edges. */
+export interface TerrainSplat {
+  grass: number;
+  soil: number;
+  rock: number;
+  scree: number;
+}
+
+export function terrainSplatWeights(x: number, z: number): TerrainSplat {
+  const h = terrainHeightAt(x, z);
+  const slope =
+    Math.abs(terrainHeightAt(x + 1.5, z) - terrainHeightAt(x - 1.5, z)) +
+    Math.abs(terrainHeightAt(x, z + 1.5) - terrainHeightAt(x, z - 1.5));
+  const steep = slope / 2;
+  const rock = clamp01((steep - 0.5) / 0.9);
+  const noise = 0.5 + 0.5 * vnoise(x * 0.015 + 2.7, z * 0.015 - 5.1);
+  let scree = smooth((h - 42) / 48) * (1 - rock) * (0.3 + 0.7 * noise);
+  scree += smooth((h - 120) / 70) * (1 - rock) * 0.5;
+  const base = clamp01(1 - rock - scree);
+  let grass = base * clamp01(0.25 + 0.75 * noise);
+  let soil = base - grass;
+  // Forest floor: leaf-litter soil gathers under the canopy.
+  const forestT = smooth((-z - 430) / 70) * (1 - smooth((-z - 780) / 120));
+  const litter = base * 0.4 * forestT;
+  soil += litter;
+  grass -= litter;
+  // Shoreline: wet soil at the waterline (river, lake, great water).
+  if (z < -14) {
+    const level = z > -760 ? waterYAt(z) : greatWaterLevelAt(z);
+    const shore = smooth((level + 1.6 - h) / 1.6) * base;
+    soil += shore * 0.75;
+    grass -= shore * 0.75;
+  }
+  // Trail verge: worn earth beside the path.
+  if (z < -30) {
+    const pd = Math.abs(x - pathCenterX(z));
+    const trail = (1 - smooth((pd - 2.2) / 3.2)) * base;
+    soil += trail * 0.65;
+    grass -= trail * 0.65;
+  }
+  grass = Math.max(0, grass);
+  soil = Math.max(0, soil);
+  scree = Math.max(0, Math.min(1, scree));
+  const sum = grass + soil + rock + scree;
+  if (sum <= 0) return { grass: 1, soil: 0, rock: 0, scree: 0 };
+  return { grass: grass / sum, soil: soil / sum, rock: rock / sum, scree: scree / sum };
+}
+
 /** Water surface height along the river centreline. */
 export function waterYAt(z: number): number {
   return waterLevelAt(z);
