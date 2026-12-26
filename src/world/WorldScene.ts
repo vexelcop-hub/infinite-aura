@@ -20,14 +20,23 @@ import {
   buildVegetationPlacements,
   buildWaterCameraKeys,
   greatWaterLevelAt,
+  lakeDepthAt,
   pathCenterX,
   riverCenterX,
+  riverDepthAt,
   riverHalfWidthAt,
   routeDistanceAt,
   terrainHeightAt,
   terrainSplatWeights,
   valleyLakeBandAt,
+  waterConfigForTier,
   waterYAt,
+  LAKE_WAVES,
+  WATER_DEEP,
+  WATER_FOAM,
+  WATER_MID,
+  WATER_SHALLOW,
+  WATER_WIND,
   type CameraKeys,
   type VegetationPlacement,
   type VegetationPlan,
@@ -491,22 +500,178 @@ export class WorldScene {
     this.scene.add(terrain);
   }
 
+  /**
+   * Phase 03 — shared water shader (lake + river). A physical material
+   * with injected world-space detail: analytic depth colour from a
+   * baked aDepth attribute (terrainHeightAt − water level), alpha
+   * shore fade, animated foam breakup at the waterline, wind/flow
+   * scrolled noise normals over the swell sine-gradient, sheltered/
+   * exposed variation, and Fresnel-modulated roughness. No planar
+   * reflector — reflections are the PMREM environment + sun GGX,
+   * which keeps cost flat (two draw calls total).
+   */
+  private makeWaterMaterial(kind: 'lake' | 'river'): THREE.MeshPhysicalMaterial {
+    const cfg = waterConfigForTier(this.isMobile ? 'mobile' : 'desktop');
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(WATER_MID),
+      roughness: kind === 'lake' ? 0.14 : 0.08,
+      metalness: 0,
+      envMapIntensity: kind === 'lake' ? 1.35 : 1.5,
+      transparent: true,
+      depthWrite: false,
+    });
+    const waves = LAKE_WAVES.slice(0, kind === 'lake' ? cfg.waves : 0);
+    const waveDisp = waves
+      .map(
+        (w) =>
+          `transformed.y += sin(dot(position.xz, vec2(${w.dirX}, ${w.dirZ})) + uTime * ${w.speed}) * ${w.amp};`,
+      )
+      .join('\n          ');
+    const sineGrad = waves
+      .map(
+        (w) =>
+          `gradW += vec2(${w.dirX}, ${w.dirZ}) * ${(w.amp * 30).toFixed(4)} * cos(dot(wp, vec2(${w.dirX}, ${w.dirZ})) + tt * ${w.speed});`,
+      )
+      .join('\n          ');
+    // Wind-space octave blocks (lake) / flow-space blocks (river),
+    // finite-difference gradients accumulated into world gradW.
+    let noiseGrad = '';
+    if (kind === 'lake') {
+      const octs = [
+        { fu: 0.1, fv: 0.38, sp: 0.85, amp: 1.5 },
+        { fu: 0.42, fv: 1.35, sp: 2.1, amp: 0.85 },
+        { fu: 1.5, fv: 4.2, sp: 4.2, amp: 0.45 },
+      ].slice(0, cfg.detailOctaves);
+      noiseGrad = octs
+        .map(
+          (o) => `{
+            float sa = wuv.x * ${o.fu} - tt * ${o.sp};
+            float sb = wuv.y * ${o.fv};
+            float s0 = waterNoise(vec2(sa, sb));
+            vec2 sg = vec2(waterNoise(vec2(sa + 0.5, sb)) - s0, waterNoise(vec2(sa, sb + 0.5)) - s0) * 2.0;
+            gradW += (wdir * sg.x * ${o.fu} + wperp * sg.y * ${o.fv}) * ${o.amp};
+          }`,
+        )
+        .join('\n          ');
+    } else {
+      const octs = [
+        { fz: 0.55, fx: 2.0, sp: 2.4, amp: 1.15 },
+        { fz: 1.4, fx: 5.0, sp: 5.5, amp: 0.55 },
+      ].slice(0, Math.min(2, cfg.detailOctaves));
+      noiseGrad = octs
+        .map(
+          (o) => `{
+            float sa = wp.y * ${o.fz} + tt * ${o.sp};
+            float sb = wp.x * ${o.fx};
+            float s0 = waterNoise(vec2(sa, sb));
+            vec2 sg = vec2(waterNoise(vec2(sa + 0.5, sb)) - s0, waterNoise(vec2(sa, sb + 0.5)) - s0) * 2.0;
+            gradW += vec2(sg.y * ${o.fx}, sg.x * ${o.fz}) * ${o.amp};
+          }`,
+        )
+        .join('\n          ');
+    }
+    const foamGLSL =
+      kind === 'lake'
+        ? `
+          float foamN = waterNoise(wp * 0.85 + vec2(tt * 0.30, tt * 0.21));
+          ${cfg.foamOctaves > 1 ? 'foamN = foamN * 0.65 + 0.35 * waterNoise(wp * 2.15 - vec2(tt * 0.42, tt * 0.3));' : ''}
+          float foam = (1.0 - smoothstep(0.0, 0.55, vDepth)) * smoothstep(0.60, 0.82, foamN) * (0.35 + 0.65 * waterShelter);
+          waterCol = mix(waterCol, uFoam, clamp(foam * 0.55, 0.0, 0.55));`
+        : '';
+    const alphaGLSL =
+      kind === 'lake'
+        ? 'diffuseColor.a = mix(0.30, 0.97, smoothstep(0.0, 1.5, vDepth)) * vFade;'
+        : 'diffuseColor.a = (0.62 + 0.35 * df) * vFade * mix(0.5, 1.0, smoothstep(-0.02, 0.14, vDepth));';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.waterTime;
+      shader.uniforms.uShallow = { value: new THREE.Color(WATER_SHALLOW) };
+      shader.uniforms.uMid = { value: new THREE.Color(WATER_MID) };
+      shader.uniforms.uDeep = { value: new THREE.Color(WATER_DEEP) };
+      shader.uniforms.uFoam = { value: new THREE.Color(WATER_FOAM) };
+      shader.vertexShader =
+        'uniform float uTime;\nattribute float aDepth;\nattribute float aFade;\nvarying vec3 vWorldPos;\nvarying float vDepth;\nvarying float vFade;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          ${waveDisp}`,
+        ).replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vDepth = aDepth;
+          vFade = aFade;`,
+        );
+      shader.fragmentShader =
+        'uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uMid;\nuniform vec3 uDeep;\nuniform vec3 uFoam;\nvarying vec3 vWorldPos;\nvarying float vDepth;\nvarying float vFade;\n' +
+        'float waterHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\n' +
+        'float waterNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(waterHash(i), waterHash(i + vec2(1.0, 0.0)), f.x), mix(waterHash(i + vec2(0.0, 1.0)), waterHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            vec2 wp = vWorldPos.xz;
+            float tt = uTime;
+            float df = 1.0 - exp(-max(vDepth, 0.0) * 0.42);
+            vec3 waterCol = mix(uShallow, uMid, smoothstep(0.05, 0.55, df));
+            waterCol = mix(waterCol, uDeep, smoothstep(0.5, 0.95, df));
+            float waterShelter = ${kind === 'lake' ? 'waterNoise(wp * 0.012 + 7.3)' : '0.5'};
+            float waterDetailMul = mix(0.5, 1.25, waterShelter) * mix(0.45, 1.0, df);
+            ${foamGLSL}
+            diffuseColor.rgb = waterCol;
+            ${alphaGLSL}`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            {
+              vec3 vdir = normalize(vViewPosition);
+              float fres = pow(1.0 - abs(dot(normalize(vNormal), vdir)), 3.0);
+              roughnessFactor = clamp(mix(0.24, 0.08, fres) * mix(1.2, 0.85, waterShelter), 0.04, 0.4);
+            }`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            {
+              vec2 gradW = vec2(0.0);
+              ${sineGrad}
+              ${kind === 'lake' ? `vec2 wdir = vec2(${WATER_WIND.x}, ${WATER_WIND.z}); vec2 wperp = vec2(${-WATER_WIND.z}, ${WATER_WIND.x}); vec2 wuv = vec2(dot(wp, wdir), dot(wp, wperp));` : ''}
+              ${noiseGrad}
+              vec3 nW = inverseTransformDirection(normal, viewMatrix);
+              nW = normalize(nW + vec3(-gradW.x, 0.0, -gradW.y) * waterDetailMul);
+              normal = transformDirection(nW, viewMatrix);
+            }`,
+          );
+    };
+    return mat;
+  }
+
   private buildRiver() {
-    // M06: the ribbon follows the water-level profile and widens into
+    // The ribbon follows the water-level profile and widens into
     // the lake basin (riverHalfWidthAt), running the full valley length
     // to the forest gate. Edges tuck below the carved banks.
+    // Phase 03: per-vertex depth (centre deep, banks dry) drives the
+    // colour/alpha shore fade; aFade dissolves the tail into the lake
+    // surface where the levels converge (z −720…−772).
     const fractions = [-1, -0.55, 0, 0.55, 1];
     const positions: number[] = [];
+    const depths: number[] = [];
+    const fades: number[] = [];
     const indices: number[] = [];
     let row = 0;
     for (let z = -22; z >= -795; z -= 3) {
       const cx = riverCenterX(z);
       const wy = waterYAt(z);
       const half = riverHalfWidthAt(z);
+      const tf = Math.min(1, Math.max(0, (-700 - z) / 72));
+      const fade = 1 - tf * tf * (3 - 2 * tf);
       for (const f of fractions) {
         const af = Math.abs(f);
         const edge = af >= 0.99 ? -0.16 : af > 0.6 ? -0.05 : 0;
-        positions.push(cx + f * half, wy + edge, z);
+        const x = cx + f * half;
+        positions.push(x, wy + edge, z);
+        depths.push(Math.max(-0.3, Math.min(4, riverDepthAt(x, z))));
+        fades.push(fade);
       }
       if (row > 0) {
         const a = (row - 1) * fractions.length;
@@ -519,53 +684,44 @@ export class WorldScene {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depths, 1));
+    geo.setAttribute('aFade', new THREE.Float32BufferAttribute(fades, 1));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#2c4a44'),
-      roughness: 0.06,
-      metalness: 0,
-      envMapIntensity: 1.7,
-      transparent: true,
-      opacity: 0.95,
-    });
-    const water = new THREE.Mesh(geo, mat);
-    water.receiveShadow = true;
-    this.scene.add(water);
+    const river = new THREE.Mesh(geo, this.makeWaterMaterial('river'));
+    river.name = 'river';
+    river.receiveShadow = true;
+    river.renderOrder = 2;
+    this.scene.add(river);
   }
 
   /**
-   * M08 — the great water body: a vast physical water surface (vertex
-   * swell + procedural normal perturbation injected into a
-   * MeshPhysicalMaterial — no planar reflector, so cost stays flat)
-   * with depth-graded colour (pale shore shallows → deep teal) baked
-   * from the analytic terrain. One draw call for the whole basin.
+   * M08/Phase 03 — the great water body: one draw call. Depth is baked
+   * per-vertex from the analytic terrain (islands and shores therefore
+   * grade correctly with no extra geometry), swell rides in the vertex
+   * shader, and all surface detail lives in the shared Phase 03 water
+   * shader (makeWaterMaterial).
    */
   private buildGreatWater() {
+    const cfg = waterConfigForTier(this.isMobile ? 'mobile' : 'desktop');
     const X0 = -320;
     const X1 = 640;
     const Z0 = -740;
     const Z1 = -1500;
-    const SEG_X = 84;
-    const SEG_Z = 84;
+    const SEG_X = cfg.lakeSegs;
+    const SEG_Z = cfg.lakeSegs;
     const positions: number[] = [];
-    const colors: number[] = [];
+    const depths: number[] = [];
+    const fades: number[] = [];
     const indices: number[] = [];
-    const cShallow = new THREE.Color('#6d9a7d');
-    const cMid = new THREE.Color('#2a5249');
-    const cDeep = new THREE.Color('#183b36');
-    const c = new THREE.Color();
     for (let iz = 0; iz <= SEG_Z; iz++) {
       const z = Z0 + ((Z1 - Z0) * iz) / SEG_Z;
       const level = greatWaterLevelAt(z);
       for (let ix = 0; ix <= SEG_X; ix++) {
         const x = X0 + ((X1 - X0) * ix) / SEG_X;
         positions.push(x, level, z);
-        const depth = level - terrainHeightAt(x, z);
-        const t = smooth(depth / 7);
-        if (t < 0.55) c.lerpColors(cShallow, cMid, t / 0.55);
-        else c.lerpColors(cMid, cDeep, (t - 0.55) / 0.45);
-        colors.push(c.r, c.g, c.b);
+        depths.push(Math.max(-1, Math.min(14, lakeDepthAt(x, z))));
+        fades.push(1);
       }
     }
     for (let iz = 0; iz < SEG_Z; iz++) {
@@ -577,59 +733,14 @@ export class WorldScene {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depths, 1));
+    geo.setAttribute('aFade', new THREE.Float32BufferAttribute(fades, 1));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const mat = new THREE.MeshPhysicalMaterial({
-      vertexColors: true,
-      roughness: 0.1,
-      metalness: 0,
-      envMapIntensity: 1.5,
-    });
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = this.waterTime;
-      shader.vertexShader =
-        'uniform float uTime;\nvarying vec3 vWorldPos;\n' + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        {
-          float ph1 = dot(position.xz, vec2(0.055, 0.021)) + uTime * 0.55;
-          float ph2 = dot(position.xz, vec2(-0.038, 0.064)) + uTime * 0.42;
-          float ph3 = dot(position.xz, vec2(0.19, -0.13)) + uTime * 0.9;
-          transformed.y += sin(ph1) * 0.055 + sin(ph2) * 0.045 + sin(ph3) * 0.018;
-        }`,
-      );
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-        vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
-      );
-      shader.fragmentShader =
-        'uniform float uTime;\nvarying vec3 vWorldPos;\n' + shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        {
-          vec2 wp = vWorldPos.xz;
-          float tt = uTime;
-          float g1 = cos(dot(wp, vec2(0.055, 0.021)) + tt * 0.55);
-          float g2 = cos(dot(wp, vec2(-0.038, 0.064)) + tt * 0.42);
-          float g3 = cos(dot(wp, vec2(0.19, -0.13)) + tt * 0.9);
-          float g4 = cos(dot(wp, vec2(0.85, 0.62)) + tt * 1.7);
-          vec2 grad = vec2(0.055, 0.021) * (0.055 * g1)
-            + vec2(-0.038, 0.064) * (0.045 * g2)
-            + vec2(0.19, -0.13) * (0.018 * g3)
-            + vec2(0.85, 0.62) * (0.004 * g4);
-          vec3 nW = inverseTransformDirection(normal, viewMatrix);
-          nW = normalize(nW + vec3(-grad.x, 0.0, -grad.y) * 34.0);
-          normal = transformDirection(nW, viewMatrix);
-        }`,
-      );
-    };
-    const water = new THREE.Mesh(geo, mat);
+    const water = new THREE.Mesh(geo, this.makeWaterMaterial('lake'));
     water.name = 'great-water';
     water.receiveShadow = true;
+    water.renderOrder = 3;
     water.frustumCulled = false;
     this.scene.add(water);
   }

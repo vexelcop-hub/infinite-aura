@@ -1249,3 +1249,79 @@ export function buildVegetationPlacements(tier: VegetationTier): VegetationPlan 
   });
   return plan;
 }
+
+/**
+ * Phase 03 — water surface system constants & pure helpers.
+ *
+ * The lake/river shaders in WorldScene are generated from these same
+ * constants (wave table, colours, tier config), so the JS mirrors here
+ * and the GLSL cannot drift apart; tests pin the relationships
+ * (depth→colour, foam band, displacement bounds, tier scaling).
+ */
+
+/** Long-swell wave table shared by the vertex shader and lakeWaveHeight. */
+export interface LakeWave {
+  dirX: number;
+  dirZ: number;
+  amp: number;
+  speed: number;
+}
+
+export const LAKE_WAVES: LakeWave[] = [
+  { dirX: 0.055, dirZ: 0.021, amp: 0.052, speed: 0.55 },
+  { dirX: -0.038, dirZ: 0.064, amp: 0.042, speed: 0.42 },
+  { dirX: 0.19, dirZ: -0.13, amp: 0.016, speed: 0.9 },
+];
+
+/** Vertex swell at a lake point/time (metres; |h| ≤ Σ amp ≈ 0.11 m). */
+export function lakeWaveHeight(x: number, z: number, t: number): number {
+  let h = 0;
+  for (const w of LAKE_WAVES) h += Math.sin(x * w.dirX + z * w.dirZ + t * w.speed) * w.amp;
+  return h;
+}
+
+/** Depth of the great water below the surface at (x, z); negative = dry land. */
+export function lakeDepthAt(x: number, z: number): number {
+  return greatWaterLevelAt(z) - terrainHeightAt(x, z);
+}
+
+/** Depth of the river below its surface at (x, z); negative = dry bank. */
+export function riverDepthAt(x: number, z: number): number {
+  return waterYAt(z) - terrainHeightAt(x, z);
+}
+
+/** 0 at the waterline → 1 in deep water (mirror of the shader curve). */
+export function waterDepthFactor(depth: number): number {
+  return clamp01(1 - Math.exp(-Math.max(depth, 0) * 0.42));
+}
+
+/** 1 at the waterline → 0 by 0.55 m depth (mirror of the shader foam band). */
+export function shorelineFoamFactor(depth: number): number {
+  return clamp01(1 - depth / 0.55);
+}
+
+/** Water colours (sRGB hex; converted to linear when uploaded). */
+export const WATER_SHALLOW = '#77a88d';
+export const WATER_MID = '#2a5249';
+export const WATER_DEEP = '#14332e';
+export const WATER_FOAM = '#e6eee0';
+
+/** Prevailing wind over the great water (x/z components, unit-ish). */
+export const WATER_WIND = { x: 0.83, z: 0.55 } as const;
+
+export interface WaterTierConfig {
+  /** Lake grid resolution (segments per side). */
+  lakeSegs: number;
+  /** Vertex swell waves drawn from LAKE_WAVES. */
+  waves: number;
+  /** Fragment normal-detail noise octaves. */
+  detailOctaves: number;
+  /** Foam-band noise octaves. */
+  foamOctaves: number;
+}
+
+export function waterConfigForTier(tier: VegetationTier): WaterTierConfig {
+  return tier === 'mobile'
+    ? { lakeSegs: 84, waves: 2, detailOctaves: 2, foamOctaves: 1 }
+    : { lakeSegs: 120, waves: 3, detailOctaves: 3, foamOctaves: 2 };
+}
