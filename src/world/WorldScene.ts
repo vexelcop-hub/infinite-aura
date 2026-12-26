@@ -1703,7 +1703,12 @@ export class WorldScene {
           for (const attrName of ['position', 'normal'] as const) {
             const attr = geo.getAttribute(attrName) as THREE.BufferAttribute | undefined;
             if (attr && attr.normalized) {
-              const arr = new Float32Array(attr.array.length);
+              // count * itemSize, NOT attr.array.length: these GLBs
+              // carry interleaved accessors whose backing array spans
+              // the full stride — sizing by it produced a corrupt
+              // non-integer-count attribute and NaN positions after
+              // applyMatrix4 (round 6/7 trees culled by NaN bounds).
+              const arr = new Float32Array(attr.count * attr.itemSize);
               for (let i = 0; i < attr.count; i++) {
                 arr[i * attr.itemSize] = attr.getX(i);
                 if (attr.itemSize > 1) arr[i * attr.itemSize + 1] = attr.getY(i);
