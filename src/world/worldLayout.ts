@@ -198,6 +198,12 @@ export function terrainHeightAt(x: number, z: number): number {
     h += spur(x, z, 10, -1020, 34, 50, 9);
     h += spur(x, z, 230, -1130, 48, 70, 17);
     h += spur(x, z, 150, -905, 26, 36, 13);
+    // Phase 07 basin scour: the deep-basin floor sat only ~level-7 with
+    // a mid-lake sill at (200,-1140) barely below the surface, so a
+    // low grazing sightline terminated on the basin floor before ever
+    // reaching open water (capture frames showed dry lakebed). Deepen
+    // the central basin ~4.5 m — shores, islands and levels unchanged.
+    h -= spur(x, z, 185, -1080, 180, 260, 4.5) * basin;
     const pd = Math.abs(x - pathCenterX(z));
     const bench = smooth((17 - pd) / 17);
     h = lerp(h, waterRouteYAt(z), bench * waterT * 0.93);
@@ -636,12 +642,12 @@ export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
         route(-795, 11),
         route(-845, 10),
         eye(120, -915, 10),
-        lakeEye(165, -985, 9),
-        lakeEye(178, -1040, 8),
-        lakeEye(188, -1095, 7),
-        lakeEye(194, -1145, 8),
-        lakeEye(189, -1195, 9),
-        lakeEye(184, -1245, 11),
+        lakeEye(165, -985, 11.5),
+        lakeEye(178, -1040, 10.5),
+        lakeEye(188, -1095, 9.5),
+        lakeEye(194, -1145, 10.5),
+        lakeEye(189, -1195, 11.5),
+        lakeEye(184, -1245, 13),
         lakeEye(179, -1295, 14),
         eye(155, -1330, 17),
         route(-1350, 16),
@@ -653,12 +659,12 @@ export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
         route(-825, 11),
         route(-875, 10),
         eye(125, -925, 10),
-        lakeEye(170, -990, 8),
-        lakeEye(185, -1040, 7),
-        lakeEye(195, -1090, 6),
-        lakeEye(200, -1140, 7),
-        lakeEye(195, -1190, 8),
-        lakeEye(190, -1240, 10),
+        lakeEye(170, -990, 10.5),
+        lakeEye(185, -1040, 9.5),
+        lakeEye(195, -1090, 8.5),
+        lakeEye(200, -1140, 9.5),
+        lakeEye(195, -1190, 10.5),
+        lakeEye(190, -1240, 12),
         lakeEye(185, -1290, 13),
         eye(160, -1335, 15),
         route(-1360, 16),
@@ -686,8 +692,8 @@ export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
     lakePt(150, -1260, 0.6),
     lakePt(180, -1280, 0.6),
     lakePt(165, -1305, 0.8),
-    lakePt(192, -1335, 1.8),
-    lakePt(205, -1365, 2.2),
+    lakePt(190, -1230, 0.8),
+    lakePt(200, -1280, 1.2),
     ground(212, -1505, 8),
     ground(238, -1740, 14),
     stairGaze,
@@ -741,7 +747,7 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
     // targets put the sightline grazing the route's own bench
     // wall (frame filled by featureless slope 40-70 m out).
     stairGaze,
-    ground(285, -1965, 20),
+    ground(285, -1965, 6),
     routePt(-1730, 1),
     routePt(-1960, 4),
     routePt(-2180, 14),
