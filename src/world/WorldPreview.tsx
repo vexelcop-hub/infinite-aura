@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { WorldScene } from './WorldScene';
 import { FOREST_END_U, HEIGHTS_END_U, OPENING_END_U, VALLEY_END_U, WATER_END_U } from './worldLayout';
 import { DestinationEditorial } from './DestinationEditorial';
@@ -20,8 +20,12 @@ gsap.registerPlugin(ScrollTrigger);
  * The Heights (M09, to HEIGHTS_END_U) and The Destination (M10: the
  * journey resolves on the stone terrace into the real INFINITE AURA
  * fashion editorial — catalog, cart and checkout unchanged).
- * Commerce routes are untouched. Reduced-motion and no-WebGL visitors
- * get a composed static fallback with working shop navigation.
+ * Phase 05: the journey is one continuous film — beats carry the
+ * narrative (no repeated mid-journey shop buttons; the header Shop
+ * route stays one tap away), dwell/glide camera pacing, FOV breath
+ * and directional type entrances. Commerce routes are untouched.
+ * Reduced-motion and no-WebGL visitors get a static fallback with
+ * working shop navigation.
  */
 
 function hasWebGL() {
@@ -75,13 +79,8 @@ export function WorldPreview() {
   const forestBeatRef = useRef<HTMLParagraphElement>(null);
   const groveBeatRef = useRef<HTMLParagraphElement>(null);
   const ancientBeatRef = useRef<HTMLParagraphElement>(null);
-  const endCtaRef = useRef<HTMLDivElement>(null);
-  const valleyEndRef = useRef<HTMLDivElement>(null);
-  const forestEndRef = useRef<HTMLDivElement>(null);
   const shoreBeatRef = useRef<HTMLParagraphElement>(null);
-  const waterEndRef = useRef<HTMLDivElement>(null);
   const summitBeatRef = useRef<HTMLParagraphElement>(null);
-  const heightsEndRef = useRef<HTMLDivElement>(null);
   const destinationRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -129,11 +128,11 @@ export function WorldPreview() {
     let ctx: gsap.Context | undefined;
 
     const applyText = (u: number) => {
-      const set = (ref: React.RefObject<HTMLElement | null>, value: number, y = 0) => {
+      const set = (ref: React.RefObject<HTMLElement | null>, value: number, y = 0, x = 0, scale = 1) => {
         const el = ref.current;
         if (!el) return;
         el.style.opacity = String(value);
-        el.style.transform = `translateY(${y.toFixed(1)}px)`;
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
         el.style.visibility = value <= 0.01 ? 'hidden' : 'visible';
       };
       // Opening beats keep their M01–M05 envelopes, remapped into the
@@ -142,48 +141,33 @@ export function WorldPreview() {
       const discover = stage(u, 0.02 * OPENING_END_U, 0.1 * OPENING_END_U, 0.2 * OPENING_END_U, 0.32 * OPENING_END_U);
       set(beatDiscoverRef, discover, -18 * (u > 0.2 * OPENING_END_U ? (u - 0.2 * OPENING_END_U) / (0.12 * OPENING_END_U) : 0));
       const presence = stage(u, 0.36 * OPENING_END_U, 0.48 * OPENING_END_U, 0.58 * OPENING_END_U, 0.72 * OPENING_END_U);
-      set(beatPresenceRef, presence, 14 * (1 - presence));
-      const end = stage(u, 0.8 * OPENING_END_U, 0.92 * OPENING_END_U, 1.03 * OPENING_END_U, 1.12 * OPENING_END_U);
-      set(endCtaRef, end, 12 * (1 - end));
-      if (endCtaRef.current) endCtaRef.current.style.pointerEvents = end > 0.5 ? 'auto' : 'none';
+      set(beatPresenceRef, presence, 22 * (1 - presence), -16 * (1 - presence));
       // Valley chapter beats in chapter-local progress (M06 envelopes
       // preserved; the chapter now spans OPENING_END_U..VALLEY_END_U).
       const vu = (u - OPENING_END_U) / (VALLEY_END_U - OPENING_END_U);
       const valley = stage(vu, 0.14, 0.28, 0.48, 0.62);
       set(valleyBeatRef, valley, 16 * (1 - valley));
       const forest = stage(vu, 0.68, 0.78, 0.88, 0.96);
-      set(forestBeatRef, forest, 12 * (1 - forest));
-      const valleyEnd = stage(vu, 0.85, 0.94, 1.02, 1.04);
-      set(valleyEndRef, valleyEnd, 12 * (1 - valleyEnd));
-      if (valleyEndRef.current) valleyEndRef.current.style.pointerEvents = valleyEnd > 0.5 ? 'auto' : 'none';
+      set(forestBeatRef, forest, 10 * (1 - forest), 26 * (1 - forest));
       // Forest chapter beats + high-clearing finale (M07).
       const fu = (u - VALLEY_END_U) / (FOREST_END_U - VALLEY_END_U);
       const grove = stage(fu, 0.14, 0.24, 0.4, 0.5);
       set(groveBeatRef, grove, 16 * (1 - grove));
       const ancient = stage(fu, 0.57, 0.67, 0.79, 0.89);
-      set(ancientBeatRef, ancient, 12 * (1 - ancient));
-      const forestEnd = stage(fu, 0.9, 0.96, 1.01, 1.02);
-      set(forestEndRef, forestEnd, 12 * (1 - forestEnd));
-      if (forestEndRef.current) forestEndRef.current.style.pointerEvents = forestEnd > 0.5 ? 'auto' : 'none';
+      set(ancientBeatRef, ancient, 10 * (1 - ancient), 24 * (1 - ancient));
       // Water chapter beat + promontory finale (M08).
       const wu = (u - FOREST_END_U) / (WATER_END_U - FOREST_END_U);
       const shore = stage(wu, 0.18, 0.3, 0.52, 0.68);
-      set(shoreBeatRef, shore, 16 * (1 - shore));
-      const waterEnd = stage(wu, 0.84, 0.92, 1.01, 1.02);
-      set(waterEndRef, waterEnd, 12 * (1 - waterEnd));
-      if (waterEndRef.current) waterEndRef.current.style.pointerEvents = waterEnd > 0.5 ? 'auto' : 'none';
+      set(shoreBeatRef, shore, 18 * (1 - shore), 0, 0.96 + 0.04 * shore);
       // Heights chapter beat + high-pass finale (M09).
       const hu = (u - WATER_END_U) / (HEIGHTS_END_U - WATER_END_U);
       const summit = stage(hu, 0.3, 0.44, 0.62, 0.76);
-      set(summitBeatRef, summit, 16 * (1 - summit));
-      const heightsEnd = stage(hu, 0.84, 0.92, 1.01, 1.02);
-      set(heightsEndRef, heightsEnd, 12 * (1 - heightsEnd));
-      if (heightsEndRef.current) heightsEndRef.current.style.pointerEvents = heightsEnd > 0.5 ? 'auto' : 'none';
+      set(summitBeatRef, summit, -16 * (1 - summit));
       // Destination chapter: as the camera settles on the terrace, the
       // fashion editorial takes the stage (real catalog + cart).
       const du = (u - HEIGHTS_END_U) / (1 - HEIGHTS_END_U);
       const destination = stage(du, 0.6, 0.76, 1.02, 1.05);
-      set(destinationRef, destination, 18 * (1 - destination));
+      set(destinationRef, destination, 18 * (1 - destination), 0, 0.97 + 0.03 * destination);
       if (destinationRef.current) destinationRef.current.style.pointerEvents = destination > 0.5 ? 'auto' : 'none';
       if (hintRef.current) {
         const h = 1 - Math.min(1, Math.max(0, (u - 0.015) / 0.05));
@@ -316,53 +300,8 @@ export function WorldPreview() {
         Where the air <span className="serif">thins.</span>
       </p>
 
-      <div className="world-end" ref={endCtaRef}>
-        <p className="world-end__line">
-          Not just what you wear. <span className="serif">What you become.</span>
-        </p>
-        <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
-          Explore the collection <ArrowUpRight size={16} />
-        </button>
-      </div>
-
-      <div className="world-end world-end--valley" ref={valleyEndRef}>
-        <p className="world-end__line">
-          Beyond the threshold, <span className="serif">your aura.</span>
-        </p>
-        <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
-          Explore the collection <ArrowUpRight size={16} />
-        </button>
-      </div>
-
       <div className="world-finale" ref={destinationRef}>
         <DestinationEditorial variant="finale" />
-      </div>
-
-      <div className="world-end world-end--heights" ref={heightsEndRef}>
-        <p className="world-end__line">
-          Beyond the heights, <span className="serif">the last shore waits.</span>
-        </p>
-        <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
-          Explore the collection <ArrowUpRight size={16} />
-        </button>
-      </div>
-
-      <div className="world-end world-end--water" ref={waterEndRef}>
-        <p className="world-end__line">
-          Beyond the water, <span className="serif">the heights rise.</span>
-        </p>
-        <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
-          Explore the collection <ArrowUpRight size={16} />
-        </button>
-      </div>
-
-      <div className="world-end world-end--forest" ref={forestEndRef}>
-        <p className="world-end__line">
-          Beyond the trees, <span className="serif">water waits.</span>
-        </p>
-        <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
-          Explore the collection <ArrowUpRight size={16} />
-        </button>
       </div>
 
       <div className="world-hint" ref={hintRef} aria-hidden="true">

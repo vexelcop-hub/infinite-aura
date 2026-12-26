@@ -44,7 +44,12 @@ import {
   TERRAIN_GRASS_TINT,
   TERRAIN_SCREE_TINT,
   TERRAIN_SOIL_TINT,
+  CHAPTER_BEATS,
+  CHAPTER_ORDER,
+  beatEase,
+  chapterFovAt,
   type CameraKeys,
+  type ChapterId,
   type VegetationPlacement,
   type VegetationPlan,
   type VegetationSpeciesId,
@@ -129,6 +134,7 @@ export class WorldScene {
   private progress = 0;
   private idleDrift = true;
   private driftStart = performance.now();
+  private lastScrollAt = performance.now();
   private group = new THREE.Group();
   private isMobile: boolean;
   private onReady?: () => void;
@@ -278,6 +284,49 @@ export class WorldScene {
       this.scene.add(mesh);
       this.mistPatches.push({ mesh, baseX: spec.x, phase: i * 1.93 });
     });
+  }
+
+  /**
+   * Phase 05 — living vegetation: vertex-shader wind sway on the
+   * shared species materials. Displacement grows with local height
+   * (trunks stay planted, canopies breathe), phase comes from the
+   * instance's world position so neighbours never sway in sync,
+   * plus a fine flutter. Vertex-only cost; rocks/debris excluded.
+   * Shares the water clock uniform (same global timebase).
+   */
+  private applyWindSway(
+    mat: THREE.Material,
+    plantHeight: number,
+    amp: number,
+  ): void {
+    if (!mat || (mat as THREE.MeshStandardMaterial).userData.windPatched) return;
+    const prev = mat.onBeforeCompile;
+    mat.userData.windPatched = true;
+    mat.onBeforeCompile = (shader, renderer) => {
+      prev?.(shader, renderer);
+      shader.uniforms.uWindTime = this.waterTime;
+      shader.uniforms.uPlantH = { value: Math.max(plantHeight, 0.05) };
+      shader.uniforms.uWindAmp = { value: amp };
+      shader.vertexShader =
+        'uniform float uWindTime;\nuniform float uPlantH;\nuniform float uWindAmp;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          {
+            float windH = clamp(position.y / uPlantH, 0.0, 1.0);
+            #ifdef USE_INSTANCING
+              vec3 wIPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+            #else
+              vec3 wIPos = vec3(0.0);
+            #endif
+            float wPh = wIPos.x * 0.37 + wIPos.z * 0.43;
+            float wSway = sin(uWindTime * 1.15 + wPh) + 0.55 * sin(uWindTime * 2.3 + wPh * 1.7);
+            float wFlutter = sin(uWindTime * 5.1 + wPh * 3.1 + position.y * 2.0) * 0.35;
+            transformed.x += (wSway * 0.75 + wFlutter * 0.25) * windH * windH * uWindAmp;
+            transformed.z += (cos(uWindTime * 0.93 + wPh * 1.3) * 0.6 + wFlutter * 0.2) * windH * windH * uWindAmp;
+          }`,
+        );
+    };
   }
 
   /**
@@ -1701,9 +1750,18 @@ export class WorldScene {
       } else {
         for (const list of perSource) list.push(...g.list);
       }
+      const windAmp =
+        catKey === 'grass' ? 0.05 : catKey === 'bushes' ? 0.1 : catKey === 'saplings' ? 0.16 : 0.3;
       meshes.forEach((source, si) => {
         const list = perSource[si];
         if (!list.length) return;
+        if (catKey !== 'rocks' && catKey !== 'debris') {
+          this.applyWindSway(
+            source.material as THREE.Material,
+            modelBox.max.y - modelBox.min.y,
+            windAmp,
+          );
+        }
         const geo = source.geometry;
         const baseY = isRock ? (geo.boundingBox?.min.y ?? 0) : modelBox.min.y;
         const inst = new THREE.InstancedMesh(geo, source.material, list.length);
@@ -1746,44 +1804,78 @@ export class WorldScene {
 
   setProgress(u: number) {
     this.progress = clamp01(u);
+    this.lastScrollAt = performance.now();
     // First real scroll ends the idle drift for good — the journey is the
     // visitor's from here (the opening frame stays still while they study).
     if (u > 0.002) this.idleDrift = false;
     this.applyProgress(this.progress);
   }
 
+  /** Chapter boundary fractions in order (opening → destination). */
+  private chapterBounds(): number[] {
+    return [0, OPENING_END_U, VALLEY_END_U, FOREST_END_U, WATER_END_U, HEIGHTS_END_U, 1];
+  }
+
+  private chapterCurves(): CameraKeys[] {
+    return [this.keys, this.valleyKeys, this.forestKeys, this.waterKeys, this.heightsKeys, this.destinationKeys];
+  }
+
+  /** Beat-eased sample of one chapter (dwell → glide → settle, gaze lead). */
+  private sampleChapter(idx: number, tRaw: number): { pos: THREE.Vector3; look: THREE.Vector3; eased: number } {
+    const curves = this.chapterCurves()[idx];
+    const beat = CHAPTER_BEATS[CHAPTER_ORDER[idx]];
+    const eased = beatEase(clamp01(tRaw), beat.dwellIn, beat.dwellOut);
+    return {
+      pos: curves.pos.getPointAt(eased),
+      look: curves.look.getPointAt(clamp01(eased + beat.lookLead)),
+      eased,
+    };
+  }
+
   private applyProgress(u: number) {
-    // Six chapters on one scroll with their M01–M10 absolute pacing
-    // preserved. Each chapter starts at the previous chapter's final key.
-    let curves: CameraKeys;
-    let t: number;
-    if (u <= OPENING_END_U) {
-      curves = this.keys;
-      t = u / OPENING_END_U;
-    } else if (u <= VALLEY_END_U) {
-      curves = this.valleyKeys;
-      t = (u - OPENING_END_U) / (VALLEY_END_U - OPENING_END_U);
-    } else if (u <= FOREST_END_U) {
-      curves = this.forestKeys;
-      t = (u - VALLEY_END_U) / (FOREST_END_U - VALLEY_END_U);
-    } else if (u <= WATER_END_U) {
-      curves = this.waterKeys;
-      t = (u - FOREST_END_U) / (WATER_END_U - FOREST_END_U);
-    } else if (u <= HEIGHTS_END_U) {
-      curves = this.heightsKeys;
-      t = (u - WATER_END_U) / (HEIGHTS_END_U - WATER_END_U);
-    } else {
-      curves = this.destinationKeys;
-      t = (u - HEIGHTS_END_U) / (1 - HEIGHTS_END_U);
+    // Phase 05: one continuous film. Six chapters share endpoints;
+    // per-chapter beats (dwell/glide/settle) shape the speed, a
+    // short cross-blend at each join removes tangent pops, and the
+    // focal length breathes with the story. Fully scroll-reversible.
+    const bounds = this.chapterBounds();
+    let idx = CHAPTER_ORDER.length - 1;
+    for (let i = 0; i < CHAPTER_ORDER.length; i++) {
+      if (u <= bounds[i + 1]) { idx = i; break; }
     }
-    const p = curves.pos.getPointAt(clamp01(t));
-    const l = curves.look.getPointAt(clamp01(t));
-    this.camera.position.copy(p);
-    this.camera.lookAt(l);
+    const span = bounds[idx + 1] - bounds[idx];
+    const t = span > 0 ? (u - bounds[idx]) / span : 0;
+    const primary = this.sampleChapter(idx, t);
+    let { pos, look } = primary;
+    const BLEND_HW = 0.01;
+    // Cross-blend across the nearest chapter join (either side).
+    for (const bIdx of [idx - 1, idx]) {
+      const boundary = bounds[bIdx + 1];
+      if (boundary === undefined || Math.abs(u - boundary) >= BLEND_HW) continue;
+      const otherIdx = u < boundary ? idx + 1 : idx - 1;
+      if (otherIdx < 0 || otherIdx >= CHAPTER_ORDER.length) continue;
+      const otherT = u < boundary ? 0 : 1;
+      const other = this.sampleChapter(otherIdx, otherT);
+      const wRaw = (u - (boundary - BLEND_HW)) / (2 * BLEND_HW);
+      const w = clamp01(wRaw) * clamp01(wRaw) * (3 - 2 * clamp01(wRaw));
+      if (u < boundary) {
+        pos = primary.pos.clone().lerp(other.pos, w);
+        look = primary.look.clone().lerp(other.look, w);
+      } else {
+        pos = other.pos.clone().lerp(primary.pos, w);
+        look = other.look.clone().lerp(primary.look, w);
+      }
+      break;
+    }
+    this.camera.position.copy(pos);
+    this.camera.lookAt(look);
+    const targetFov = chapterFovAt(CHAPTER_ORDER[idx] as ChapterId, primary.eased, this.isMobile);
+    if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
     this.updateSunFocus();
     // M11: while the camera is inside the portal passage, dip exposure
-    // so the crossing reads as entering darkness (M05 concern #2 —
-    // verified still open: frames 03/04 were as bright as the approach).
+    // so the crossing reads as entering darkness.
     if (u <= OPENING_END_U) {
       const local = this.camera.position.clone().applyMatrix4(this.portalInv);
       const inside = smooth((PORTAL.depth / 2 + 4 - Math.abs(local.z)) / 4);
@@ -1803,13 +1895,27 @@ export class WorldScene {
       // so this motion is opt-out by platform preference already.
       const t = performance.now() - this.driftStart;
       const p = this.keys.pos.getPointAt(0);
-      const l = this.keys.look.getPointAt(0);
+      const l = this.keys.look.getPointAt(CHAPTER_BEATS.opening.lookLead);
       this.camera.position.set(
         p.x + Math.sin(t * 0.00021) * 0.9,
         p.y + Math.sin(t * 0.00013 + 1.7) * 0.35,
         p.z + Math.cos(t * 0.00017) * 0.6,
       );
       this.camera.lookAt(l);
+    } else if (this.progress >= 0.002) {
+      // Phase 05 stationary life: when the scroll rests for a few
+      // seconds, the frame breathes (±0.2 m over ~20 s, ramped in)
+      // so the world feels alive at any chapter, not only at rest.
+      const idleFor = performance.now() - this.lastScrollAt;
+      if (idleFor > 2600) {
+        this.applyProgress(this.progress);
+        const ramp = Math.min(1, (idleFor - 2600) / 2400);
+        const amp = ramp * ramp * (3 - 2 * ramp);
+        const t = performance.now() * 0.001;
+        this.camera.position.x += Math.sin(t * 0.35) * 0.22 * amp;
+        this.camera.position.y += Math.sin(t * 0.27 + 1.3) * 0.13 * amp;
+        this.camera.position.z += Math.cos(t * 0.31) * 0.18 * amp;
+      }
     }
     this.waterTime.value = performance.now() * 0.001;
     for (const p of this.mistPatches) {

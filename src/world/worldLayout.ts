@@ -1353,3 +1353,59 @@ export function waterConfigForTier(tier: VegetationTier): WaterTierConfig {
     ? { lakeSegs: 84, waves: 2, detailOctaves: 2, foamOctaves: 1 }
     : { lakeSegs: 120, waves: 3, detailOctaves: 4, foamOctaves: 2 };
 }
+
+/**
+ * Phase 05 — cinematic choreography: per-chapter beat profiles.
+ * Scroll progress still drives everything (fully reversible), but
+ * each chapter glides with intent: a dwell of anticipation at the
+ * entrance, a smoothstep glide, a settle at the exit; the gaze
+ * leads the camera slightly; focal length (FOV) breathes with the
+ * story — compression at the portal, expansion in the valley,
+ * intimacy in the forest, the wide reveal at the water, focus in
+ * the heights, settle at the destination. FOV endpoints chain
+ * continuously across chapter joins.
+ */
+export type ChapterId = 'opening' | 'valley' | 'forest' | 'water' | 'heights' | 'destination';
+
+export interface ChapterBeat {
+  /** Fraction of the chapter held nearly still at entry (anticipation). */
+  dwellIn: number;
+  /** Fraction held at exit (settle before the next beat). */
+  dwellOut: number;
+  /** Look-curve lead in curve-parameter units (gaze anticipates travel). */
+  lookLead: number;
+  /** Desktop FOV at chapter entry/exit (mobile adds +13°). */
+  fovIn: number;
+  fovOut: number;
+}
+
+export const CHAPTER_ORDER: ChapterId[] = [
+  'opening', 'valley', 'forest', 'water', 'heights', 'destination',
+];
+
+export const CHAPTER_BEATS: Record<ChapterId, ChapterBeat> = {
+  opening: { dwellIn: 0.12, dwellOut: 0.0, lookLead: 0.03, fovIn: 47, fovOut: 41 },
+  valley: { dwellIn: 0.04, dwellOut: 0.06, lookLead: 0.04, fovIn: 41, fovOut: 50 },
+  forest: { dwellIn: 0.1, dwellOut: 0.04, lookLead: 0.02, fovIn: 50, fovOut: 45 },
+  water: { dwellIn: 0.06, dwellOut: 0.1, lookLead: 0.05, fovIn: 45, fovOut: 55 },
+  heights: { dwellIn: 0.08, dwellOut: 0.08, lookLead: 0.03, fovIn: 55, fovOut: 47 },
+  destination: { dwellIn: 0.12, dwellOut: 0.0, lookLead: 0.01, fovIn: 47, fovOut: 44 },
+};
+
+/** Dwell → smoothstep glide → settle. Monotonic; flat at both dwells. */
+export function beatEase(t: number, dwellIn: number, dwellOut: number): number {
+  const a = clamp01(dwellIn);
+  const b = clamp01(1 - dwellOut);
+  if (t <= a) return 0;
+  if (t >= b) return 1;
+  const s = (t - a) / Math.max(1e-6, b - a);
+  return s * s * (3 - 2 * s);
+}
+
+/** Choreographed focal length for a chapter at eased progress t. */
+export function chapterFovAt(chapter: ChapterId, t: number, isMobile: boolean): number {
+  const beat = CHAPTER_BEATS[chapter];
+  const s = clamp01(t);
+  const smooth = s * s * (3 - 2 * s);
+  return beat.fovIn + (beat.fovOut - beat.fovIn) * smooth + (isMobile ? 13 : 0);
+}
