@@ -709,48 +709,54 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
   const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
   const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
-  // Phase 07: hands off from the water chapter on the north shore
-  // (route z=-1440/-1430, exactly the water chapter's final key)
-  // gazing up at the Sky Stair shoulder. The gaze then settles
-  // onto the switchback route ahead and rides it to the pass, so
-  // the climb reads as one continuous ascent. Final gaze/position
-  // are the exact destination-chapter entry keys (seam continuity).
-  const stairGaze = ground(255, -1930, 18);
+  // Phase 07 round 4: the route-hugging camera gazed into the bench
+  // wall 40-70 m out and the Sky Stair (cut into the east wall
+  // 90-140 m above the route) never entered the frame — the bench
+  // shoulder between route and stair blocks every sightline from
+  // gully floor level. The climb now rides the bench's east
+  // shoulder, offset toward the stair and lifted 34-45 m, gazing
+  // flight-to-flight up the Sky Stair before settling onto the
+  // route ahead for the pass. Probe-verified: sightlines to the
+  // gazed flight clear the shoulder, min terrain clearance ≥13 m.
+  // Endpoints stay the exact water-exit / destination-entry seam
+  // keys (route(-1440/-1430) → route(-2135/-2095), gaze
+  // ground(255,-1930,18) → ground(150,-2620,70) ×2).
   const routePt = (z: number, h: number) => ground(pathCenterX(z), z, h);
+  const shoulder = (z: number, off: number, h: number) => eye(pathCenterX(z) + off, z, h);
 
   const pos = isMobile
     ? [
         route(-1430, 14),
-        route(-1540, 11),
-        route(-1640, 12),
-        route(-1740, 13),
-        route(-1840, 13.5),
-        route(-1940, 14),
-        route(-2045, 14.5),
+        shoulder(-1550, 28, 35),
+        shoulder(-1650, 33, 41),
+        shoulder(-1750, 33, 45),
+        shoulder(-1850, 28, 45),
+        shoulder(-1950, 20, 41),
+        route(-2065, 27),
         route(-2095, 14),
       ]
     : [
         route(-1440, 13),
-        route(-1560, 10),
-        route(-1660, 11),
-        route(-1760, 12),
-        route(-1860, 12.5),
-        route(-1960, 13),
-        route(-2075, 13.5),
+        shoulder(-1560, 30, 34),
+        shoulder(-1660, 35, 40),
+        shoulder(-1760, 35, 44),
+        shoulder(-1860, 30, 44),
+        shoulder(-1960, 22, 40),
+        route(-2075, 26),
         route(-2135, 14),
       ];
 
   const look = [
     // Exact water-chapter final gaze (chapter seam continuity).
-    // Phase 07 fix (capture-verified): settle the gaze onto the
-    // switchback route ~160-220 m ahead — the +18..+70 m shoulder
-    // targets put the sightline grazing the route's own bench
-    // wall (frame filled by featureless slope 40-70 m out).
-    stairGaze,
-    ground(285, -1965, 6),
-    routePt(-1730, 1),
-    routePt(-1960, 4),
+    ground(255, -1930, 18),
+    // Sky Stair flights, deck height +7 — gazed one flight ahead.
+    ground(178, -1655, 7),
+    ground(215, -1760, 7),
+    ground(255, -1870, 7),
+    ground(285, -1965, 7),
+    ground(300, -2030, 9),
     routePt(-2180, 14),
+    routePt(-2300, 18),
     ground(200, -2420, 55),
     ground(150, -2620, 70),
     ground(150, -2620, 70),

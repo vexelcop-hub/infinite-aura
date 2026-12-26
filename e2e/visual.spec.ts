@@ -83,7 +83,7 @@ async function captureJourney(
           (f) => {
             const el = document.querySelector('.world-progress span') as HTMLElement | null;
             const m = /scaleX\(([0-9.]+)\)/.exec(el?.style.transform ?? '');
-            return !!m && Math.abs(parseFloat(m[1]) - f) < 0.03;
+            return !!m && Math.abs(parseFloat(m[1]) - f) < 0.012;
           },
           fraction,
           { timeout: 45_000 },
@@ -97,6 +97,12 @@ async function captureJourney(
         ),
     );
     await page.waitForTimeout(400);
+    // Phase 07 diagnostic: the scene's own camera state at capture
+    // time lands in the job log (WORLDSTATE) for frame forensics.
+    const camState = await page.evaluate(
+      () => (window as unknown as { __auraCam?: unknown }).__auraCam ?? null,
+    );
+    console.log('WORLDSTATE', JSON.stringify({ fraction, camState }));
   };
   const isDesktop = testInfo.project.name === 'desktop-1440x900';
   for (const view of views) {

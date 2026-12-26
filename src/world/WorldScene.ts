@@ -727,7 +727,12 @@ export class WorldScene {
       envMapIntensity: kind === 'lake' ? 1.22 : 1.5,
       transparent: true,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
+    // River and lake share this factory with different injected code;
+    // without distinct cache keys three reuses the first-compiled
+    // program for both materials (Phase 07 round 4).
+    mat.customProgramCacheKey = () => 'aura-water-' + kind;
     const waves = LAKE_WAVES.slice(0, kind === 'lake' ? cfg.waves : 0);
     const waveDisp = waves
       .map(
@@ -738,7 +743,7 @@ export class WorldScene {
     const sineGrad = waves
       .map(
         (w) =>
-          `gradW += vec2(${w.dirX}, ${w.dirZ}) * ${(w.amp * 30).toFixed(4)} * cos(dot(wp, vec2(${w.dirX}, ${w.dirZ})) + tt * ${w.speed});`,
+          `gradW += vec2(${w.dirX}, ${w.dirZ}) * ${(w.amp * 30).toFixed(4)} * cos(dot(aquaPos, vec2(${w.dirX}, ${w.dirZ})) + aquaTime * ${w.speed});`,
       )
       .join('\n          ');
     // Wind-space octave blocks (lake) / flow-space blocks (river),
@@ -754,7 +759,7 @@ export class WorldScene {
       noiseGrad = octs
         .map(
           (o) => `{
-            float sa = wuv.x * ${o.fu} - tt * ${o.sp};
+            float sa = wuv.x * ${o.fu} - aquaTime * ${o.sp};
             float sb = wuv.y * ${o.fv};
             float s0 = waterNoise(vec2(sa, sb));
             vec2 sg = vec2(waterNoise(vec2(sa + 0.5, sb)) - s0, waterNoise(vec2(sa, sb + 0.5)) - s0) * 2.0;
@@ -770,8 +775,8 @@ export class WorldScene {
       noiseGrad = octs
         .map(
           (o) => `{
-            float sa = wp.y * ${o.fz} + tt * ${o.sp};
-            float sb = wp.x * ${o.fx};
+            float sa = aquaPos.y * ${o.fz} + aquaTime * ${o.sp};
+            float sb = aquaPos.x * ${o.fx};
             float s0 = waterNoise(vec2(sa, sb));
             vec2 sg = vec2(waterNoise(vec2(sa + 0.5, sb)) - s0, waterNoise(vec2(sa, sb + 0.5)) - s0) * 2.0;
             gradW += vec2(sg.y * ${o.fx}, sg.x * ${o.fz}) * ${o.amp};
@@ -782,15 +787,15 @@ export class WorldScene {
     const foamGLSL =
       kind === 'lake'
         ? `
-          float foamN = waterNoise(wp * 0.85 + vec2(tt * 0.30, tt * 0.21));
-          ${cfg.foamOctaves > 1 ? 'foamN = foamN * 0.65 + 0.35 * waterNoise(wp * 2.15 - vec2(tt * 0.42, tt * 0.3));' : ''}
-          float foam = (1.0 - smoothstep(0.0, 0.55, vDepth)) * smoothstep(0.60, 0.82, foamN) * (0.35 + 0.65 * waterShelter);
-          waterCol = mix(waterCol, uFoam, clamp(foam * 0.55, 0.0, 0.55));`
+          float foamN = waterNoise(aquaPos * 0.85 + vec2(aquaTime * 0.30, aquaTime * 0.21));
+          ${cfg.foamOctaves > 1 ? 'foamN = foamN * 0.65 + 0.35 * waterNoise(aquaPos * 2.15 - vec2(aquaTime * 0.42, aquaTime * 0.3));' : ''}
+          float foam = (1.0 - smoothstep(0.0, 0.55, vDepth)) * smoothstep(0.60, 0.82, foamN) * (0.35 + 0.65 * aquaShelter);
+          aquaCol = mix(aquaCol, uFoam, clamp(foam * 0.55, 0.0, 0.55));`
         : '';
     const alphaGLSL =
       kind === 'lake'
         ? 'diffuseColor.a = mix(0.30, 0.97, smoothstep(0.0, 1.5, vDepth)) * vFade;'
-        : 'diffuseColor.a = (0.62 + 0.35 * df) * vFade * mix(0.5, 1.0, smoothstep(-0.02, 0.14, vDepth));';
+        : 'diffuseColor.a = (0.62 + 0.35 * aquaDf) * vFade * mix(0.5, 1.0, smoothstep(-0.02, 0.14, vDepth));';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.waterTime;
       shader.uniforms.uShallow = { value: new THREE.Color(WATER_SHALLOW) };
@@ -818,24 +823,24 @@ export class WorldScene {
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-            vec2 wp = vWorldPos.xz;
-            float tt = uTime;
-            float df = 1.0 - exp(-max(vDepth, 0.0) * 0.42);
-            vec3 waterCol = mix(uShallow, uMid, smoothstep(0.05, 0.55, df));
-            waterCol = mix(waterCol, uDeep, smoothstep(0.5, 0.95, df));
-            float waterShelter = ${kind === 'lake' ? 'waterNoise(wp * 0.012 + 7.3)' : '0.5'};
-            float waterDetailMul = mix(0.5, 1.25, waterShelter) * mix(0.45, 1.0, df);
+            vec2 aquaPos = vWorldPos.xz;
+            float aquaTime = uTime;
+            float aquaDf = 1.0 - exp(-max(vDepth, 0.0) * 0.42);
+            vec3 aquaCol = mix(uShallow, uMid, smoothstep(0.05, 0.55, aquaDf));
+            aquaCol = mix(aquaCol, uDeep, smoothstep(0.5, 0.95, aquaDf));
+            float aquaShelter = ${kind === 'lake' ? 'waterNoise(aquaPos * 0.012 + 7.3)' : '0.5'};
+            float aquaDetail = mix(0.5, 1.25, aquaShelter) * mix(0.45, 1.0, aquaDf);
             ${foamGLSL}
-            diffuseColor.rgb = waterCol;
+            diffuseColor.rgb = aquaCol;
             ${alphaGLSL}`,
           )
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
             {
-              vec3 vdir = normalize(vViewPosition);
-              float fres = pow(1.0 - abs(dot(normalize(vNormal), vdir)), 3.0);
-              roughnessFactor = clamp(mix(0.24, 0.08, fres) * mix(1.2, 0.85, waterShelter) * mix(1.18, 0.92, df), 0.04, 0.45);
+              vec3 aquaViewDir = normalize(vViewPosition);
+              float fres = pow(1.0 - abs(dot(normalize(vNormal), aquaViewDir)), 3.0);
+              roughnessFactor = clamp(mix(0.24, 0.08, fres) * mix(1.2, 0.85, aquaShelter) * mix(1.18, 0.92, aquaDf), 0.04, 0.45);
             }`,
           )
           .replace(
@@ -844,10 +849,10 @@ export class WorldScene {
             {
               vec2 gradW = vec2(0.0);
               ${sineGrad}
-              ${kind === 'lake' ? `vec2 wdir = vec2(${WATER_WIND.x}, ${WATER_WIND.z}); vec2 wperp = vec2(${-WATER_WIND.z}, ${WATER_WIND.x}); vec2 wuv = vec2(dot(wp, wdir), dot(wp, wperp));` : ''}
+              ${kind === 'lake' ? `vec2 wdir = vec2(${WATER_WIND.x}, ${WATER_WIND.z}); vec2 wperp = vec2(${-WATER_WIND.z}, ${WATER_WIND.x}); vec2 wuv = vec2(dot(aquaPos, wdir), dot(aquaPos, wperp));` : ''}
               ${noiseGrad}
-              vec3 nW = inverseTransformDirection(normal, viewMatrix);
-              nW = normalize(nW + vec3(-gradW.x, 0.0, -gradW.y) * waterDetailMul);
+              vec3 nW = transformDirectionByInverseViewMatrix(normal, viewMatrix);
+              nW = normalize(nW + vec3(-gradW.x, 0.0, -gradW.y) * aquaDetail);
               normal = transformDirection(nW, viewMatrix);
             }`,
           );
@@ -886,7 +891,7 @@ export class WorldScene {
         const a = (row - 1) * fractions.length;
         const b = row * fractions.length;
         for (let k = 0; k < fractions.length - 1; k++) {
-          indices.push(a + k, b + k, a + k + 1, b + k, b + k + 1, a + k + 1);
+          indices.push(a + k, a + k + 1, b + k, b + k, a + k + 1, b + k + 1);
         }
       }
       row++;
@@ -1253,7 +1258,7 @@ export class WorldScene {
         const a = (row - 1) * fractions.length;
         const b = row * fractions.length;
         for (let k = 0; k < fractions.length - 1; k++) {
-          indices.push(a + k, b + k, a + k + 1, b + k, b + k + 1, a + k + 1);
+          indices.push(a + k, a + k + 1, b + k, b + k, a + k + 1, b + k + 1);
         }
       }
       row++;
@@ -1871,6 +1876,14 @@ export class WorldScene {
     }
     this.camera.position.copy(pos);
     this.camera.lookAt(look);
+    // Phase 07 diagnostic: live camera state for the capture tooling
+    // (e2e WORLDSTATE log). Harmless in production.
+    (window as unknown as { __auraCam?: unknown }).__auraCam = {
+      u,
+      pos: pos.toArray(),
+      look: look.toArray(),
+      fov: this.camera.fov,
+    };
     const targetFov = chapterFovAt(CHAPTER_ORDER[idx] as ChapterId, primary.eased, this.isMobile);
     if (Math.abs(this.camera.fov - targetFov) > 0.01) {
       this.camera.fov = targetFov;
