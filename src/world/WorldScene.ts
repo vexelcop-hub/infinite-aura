@@ -462,6 +462,9 @@ export class WorldScene {
         this.scene.environmentRotation.set(0, WORLD_SKY_ROTATION_Y, 0);
         this.scene.background = tex;
         this.scene.backgroundIntensity = 0.72;
+        // Phase 07: soften the solar disc — at 0 blur the HDR sun
+        // blooms into a hard starburst whenever it crosses frame.
+        this.scene.backgroundBlurriness = 0.12;
         this.scene.backgroundRotation.set(0, WORLD_SKY_ROTATION_Y, 0);
         if (this.fallbackSky) {
           this.scene.remove(this.fallbackSky);

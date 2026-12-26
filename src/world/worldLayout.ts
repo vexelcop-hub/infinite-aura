@@ -543,6 +543,14 @@ export function buildForestCameraKeys(isMobile: boolean): CameraKeys {
   const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
   const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
   const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  // Phase 07: the gaze travels DOWN the forest corridor (ahead point
+  // on the path line), so hero trees flank the frame and canopy
+  // layers pass in parallax — instead of staring at the bare eastern
+  // valley wall (the old eastern look targets emptied the frame).
+  const ahead = (z: number, h: number) => ground(pathCenterX(z), z, h);
+  // Shared seam gaze with the water chapter: the lake's SE surface,
+  // so the forest exit already anticipates the great reveal.
+  const lakeGaze = new THREE.Vector3(60, greatWaterLevelAt(-1150) + 4, -1150);
 
   const pos = isMobile
     ? [
@@ -568,18 +576,31 @@ export function buildForestCameraKeys(isMobile: boolean): CameraKeys {
         route(-735, 9),
       ];
 
-  const look = [
-    // Exact valley-chapter final gaze (chapter seam continuity).
-    ground(36, -690, 22),
-    ground(38, -735, 14),
-    ground(42, -780, 18),
-    ground(46, -830, 22),
-    ground(50, -885, 26),
-    ground(54, -945, 30),
-    ground(58, -1010, 34),
-    ground(62, -1080, 38),
-    ground(66, -1150, 42),
-  ];
+  const look = isMobile
+    ? [
+        // Exact valley-chapter final gaze (chapter seam continuity).
+        ground(36, -690, 22),
+        ahead(-545, 7),
+        ahead(-600, 8),
+        ahead(-645, 9),
+        ahead(-685, 11),
+        ahead(-730, 14),
+        ahead(-785, 18),
+        ahead(-855, 24),
+        lakeGaze,
+      ]
+    : [
+        // Exact valley-chapter final gaze (chapter seam continuity).
+        ground(36, -690, 22),
+        ahead(-575, 7),
+        ahead(-630, 8),
+        ahead(-680, 9),
+        ahead(-720, 11),
+        ahead(-765, 14),
+        ahead(-820, 18),
+        ahead(-890, 24),
+        lakeGaze,
+      ];
 
   return {
     pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'),
@@ -587,55 +608,78 @@ export function buildForestCameraKeys(isMobile: boolean): CameraKeys {
   };
 }
 
-/**
- * M08 — The Water chapter. Continues seamlessly from the forest
- * chapter's final key (the high clearing): emergence as the canopy
- * opens over the basin, first reveal of the great water, a shoreline
- * journey along the eastern shelf with island landmarks, an intimate
- * low pass at the coves, then a climb to the promontory overlook —
- * ending facing north-east across the water toward the far-shore
- * headland and the future Heights direction.
- */
 export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
   const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
   const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
   const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  const lakeEye = (x: number, z: number, h: number) =>
+    new THREE.Vector3(x, greatWaterLevelAt(z) + h, z);
+  const lakePt = (x: number, z: number, dy: number) =>
+    new THREE.Vector3(x, greatWaterLevelAt(z) + dy, z);
+  // Phase 07: the lake is the subject. The old keys hugged the dry
+  // sill west of the basin while the gaze sat on the +100 m far
+  // wall, so the water never entered the sightline. Now the camera
+  // follows the causeway route north (dense keys — the slot is
+  // narrow, with spur walls either side), crosses at the SE shore
+  // dip (z~-925, where terrain falls below lake level), veers east
+  // over the deep water (wet z -900..-1290, x 20..320), rises
+  // across the north basin and exits over the north shore, gaze
+  // lifting from the far-shore water to the Sky Stair shoulder —
+  // the anticipation hand-off to the heights ascent.
+  const lakeGaze = lakePt(60, -1150, 4);
+  const stairGaze = ground(255, -1930, 18);
 
   const pos = isMobile
     ? [
         route(-706, 9),
-        route(-762, 7),
-        route(-822, 6),
-        route(-886, 5.5),
-        route(-954, 6.5),
-        route(-1028, 8),
-        route(-1106, 10.5),
-        route(-1174, 9),
-        route(-1238, 8),
+        route(-750, 11),
+        route(-795, 11),
+        route(-845, 10),
+        eye(120, -915, 10),
+        lakeEye(155, -1020, 10),
+        lakeEye(147, -1140, 13),
+        lakeEye(172, -1235, 17),
+        eye(148, -1300, 17),
+        route(-1350, 16),
+        route(-1430, 14),
       ]
     : [
         route(-735, 9),
-        route(-790, 7),
-        route(-850, 6),
-        route(-915, 5.5),
-        route(-985, 6.5),
-        route(-1060, 8),
-        route(-1140, 10.5),
-        route(-1210, 9),
-        route(-1275, 8),
+        route(-780, 11),
+        route(-825, 11),
+        route(-875, 10),
+        eye(125, -925, 10),
+        lakeEye(160, -1030, 9),
+        lakeEye(152, -1150, 12),
+        lakeEye(178, -1245, 16),
+        eye(152, -1310, 17),
+        route(-1360, 16),
+        route(-1440, 13),
       ];
 
   const look = [
     // Exact forest-chapter final gaze (chapter seam continuity).
-    ground(66, -1150, 42),
-    ground(84, -1180, 8),
-    ground(30, -1280, 10),
-    ground(-30, -1400, 14),
-    ground(-10, -1470, 18),
-    ground(20, -1540, 24),
-    ground(95, -1500, 30),
-    ground(105, -1580, 36),
-    ground(115, -1670, 42),
+    // Phase 07: the gaze leaves the causeway slot along the seam
+    // ray, then scans the lake surface in wide alternating sweeps
+    // (arc-length pacing keeps the water centre-frame through the
+    // crossing — shore/stair targets would lift the gaze away far
+    // too early), finally lifting to the Sky Stair shoulder as
+    // the camera exits over the north shore.
+    lakeGaze,
+    // Down the causeway slot (short route-ahead targets — the
+    // gorge walls are 10-20 m from the centreline here, so any
+    // far gaze terminates on the slot wall; the release eastward
+    // to the lake surface happens at the dip crossing).
+    ground(pathCenterX(-885), -885, 10),
+    lakePt(130, -1095, 1.5),
+    lakePt(130, -1160, 1.5),
+    lakePt(75, -1235, 1.5),
+    lakePt(175, -1305, 1.5),
+    lakePt(110, -1338, 1.5),
+    lakePt(185, -1355, 2),
+    ground(212, -1505, 8),
+    ground(238, -1740, 14),
+    stairGaze,
   ];
 
   return {
@@ -644,54 +688,50 @@ export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
   };
 }
 
-/**
- * M09 — The Heights chapter. Continues seamlessly from the water
- * chapter's final key (the promontory overlook): the ascent leaves the
- * shore and switchbacks up the massif; exposure widens with views back
- * across the water; the Sky Stair landmark emerges on the eastern
- * shoulder, is approached and encountered; the trail ends at the high
- * pass, gazing north through the notch toward the future Destination.
- */
 export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
   const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
   const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  // Phase 07: hands off from the water chapter on the north shore
+  // (route z=-1440/-1430, exactly the water chapter's final key)
+  // gazing up at the Sky Stair shoulder. The gaze then settles
+  // onto the switchback route ahead and rides it to the pass, so
+  // the climb reads as one continuous ascent. Final gaze/position
+  // are the exact destination-chapter entry keys (seam continuity).
+  const stairGaze = ground(255, -1930, 18);
+  const routePt = (z: number, h: number) => ground(pathCenterX(z), z, h);
 
   const pos = isMobile
     ? [
-        route(-1238, 8),
-        route(-1345, 8),
-        route(-1450, 9),
-        route(-1555, 9.5),
-        route(-1660, 10),
-        route(-1765, 11),
-        route(-1870, 12),
-        route(-1975, 13),
-        route(-2045, 13.5),
+        route(-1430, 14),
+        route(-1540, 11),
+        route(-1640, 12),
+        route(-1740, 13),
+        route(-1840, 13.5),
+        route(-1940, 14),
+        route(-2045, 14.5),
         route(-2095, 14),
       ]
     : [
-        route(-1275, 8),
-        route(-1375, 8),
-        route(-1475, 9),
-        route(-1575, 9.5),
-        route(-1675, 10),
-        route(-1775, 11),
-        route(-1875, 12),
-        route(-1975, 13),
+        route(-1440, 13),
+        route(-1560, 10),
+        route(-1660, 11),
+        route(-1760, 12),
+        route(-1860, 12.5),
+        route(-1960, 13),
         route(-2075, 13.5),
         route(-2135, 14),
       ];
 
   const look = [
     // Exact water-chapter final gaze (chapter seam continuity).
-    ground(115, -1670, 42),
-    ground(215, -1800, 16),
-    ground(245, -1890, 20),
-    ground(275, -2000, 24),
-    ground(295, -2075, 28),
-    ground(240, -2200, 60),
-    ground(170, -2380, 55),
+    stairGaze,
+    ground(285, -1965, 20),
+    routePt(-1850, 20),
+    routePt(-2020, 22),
+    ground(200, -2420, 55),
+    ground(165, -2560, 62),
+    ground(150, -2620, 70),
     ground(150, -2620, 70),
   ];
 
@@ -701,13 +741,6 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   };
 }
 
-/**
- * M10 — The Destination chapter. Continues seamlessly from the heights
- * chapter's final key (the high pass): the trail descends onto the
- * calm stone shelf, the colonnade terrace opens ahead framing the far
- * peaks, and the journey settles into its final still viewpoint as
- * the fashion editorial takes the stage.
- */
 export function buildDestinationCameraKeys(isMobile: boolean): CameraKeys {
   const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
   const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
@@ -1332,10 +1365,13 @@ export function terrainMacroFactor(x: number, z: number): number {
   return 0.82 + (n1 * 0.6 + n2 * 0.4) * 0.3;
 }
 
-/** Per-layer albedo tints for the splat shader (deepen grass/soil). */
-export const TERRAIN_GRASS_TINT = [0.85, 0.92, 0.79] as const;
-export const TERRAIN_SOIL_TINT = [0.9, 0.86, 0.8] as const;
-export const TERRAIN_SCREE_TINT = [0.94, 0.93, 0.9] as const;
+/** Per-layer albedo tints for the splat shader (deepen grass/soil).
+ * Phase 07: scree/soil deepened further — near-white scree was
+ * washing the heights switchback walls and forest corridor slopes
+ * to flat pale beige in daylight. Daylight/exposure unchanged. */
+export const TERRAIN_GRASS_TINT = [0.79, 0.87, 0.72] as const;
+export const TERRAIN_SOIL_TINT = [0.83, 0.78, 0.7] as const;
+export const TERRAIN_SCREE_TINT = [0.82, 0.8, 0.74] as const;
 
 export interface WaterTierConfig {
   /** Lake grid resolution (segments per side). */
