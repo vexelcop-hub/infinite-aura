@@ -131,6 +131,10 @@ export class WorldScene {
   private disposed = false;
   private readyFired = false;
   private progress = 0;
+  /** elapsed seconds — wind-sway shader clock (uTime) */
+  private elapsed = 0;
+  /** per-frame wind uniform tickers (one per patched material) */
+  private windTickers: Array<() => void> = [];
   private idleDrift = true;
   private driftStart = performance.now();
   private lastScrollAt = performance.now();
@@ -340,7 +344,17 @@ export class WorldScene {
     if (!mat || (mat as THREE.MeshStandardMaterial).userData.windPatched) return;
     const prev = mat.onBeforeCompile;
     mat.userData.windPatched = true;
+    // Drive the sway clock from every frame (uTime is shader-uniform
+    // bound, no per-frame allocation).
+    const tickWind = () => {
+      const u = (mat as THREE.MeshStandardMaterial).userData.windUniforms as
+        | { uTime?: { value: number } }
+        | undefined;
+      if (u?.uTime) u.uTime.value = this.elapsed;
+    };
+    if (!this.windTickers.includes(tickWind)) this.windTickers.push(tickWind);
     mat.onBeforeCompile = (shader, renderer) => {
+      (mat as THREE.MeshStandardMaterial).userData.windUniforms = shader.uniforms;
       prev?.(shader, renderer);
       shader.uniforms.uWindTime = this.waterTime;
       shader.uniforms.uPlantH = { value: Math.max(plantHeight, 0.05) };
@@ -1920,6 +1934,8 @@ export class WorldScene {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
+    this.elapsed += 1 / 60;
+    for (const tick of this.windTickers) tick();
     if (this.idleDrift && this.progress < 0.002) {
       // M02 pre-scroll life: a slow breathing drift (±0.9 m over ~30 s) so
       // the first frame feels alive and monumental before any scroll.
