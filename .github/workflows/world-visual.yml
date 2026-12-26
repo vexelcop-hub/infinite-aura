@@ -43,7 +43,10 @@ jobs:
     # rather than hanging.
     # M11: eleven frames per device (full six-chapter journey) roughly
     # doubles capture time; 24 min is the honest ceiling for that set.
-    timeout-minutes: 34
+    # Phase 06: runs 51913303560/51915061316 hit the 34 min ceiling
+    # mid-capture (vegetation/water/composer weight since M11) and
+    # published only partials; 55 min lets both tiers finish.
+    timeout-minutes: 55
     # contents:write lets the evidence step publish captures to the
     # orphan `world-visual-evidence` branch (see below).
     permissions:

@@ -6,6 +6,7 @@ import { ArrowRight } from 'lucide-react';
 import { WorldScene } from './WorldScene';
 import { FOREST_END_U, HEIGHTS_END_U, OPENING_END_U, VALLEY_END_U, WATER_END_U } from './worldLayout';
 import { DestinationEditorial } from './DestinationEditorial';
+import { GarmentReveal, garmentById } from './GarmentReveal';
 import { navigate } from '../utils/router';
 import './world.css';
 
@@ -82,6 +83,8 @@ export function WorldPreview() {
   const shoreBeatRef = useRef<HTMLParagraphElement>(null);
   const summitBeatRef = useRef<HTMLParagraphElement>(null);
   const destinationRef = useRef<HTMLDivElement>(null);
+  const glimpseHoodieRef = useRef<HTMLDivElement>(null);
+  const glimpseTeeRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -168,6 +171,30 @@ export function WorldPreview() {
       const du = (u - HEIGHTS_END_U) / (1 - HEIGHTS_END_U);
       const destination = stage(du, 0.6, 0.76, 1.02, 1.05);
       set(destinationRef, destination, 18 * (1 - destination), 0, 0.97 + 0.03 * destination);
+      if (destination > 0.55 && destinationRef.current && !destinationRef.current.dataset.revealed) {
+        // Phase 06: fire the finale hero's entrance exactly once, as
+        // the panel itself becomes the stage (scrolling back up keeps
+        // the settled state, like the cards' once-only reveals).
+        destinationRef.current.dataset.revealed = '1';
+      }
+      // Phase 06 garment glimpses — fashion enters the film gradually:
+      // curiosity in the forest, appreciation in the heights.
+      const setGarment = (ref: React.RefObject<HTMLDivElement | null>, value: number, gr: number) => {
+        const el = ref.current;
+        if (!el) return;
+        el.style.opacity = String(value);
+        el.style.setProperty('--gr', gr.toFixed(3));
+        el.style.visibility = value <= 0.01 ? 'hidden' : 'visible';
+        el.style.pointerEvents = value > 0.5 ? 'auto' : 'none';
+      };
+      const smooth01 = (v: number) => {
+        const c = Math.min(1, Math.max(0, v));
+        return c * c * (3 - 2 * c);
+      };
+      // Hoodie emerges from forest shadow as the grove deepens.
+      setGarment(glimpseHoodieRef, stage(fu, 0.5, 0.66, 0.8, 0.94), smooth01((fu - 0.52) / 0.2));
+      // Tee pushes into fabric detail through the heights ascent.
+      setGarment(glimpseTeeRef, stage(hu, 0.28, 0.46, 0.66, 0.8), smooth01((hu - 0.3) / 0.35));
       if (destinationRef.current) destinationRef.current.style.pointerEvents = destination > 0.5 ? 'auto' : 'none';
       if (hintRef.current) {
         const h = 1 - Math.min(1, Math.max(0, (u - 0.015) / 0.05));
@@ -299,6 +326,21 @@ export function WorldPreview() {
       <p className="world-beat world-beat--summit" ref={summitBeatRef}>
         Where the air <span className="serif">thins.</span>
       </p>
+
+      {garmentById('taupe-aura-hoodie') && (
+        <GarmentReveal
+          product={garmentById('taupe-aura-hoodie') as NonNullable<ReturnType<typeof garmentById>>}
+          variant="emerge"
+          rootRef={glimpseHoodieRef}
+        />
+      )}
+      {garmentById('eclipse-oversized-tee') && (
+        <GarmentReveal
+          product={garmentById('eclipse-oversized-tee') as NonNullable<ReturnType<typeof garmentById>>}
+          variant="detail"
+          rootRef={glimpseTeeRef}
+        />
+      )}
 
       <div className="world-finale" ref={destinationRef}>
         <DestinationEditorial variant="finale" />

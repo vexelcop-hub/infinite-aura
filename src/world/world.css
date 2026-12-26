@@ -347,6 +347,180 @@
   }
 }
 
+
+/* Phase 06 — garment glimpses inside the film (scrubbed via --gr).
+   Real catalog photography emerging from the world itself:
+   curiosity in the forest, fabric detail in the heights. */
+.garment-reveal {
+  position: fixed;
+  z-index: 14;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  --gr: 0;
+}
+.garment-reveal__media {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: 0 30px 80px rgba(15, 18, 12, 0.45);
+}
+.garment-reveal__media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: transform, filter;
+}
+.garment-reveal__veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 24, 16, 0.16);
+  pointer-events: none;
+}
+.garment-reveal__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  color: #f7f6f2;
+  text-shadow: 0 2px 18px rgba(25, 28, 20, 0.7);
+  opacity: clamp(0, (var(--gr) - 0.35) * 2.2, 1);
+  pointer-events: none;
+}
+.garment-reveal__meta .eyebrow { color: #e9e5d9; }
+.garment-reveal__meta .eyebrow::before { background: #e9e5d9; }
+.garment-reveal__name {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: clamp(1rem, 1.6vw, 1.35rem);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+.garment-reveal__price { font-size: 13px; font-weight: 600; opacity: 0.88; }
+.garment-reveal--emerge {
+  right: 4vw;
+  top: 52%;
+  transform: translateY(-50%);
+  width: min(290px, 24vw);
+}
+.garment-reveal--emerge .garment-reveal__media {
+  aspect-ratio: 3 / 4;
+  clip-path: inset(calc((1 - var(--gr)) * 100%) 0 0 0);
+}
+.garment-reveal--emerge img {
+  transform: scale(calc(1.14 - var(--gr) * 0.14));
+  filter: brightness(calc(0.38 + var(--gr) * 0.62));
+}
+.garment-reveal--detail {
+  left: 4vw;
+  top: 44%;
+  transform: translateY(-50%);
+  width: min(330px, 28vw);
+}
+.garment-reveal--detail .garment-reveal__media { aspect-ratio: 3 / 3.8; }
+.garment-reveal--detail img {
+  transform-origin: 32% 30%;
+  transform: scale(calc(1 + var(--gr) * 1.15));
+  filter: brightness(calc(0.78 + var(--gr) * 0.22));
+}
+
+/* Phase 06 — destination hero garment (finale variant only) */
+.world-editorial__hero {
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  gap: 20px;
+  margin-top: 18px;
+  align-items: start;
+}
+.world-editorial__hero-media {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 10px;
+  aspect-ratio: 4 / 4.6;
+}
+.world-editorial__hero-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.07);
+}
+.world-finale[data-revealed='1'] .world-editorial__hero-media img {
+  animation: hero-settle 1.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes hero-settle {
+  from { transform: scale(1.07); }
+  to { transform: scale(1); }
+}
+.world-editorial__hero-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.world-editorial__hero-name {
+  font-size: clamp(1.3rem, 2.2vw, 1.8rem);
+  text-align: left;
+}
+.world-editorial__hero-desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #4a4d42;
+  margin: 4px 0 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.world-finale .world-editorial__hero-meta > * {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.world-finale[data-revealed='1'] .world-editorial__hero-meta > * { opacity: 1; transform: none; }
+.world-finale[data-revealed='1'] .world-editorial__hero-meta > *:nth-child(2) { transition-delay: 0.08s; }
+.world-finale[data-revealed='1'] .world-editorial__hero-meta > *:nth-child(3) { transition-delay: 0.14s; }
+.world-finale[data-revealed='1'] .world-editorial__hero-meta > *:nth-child(4) { transition-delay: 0.2s; }
+.world-finale[data-revealed='1'] .world-editorial__hero-meta > *:nth-child(5) { transition-delay: 0.26s; }
+.world-editorial--finale .world-editorial__grid { grid-template-columns: repeat(3, 1fr); }
+
+@media (max-width: 760px), (pointer: coarse) {
+  .garment-reveal--emerge {
+    right: 12px;
+    top: auto;
+    bottom: 17vh;
+    transform: none;
+    width: 42vw;
+  }
+  .garment-reveal--detail {
+    left: 12px;
+    top: 13vh;
+    transform: none;
+    width: 46vw;
+  }
+  .world-editorial__hero { grid-template-columns: 1fr; gap: 12px; }
+  .world-editorial__hero-media { aspect-ratio: 16 / 11; }
+  .world-editorial--finale .world-editorial__grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 560px) {
+  .world-editorial--finale .world-editorial__grid { grid-template-columns: 1fr; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .world-loader__bar span { animation: none; }
 }
