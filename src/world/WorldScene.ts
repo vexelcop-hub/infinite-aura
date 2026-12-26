@@ -13,6 +13,7 @@ import {
 import {
   FOREST_END_U,
   OPENING_END_U,
+  WATER_END_U,
   PORTAL,
   SITE_H,
   VALLEY,
@@ -21,6 +22,7 @@ import {
   WORLD_SUN_DIR,
   buildCameraKeys,
   buildForestCameraKeys,
+  buildHeightsCameraKeys,
   buildValleyCameraKeys,
   buildWaterCameraKeys,
   greatWaterLevelAt,
@@ -34,13 +36,14 @@ import {
 } from './worldLayout';
 
 /**
- * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER —
- * scene for `#/world-preview`. Four continuous chapters on one world:
- * the porcelain portal opening, the valley (M06), the forest (M07:
- * ancient grove → passage → high clearing) and the great water body
- * (M08: vast basin, islands, shoreline route, promontory overlook
- * toward the future Heights), built from the CC0 scanned pipeline.
- * All heavy assets stream in after the first frame; every system
+ * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER +
+ * THE HEIGHTS — scene for `#/world-preview`. Five continuous chapters
+ * on one world: the porcelain portal opening, the valley (M06), the
+ * forest (M07), the great water body (M08: vast basin, shoreline
+ * route, promontory overlook) and the heights (M09: high massif,
+ * switchback ascent, the Sky Stair landmark, high pass toward the
+ * future Destination), built from the CC0 scanned pipeline. All
+ * heavy assets stream in after the first frame; every system
  * degrades alone.
  */
 
@@ -88,6 +91,9 @@ export class WorldScene {
   private valleyKeys: CameraKeys;
   private forestKeys: CameraKeys;
   private waterKeys: CameraKeys;
+  private heightsKeys: CameraKeys;
+  private stripMat: THREE.MeshStandardMaterial | null = null;
+  private groundTex: { color: THREE.Texture; normal: THREE.Texture | null; roughness: THREE.Texture | null } | null = null;
   private sun!: THREE.DirectionalLight;
   private waterTime = { value: 0 };
   private raf = 0;
@@ -125,6 +131,7 @@ export class WorldScene {
     this.valleyKeys = buildValleyCameraKeys(this.isMobile);
     this.forestKeys = buildForestCameraKeys(this.isMobile);
     this.waterKeys = buildWaterCameraKeys(this.isMobile);
+    this.heightsKeys = buildHeightsCameraKeys(this.isMobile);
     // M06: aerial perspective now spans the whole valley (lake → headwall
     // → distant ridges) instead of the M05 opening-only band.
     this.scene.fog = new THREE.Fog(new THREE.Color('#b3c1a6'), 150, 1050);
@@ -135,6 +142,8 @@ export class WorldScene {
     this.buildTerrain();
     this.buildRiver();
     this.buildGreatWater();
+    this.buildHeightsTerrain();
+    this.buildSkyStair();
     this.buildValleyPath();
     this.buildDistantRidges();
     this.buildForestTimber();
@@ -358,6 +367,26 @@ export class WorldScene {
     void Promise.all([loadTex(urls.color, true), loadTex(urls.normal, false), loadTex(urls.roughness, false)]).then(
       ([color, normal, roughness]) => {
         if (this.disposed || !color) return;
+        this.groundTex = { color, normal, roughness };
+        if (this.stripMat) {
+          const c2 = color.clone();
+          c2.repeat.set(198, 175);
+          c2.needsUpdate = true;
+          this.stripMat.map = c2;
+          if (normal) {
+            const n2 = normal.clone();
+            n2.repeat.set(198, 175);
+            n2.needsUpdate = true;
+            this.stripMat.normalMap = n2;
+          }
+          if (roughness) {
+            const r2 = roughness.clone();
+            r2.repeat.set(198, 175);
+            r2.needsUpdate = true;
+            this.stripMat.roughnessMap = r2;
+          }
+          this.stripMat.needsUpdate = true;
+        }
         mat.map = color;
         if (normal) mat.normalMap = normal;
         if (roughness) mat.roughnessMap = roughness;
@@ -512,6 +541,198 @@ export class WorldScene {
   }
 
   /**
+   * M09 — the Heights massif terrain: a modular second terrain strip
+   * (z −1380…−2800) sampling the same analytic heightfield as the main
+   * plane, tucked 0.35 m under it at the south seam so the join is
+   * invisible. Alpine vertex palette: scrub → dry turf near the trail,
+   * exposed rock on the steeps, scree and pale stone at altitude.
+   * Shares the streamed photographic ground maps with the main terrain.
+   */
+  private buildHeightsTerrain() {
+    const CX = 100;
+    const CZ = -2090;
+    const W = 1600;
+    const L = 1420;
+    const segX = this.isMobile ? 110 : 150;
+    const segZ = this.isMobile ? 100 : 140;
+    const geo = new THREE.PlaneGeometry(W, L, segX, segZ);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const cols = new Float32Array(pos.count * 3);
+    const cScrub = new THREE.Color('#4c5a36');
+    const cDry = new THREE.Color('#6f6a4e');
+    const cRock = new THREE.Color('#83857c');
+    const cScree = new THREE.Color('#989384');
+    const cPale = new THREE.Color('#aaa79b');
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const wx = pos.getX(i) + CX;
+      const wz = pos.getZ(i) + CZ;
+      const h = terrainHeightAt(wx, wz);
+      const tuck = 0.35 * (1 - smooth((-wz - 1380) / 140));
+      pos.setY(i, h - tuck);
+      const n = 0.5 + 0.5 * vnoise(wx * 0.02 + 5.2, wz * 0.02 - 8.8);
+      const n3 = 0.5 + 0.5 * vnoise(wx * 0.008 - 3.3, wz * 0.008 + 6.1);
+      c.lerpColors(cScrub, cDry, clamp01(n * 0.65 + n3 * 0.4));
+      const slope =
+        Math.abs(terrainHeightAt(wx + 1.5, wz) - h) + Math.abs(terrainHeightAt(wx, wz + 1.5) - h);
+      c.lerp(cRock, clamp01((slope - 0.35) * 1.4) * 0.85);
+      c.lerp(cScree, smooth((h - 115) / 65) * 0.7);
+      c.lerp(cPale, smooth((h - 185) / 70) * 0.5);
+      // Worn dry turf along the switchback corridor.
+      const pd = Math.abs(wx - pathCenterX(wz));
+      if (wz < -1300) c.lerp(cDry, (1 - smooth((pd - 6) / 38)) * 0.45);
+      cols[i * 3] = c.r;
+      cols[i * 3 + 1] = c.g;
+      cols[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0.22,
+    });
+    this.stripMat = mat;
+    if (this.groundTex) {
+      const { color, normal, roughness } = this.groundTex;
+      const c2 = color.clone();
+      c2.repeat.set(198, 175);
+      c2.needsUpdate = true;
+      mat.map = c2;
+      if (normal) {
+        const n2 = normal.clone();
+        n2.repeat.set(198, 175);
+        n2.needsUpdate = true;
+        mat.normalMap = n2;
+      }
+      if (roughness) {
+        const r2 = roughness.clone();
+        r2.repeat.set(198, 175);
+        r2.needsUpdate = true;
+        mat.roughnessMap = r2;
+      }
+      mat.needsUpdate = true;
+    }
+    const strip = new THREE.Mesh(geo, mat);
+    strip.name = 'heights-terrain';
+    strip.position.set(CX, 0, CZ);
+    strip.receiveShadow = true;
+    this.scene.add(strip);
+  }
+
+  /**
+   * M09 — the Sky Stair: the journey's second monumental landmark,
+   * deliberately unlike the porcelain portal. A colossal stone stair
+   * carved up the eastern shoulder of the massif in four long flights
+   * with broad landings, ending in a summit terrace edged by a low
+   * parapet and one towering weathered fin. Every flight is grounded
+   * on the analytic terrain, so the construction reads as grown from
+   * the geology rather than placed on it.
+   */
+  private buildSkyStair() {
+    const deckMat = new THREE.MeshStandardMaterial({
+      color: '#8d867a',
+      roughness: 0.92,
+      metalness: 0,
+      envMapIntensity: 0.25,
+    });
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: '#7a7368',
+      roughness: 0.97,
+      metalness: 0,
+      envMapIntensity: 0.22,
+    });
+    const group = new THREE.Group();
+    group.name = 'sky-stair';
+    const pts: [number, number][] = [
+      [178, -1655],
+      [215, -1760],
+      [255, -1870],
+      [285, -1965],
+      [300, -2030],
+    ];
+    const deckY = pts.map(([x, z]) => terrainHeightAt(x, z) + 1.4);
+    const addBox = (
+      w: number,
+      h: number,
+      d: number,
+      x: number,
+      y: number,
+      z: number,
+      mat: THREE.Material,
+      ry = 0,
+    ) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+      return m;
+    };
+    // Plinth at the stair foot.
+    addBox(26, 4, 20, pts[0][0], deckY[0] - 2, pts[0][1], wallMat);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      const my = (deckY[i] + deckY[i + 1]) / 2;
+      const yaw = Math.atan2(bx - ax, bz - az);
+      // Massive under-structure, then the walking deck set into it.
+      const under = addBox(19, 5, len + 6, mx, my - 2.6, mz, wallMat, yaw);
+      under.lookAt(bx, deckY[i + 1], bz);
+      const deck = addBox(16, 1.6, len + 6, mx, my - 0.7, mz, deckMat, yaw);
+      deck.lookAt(bx, deckY[i + 1], bz);
+      if (i > 0) {
+        addBox(21, 3, 15, ax, deckY[i] - 1.4, az, wallMat, yaw);
+      }
+    }
+    // Summit terrace with parapet and the great fin.
+    const [ex, ez] = pts[pts.length - 1];
+    const [px, pz] = pts[pts.length - 2];
+    const terraceYaw = Math.atan2(ex - px, ez - pz);
+    const terrace = new THREE.Group();
+    terrace.position.set(ex, deckY[deckY.length - 1], ez);
+    terrace.rotation.y = terraceYaw;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(66, 5, 46), wallMat);
+    slab.position.y = -1.8;
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    terrace.add(slab);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(60, 1.4, 40), deckMat);
+    top.position.y = 0.9;
+    top.castShadow = true;
+    top.receiveShadow = true;
+    terrace.add(top);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(9, 48, 15), wallMat);
+    fin.position.set(16, 22, -14);
+    fin.rotation.z = 0.045;
+    fin.castShadow = true;
+    fin.receiveShadow = true;
+    terrace.add(fin);
+    const stub = new THREE.Mesh(new THREE.BoxGeometry(7, 19, 11), wallMat);
+    stub.position.set(-21, 8.5, -11);
+    stub.rotation.z = -0.09;
+    stub.rotation.x = 0.05;
+    stub.castShadow = true;
+    stub.receiveShadow = true;
+    terrace.add(stub);
+    for (let i = 0; i < 5; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(7, 2.4, 2.6), deckMat);
+      p.position.set(-28 + i * 14, 2.6, 20.5);
+      p.castShadow = true;
+      p.receiveShadow = true;
+      terrace.add(p);
+    }
+    group.add(terrace);
+    this.scene.add(group);
+  }
+
+  /**
    * The valley trail: a quiet mineral-earth path on the river/lake east
    * bank, curving into the forest gate — the visual thread that ties the
    * portal exit to the valley destination (and, later, the garment
@@ -526,7 +747,7 @@ export class WorldScene {
     const cMid = new THREE.Color('#a79a7d');
     const c = new THREE.Color();
     let row = 0;
-    for (let z = -16; z >= -1290; z -= 3.2) {
+    for (let z = -16; z >= -2075; z -= 3.2) {
       const cx = pathCenterX(z);
       const half = 1.35 + 0.55 * valleyLakeBandAt(z) + 0.3 * smooth((-z - 300) / 120) + 0.45 * smooth((-z - 760) / 150);
       for (const f of fractions) {
@@ -578,9 +799,9 @@ export class WorldScene {
    */
   private buildDistantRidges() {
     const layers = [
-      { z: -1500, depth: 110, base: 34, amp: 34, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
-      { z: -1680, depth: 130, base: 48, amp: 50, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
-      { z: -1900, depth: 160, base: 66, amp: 68, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
+      { z: -2450, depth: 110, base: 120, amp: 46, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
+      { z: -2680, depth: 130, base: 150, amp: 62, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
+      { z: -2950, depth: 160, base: 185, amp: 80, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
     ];
     const SEG = 110;
     const X0 = -680;
@@ -594,7 +815,7 @@ export class WorldScene {
         const n1 = vnoise(x * 0.0045 + layer.seed, layer.seed * 1.7);
         const n2 = vnoise(x * 0.013 - layer.seed, layer.seed * 0.3);
         let h = layer.base + layer.amp * (0.55 + 0.28 * n1 + 0.17 * n2);
-        const gateFactor = layer.gate + (1 - layer.gate) * smooth((Math.abs(x - 90) - 30) / 110);
+        const gateFactor = layer.gate + (1 - layer.gate) * smooth((Math.abs(x - 140) - 30) / 110);
         return Math.max(6, h * gateFactor);
       };
       // Rows: south skirt, south crest, mid shoulder, north crest, north skirt.
@@ -1064,10 +1285,14 @@ export class WorldScene {
         // M07 forest understory along the route (shade-tinted below).
         gz = -445 - rand() * 285;
         gx = pathCenterX(gz) + (rand() + rand() - 1) * 17;
-      } else if (zone < 0.97) {
+      } else if (zone < 0.94) {
         // M08 shoreline turf along the great-water route.
         gz = -745 - rand() * 500;
         gx = pathCenterX(gz) + (rand() + rand() - 1) * 15;
+      } else if (zone < 0.995) {
+        // M09 sparse alpine turf along the switchback trail.
+        gz = -1330 - rand() * 720;
+        gx = pathCenterX(gz) + (rand() + rand() - 1) * 13;
       } else {
         // Dry lower slopes.
         gx = (rand() < 0.5 ? -1 : 1) * (34 + rand() * 42);
@@ -1082,9 +1307,12 @@ export class WorldScene {
       const source = sources[placed % sources.length];
       const list = bySource.get(source) ?? [];
       const shade = gz < -440 ? 0.68 + rand() * 0.14 : 1;
+      const alpine = gz < -1300;
       list.push({
         placement: { x: gx, y: terrainHeightAt(gx, gz) - 0.03 * scale, z: gz, rotY: rand() * Math.PI * 2, scale },
-        tint: new THREE.Color((0.84 + rand() * 0.2) * shade, (0.9 + rand() * 0.18) * (gz < -440 ? 0.82 : 1), (0.76 + rand() * 0.2) * shade),
+        tint: alpine
+          ? new THREE.Color(0.88 + rand() * 0.16, 0.82 + rand() * 0.14, 0.58 + rand() * 0.14)
+          : new THREE.Color((0.84 + rand() * 0.2) * shade, (0.9 + rand() * 0.18) * (gz < -440 ? 0.82 : 1), (0.76 + rand() * 0.2) * shade),
       });
       bySource.set(source, list);
       placed++;
@@ -1235,6 +1463,11 @@ export class WorldScene {
         z = -750 - rand() * 480;
         x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (3 + rand() * 9);
         bigScale = true;
+      } else if (zone < 0.96) {
+        // M09 heights outcrops along the switchbacks.
+        z = -1330 - rand() * 720;
+        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (3 + rand() * 11);
+        bigScale = true;
       } else {
         x = (rand() < 0.5 ? -1 : 1) * (15 + rand() * 55);
         z = 50 - rand() * 380;
@@ -1270,10 +1503,10 @@ export class WorldScene {
   }
 
   private applyProgress(u: number) {
-    // Four chapters on one scroll with their M01–M07 absolute pacing
+    // Five chapters on one scroll with their M01–M08 absolute pacing
     // preserved: opening (≤ OPENING_END_U), valley (≤ VALLEY_END_U),
-    // forest (≤ FOREST_END_U), then the great water. Each chapter
-    // starts at the previous chapter's final key — seams invisible.
+    // forest (≤ FOREST_END_U), water (≤ WATER_END_U), then the heights.
+    // Each chapter starts at the previous chapter's final key.
     let curves: CameraKeys;
     let t: number;
     if (u <= OPENING_END_U) {
@@ -1285,9 +1518,12 @@ export class WorldScene {
     } else if (u <= FOREST_END_U) {
       curves = this.forestKeys;
       t = (u - VALLEY_END_U) / (FOREST_END_U - VALLEY_END_U);
-    } else {
+    } else if (u <= WATER_END_U) {
       curves = this.waterKeys;
-      t = (u - FOREST_END_U) / (1 - FOREST_END_U);
+      t = (u - FOREST_END_U) / (WATER_END_U - FOREST_END_U);
+    } else {
+      curves = this.heightsKeys;
+      t = (u - WATER_END_U) / (1 - WATER_END_U);
     }
     const p = curves.pos.getPointAt(clamp01(t));
     const l = curves.look.getPointAt(clamp01(t));

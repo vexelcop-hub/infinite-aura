@@ -22,17 +22,20 @@ import * as THREE from 'three';
  * terraces beneath a high headwall) through the forested gate-notch,
  * and ends the M07 Forest chapter in a high clearing facing the great
  * water body of M08 — a vast basin with islands and far shores, whose
- * eastern promontory route ends gazing toward the future Heights.
+ * eastern promontory route climbs into the M09 Heights: a high massif
+ * whose switchback trail passes the Sky Stair landmark on the eastern
+ * shoulder and ends at a high pass gazing toward the future Destination.
  */
 
 /** Scroll fractions at which chapters end/begin: opening → valley →
- *  forest → water. Chapter budgets (desktop): opening 640vh, valley
- *  640vh, forest 560vh, water 620vh of a 2460vh spacer (mobile mirrors
- *  the fractions at 2910vh). Prior chapters keep their M01–M07 absolute
- *  scroll pacing; only the fractions renormalize. */
-export const OPENING_END_U = 0.26;
-export const VALLEY_END_U = 0.52;
-export const FOREST_END_U = 0.748;
+ *  forest → water → heights. Chapter budgets (desktop): opening
+ *  640vh, valley 640vh, forest 560vh, water 620vh, heights 660vh of a
+ *  3120vh spacer (mobile mirrors at 3690vh). Prior chapters keep
+ *  their M01–M08 absolute scroll pacing; only fractions renormalize. */
+export const OPENING_END_U = 0.205;
+export const VALLEY_END_U = 0.41;
+export const FOREST_END_U = 0.59;
+export const WATER_END_U = 0.788;
 
 export const SITE_H = -0.7;
 
@@ -198,6 +201,25 @@ export function terrainHeightAt(x: number, z: number): number {
     const bench = smooth((17 - pd) / 17);
     h = lerp(h, waterRouteYAt(z), bench * waterT * 0.93);
   }
+  // M09 the Heights: beyond the water overlook the country rises into a
+  // high massif — broad uplift, ridged crest walls flanking the climb,
+  // a shouldered eastern flank carrying the Sky Stair landmark, and a
+  // northern high wall with a pass notch on the route's final gaze.
+  // The switchback trail is benched through it all.
+  const heightsT = smooth((north - 1240) / 160);
+  if (heightsT > 0) {
+    const pd = Math.abs(x - pathCenterX(z));
+    h += smooth((north - 1300) / 550) * 85 * heightsT;
+    const wallMask = smooth((pd - 55) / 95);
+    const ridged = Math.pow(1 - Math.abs(vnoise(x * 0.006 + 7.7, z * 0.006 - 2.2)), 1.6);
+    const ridged2 = Math.pow(1 - Math.abs(vnoise(x * 0.017 - 4.4, z * 0.017 + 6.1)), 2.2);
+    h += heightsT * wallMask * (ridged * 52 + ridged2 * 20);
+    h += heightsT * spur(x, z, 235, -1810, 120, 200, 24);
+    const passFactor = smooth((Math.abs(x - 140) - 70) / 170);
+    h += heightsT * smooth((north - 2120) / 320) * (26 + 74 * passFactor);
+    const bench = smooth((34 - pd) / 34);
+    h = lerp(h, heightsRouteYAt(z), bench * heightsT * 0.96);
+  }
   // Architectural site: perfectly flat disc, blended out by r ≈ 68 m.
   const dSite = Math.hypot(x, z);
   h = lerp(SITE_H, h, smooth((dSite - 26) / 42));
@@ -242,6 +264,9 @@ export function pathCenterX(z: number): number {
   // great-water shoreline shelf to the promontory overlook.
   const waterT = smooth((-z - 770) / 220);
   if (waterT > 0) x += 62 * waterT;
+  // M09: switchbacks etched across the massif as the trail climbs.
+  const heightsT = smooth((-z - 1320) / 180);
+  if (heightsT > 0) x += 34 * Math.sin((-z - 1300) * 0.011) * heightsT;
   return x;
 }
 
@@ -259,6 +284,17 @@ export function waterRouteYAt(z: number): number {
     2.5 * smooth((north - 920) / 120) +
     9 * smooth((north - 1060) / 130) -
     2 * smooth((north - 1200) / 120)
+  );
+}
+
+/** Bench elevation of the heights switchback trail: water overlook → high pass. */
+export function heightsRouteYAt(z: number): number {
+  const north = -z;
+  return (
+    8.8 +
+    14 * smooth((north - 1350) / 200) +
+    30 * smooth((north - 1600) / 250) +
+    26 * smooth((north - 1850) / 250)
   );
 }
 
@@ -517,6 +553,63 @@ export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
     ground(95, -1500, 30),
     ground(105, -1580, 36),
     ground(115, -1670, 42),
+  ];
+
+  return {
+    pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'),
+    look: new THREE.CatmullRomCurve3(look, false, 'centripetal'),
+  };
+}
+
+/**
+ * M09 — The Heights chapter. Continues seamlessly from the water
+ * chapter's final key (the promontory overlook): the ascent leaves the
+ * shore and switchbacks up the massif; exposure widens with views back
+ * across the water; the Sky Stair landmark emerges on the eastern
+ * shoulder, is approached and encountered; the trail ends at the high
+ * pass, gazing north through the notch toward the future Destination.
+ */
+export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
+  const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
+  const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+
+  const pos = isMobile
+    ? [
+        route(-1238, 8),
+        route(-1345, 8),
+        route(-1450, 9),
+        route(-1555, 9.5),
+        route(-1660, 10),
+        route(-1765, 11),
+        route(-1870, 12),
+        route(-1975, 13),
+        route(-2045, 13.5),
+        route(-2095, 14),
+      ]
+    : [
+        route(-1275, 8),
+        route(-1375, 8),
+        route(-1475, 9),
+        route(-1575, 9.5),
+        route(-1675, 10),
+        route(-1775, 11),
+        route(-1875, 12),
+        route(-1975, 13),
+        route(-2075, 13.5),
+        route(-2135, 14),
+      ];
+
+  const look = [
+    // Exact water-chapter final gaze (chapter seam continuity).
+    ground(115, -1670, 42),
+    ground(150, -1900, 25),
+    ground(205, -1975, 35),
+    ground(245, -2015, 45),
+    ground(260, -2055, 55),
+    ground(235, -2175, 60),
+    ground(170, -2380, 55),
+    ground(150, -2620, 70),
   ];
 
   return {

@@ -23,12 +23,12 @@
   position: relative;
   z-index: 1;
   /* Chapter budgets: opening 640vh + valley 640vh + forest 560vh +
-     water 620vh. Prior chapters keep their M01–M07 absolute pacing. */
-  height: 2460vh;
+     water 620vh + heights 660vh. Prior chapters keep M01–M08 pacing. */
+  height: 3120vh;
   pointer-events: none;
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .world-spacer { height: 2910vh; }
+  .world-spacer { height: 3690vh; }
 }
 
 /* top chrome — restrained, dark over sky */
@@ -103,6 +103,7 @@
 .world-beat--grove { bottom: 13vh; }
 .world-beat--ancient { bottom: 15vh; }
 .world-beat--shore { bottom: 13vh; }
+.world-beat--summit { bottom: 15vh; }
 
 .world-end {
   position: fixed;

@@ -7,13 +7,16 @@ import {
   SITE_H,
   VALLEY,
   VALLEY_END_U,
+  WATER_END_U,
   WORLD_SUN_DIR,
   buildCameraKeys,
   buildForestCameraKeys,
+  buildHeightsCameraKeys,
   buildValleyCameraKeys,
   buildWaterCameraKeys,
   forestRouteYAt,
   greatWaterLevelAt,
+  heightsRouteYAt,
   pathCenterX,
   portalLocalToWorld,
   riverCenterX,
@@ -144,10 +147,10 @@ describe('the valley (M06)', () => {
       // Ends at the forest threshold, gazing through the gate notch.
       expect(valley.pos.getPointAt(1).z).toBeLessThan(-400);
       expect(valley.look.getPointAt(1).z).toBeLessThan(-550);
-      expect(OPENING_END_U).toBeGreaterThan(0.2);
-      expect(OPENING_END_U).toBeLessThan(0.3);
-      expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U + 0.25);
-      expect(VALLEY_END_U).toBeLessThan(0.8);
+      expect(OPENING_END_U).toBeGreaterThan(0.15);
+      expect(OPENING_END_U).toBeLessThan(0.25);
+      expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U + 0.15);
+      expect(VALLEY_END_U).toBeLessThan(0.5);
       // Dense check: always above terrain, always facing generally north.
       for (let sIdx = 0; sIdx <= 200; sIdx++) {
         const u = sIdx / 200;
@@ -218,7 +221,8 @@ describe('the water (M08)', () => {
     expect(OPENING_END_U).toBeGreaterThan(0);
     expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U);
     expect(FOREST_END_U).toBeGreaterThan(VALLEY_END_U);
-    expect(FOREST_END_U).toBeLessThan(1);
+    expect(WATER_END_U).toBeGreaterThan(FOREST_END_U);
+    expect(WATER_END_U).toBeLessThan(1);
   });
 
   it('benches the shoreline route above the great water', () => {
@@ -267,6 +271,68 @@ describe('the water (M08)', () => {
         const u = sIdx / 200;
         const p = water.pos.getPointAt(u);
         const l = water.look.getPointAt(u);
+        expect(l.z - p.z).toBeLessThan(0);
+        expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
+        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+      }
+    },
+  );
+});
+
+describe('the heights (M09)', () => {
+  it('benches the switchback route high above the water', () => {
+    for (const z of [-1400, -1600, -1800, -2000]) {
+      const x = pathCenterX(z);
+      expect(Math.abs(terrainHeightAt(x, z) - heightsRouteYAt(z))).toBeLessThan(3.2);
+      expect(terrainHeightAt(x, z)).toBeGreaterThan(greatWaterLevelAt(z) + 15);
+    }
+    // The climb gains most of a hundred metres from the overlook.
+    expect(heightsRouteYAt(-2000)).toBeGreaterThan(heightsRouteYAt(-1400) + 40);
+  });
+
+  it('raises the landmark shoulder and walls around the corridor', () => {
+    expect(terrainHeightAt(235, -1810)).toBeGreaterThan(terrainHeightAt(235, -1450) + 20);
+    const rx = pathCenterX(-1700);
+    expect(terrainHeightAt(rx - 160, -1700)).toBeGreaterThan(terrainHeightAt(rx, -1700) + 40);
+    expect(terrainHeightAt(rx + 160, -1700)).toBeGreaterThan(terrainHeightAt(rx, -1700) + 40);
+  });
+
+  it('notches the northern high wall at the pass', () => {
+    expect(terrainHeightAt(140, -2300)).toBeLessThan(terrainHeightAt(-200, -2300) - 30);
+    expect(terrainHeightAt(140, -2300)).toBeLessThan(terrainHeightAt(450, -2300) - 30);
+  });
+
+  it('keeps the switchback trail continuous to the high pass', () => {
+    let prev = pathCenterX(-1300);
+    for (let z = -1310; z >= -2140; z -= 10) {
+      const x = pathCenterX(z);
+      expect(Math.abs(x - prev)).toBeLessThan(7);
+      prev = x;
+    }
+  });
+
+  it.each([false, true])(
+    'mobile=%s: heights camera continues the water seamlessly to the pass',
+    (isMobile) => {
+      const water = buildWaterCameraKeys(isMobile);
+      const heights = buildHeightsCameraKeys(isMobile);
+      const wPos = water.pos.getPointAt(1);
+      const hPos = heights.pos.getPointAt(0);
+      expect(hPos.x).toBeCloseTo(wPos.x, 6);
+      expect(hPos.y).toBeCloseTo(wPos.y, 6);
+      expect(hPos.z).toBeCloseTo(wPos.z, 6);
+      const wLook = water.look.getPointAt(1);
+      const hLook = heights.look.getPointAt(0);
+      expect(hLook.x).toBeCloseTo(wLook.x, 6);
+      expect(hLook.y).toBeCloseTo(wLook.y, 6);
+      expect(hLook.z).toBeCloseTo(wLook.z, 6);
+      // Ends at the high pass, gazing north toward the Destination.
+      expect(heights.pos.getPointAt(1).z).toBeLessThan(-2000);
+      expect(heights.look.getPointAt(1).z).toBeLessThan(-2400);
+      for (let sIdx = 0; sIdx <= 200; sIdx++) {
+        const u = sIdx / 200;
+        const p = heights.pos.getPointAt(u);
+        const l = heights.look.getPointAt(u);
         expect(l.z - p.z).toBeLessThan(0);
         expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
         expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
