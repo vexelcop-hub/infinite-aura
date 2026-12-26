@@ -801,8 +801,8 @@ export const VEGETATION_SPECIES: Record<VegetationSpeciesId, VegetationSpeciesMe
   'rooibos-bush': { category: 'bush', trisHi: 9165, trisLo: 4458, height: 0.54, scaleMin: 1.9, scaleMax: 3.4 },
   'fern-02': { category: 'bush', trisHi: 1443, trisLo: 999, height: 0.39, scaleMin: 1.8, scaleMax: 3.2 },
   'shrub-sorrel-01': { category: 'bush', trisHi: 2581, trisLo: 1849, height: 0.06, scaleMin: 2.2, scaleMax: 4.2 },
-  'grass-medium-02': { category: 'grass', trisHi: 2342, trisLo: 1400, height: 0.4, scaleMin: 1.1, scaleMax: 2.3 },
-  'grass-bermuda-01': { category: 'grass', trisHi: 400, trisLo: 400, height: 0.15, scaleMin: 1.6, scaleMax: 3.2 },
+  'grass-medium-02': { category: 'grass', trisHi: 2342, trisLo: 1400, height: 0.4, scaleMin: 1.1, scaleMax: 2.7 },
+  'grass-bermuda-01': { category: 'grass', trisHi: 400, trisLo: 400, height: 0.15, scaleMin: 1.6, scaleMax: 3.6 },
   'bark-debris-01': { category: 'debris', trisHi: 10086, trisLo: 10118, height: 0.11, scaleMin: 1.2, scaleMax: 2.6 },
   'dry-branches-01': { category: 'debris', trisHi: 4351, trisLo: 4339, height: 0.34, scaleMin: 1.0, scaleMax: 2.0 },
   'dead-trunk-01': { category: 'debris', trisHi: 12000, trisLo: 4992, height: 0.29, scaleMin: 1.0, scaleMax: 2.2 },
@@ -919,6 +919,13 @@ interface VegDensity {
 const VEG_ISLANDS: Array<[number, number, number]> = [
   [10, -1015, 34], [230, -1130, 48], [150, -905, 26],
 ];
+
+/** Fine-scale meadow patchiness ∈ [0, 1] (57 m + 143 m octaves). */
+export function vegPatchiness(x: number, z: number): number {
+  const a = vnoise(x * 0.0175 + 7.7, z * 0.0175 - 2.9) * 0.5 + 0.5;
+  const b = vnoise(x * 0.007 - 4.2, z * 0.007 + 9.1) * 0.5 + 0.5;
+  return clamp01(a * 0.65 + b * 0.35);
+}
 
 function vegDensity(x: number, z: number, h: number, routeDist: number): VegDensity {
   const b = vegBands(z);
@@ -1210,6 +1217,11 @@ export function buildVegetationPlacements(tier: VegetationTier): VegetationPlan 
         if (cat !== 'rock' && reject >= density * tierScale[cat]) continue;
         const splat = terrainSplatWeights(x, z);
         let eff = density;
+        // Naturalism: groundcover clumps and clearings at fine scale
+        // (trees already get the 200 m stand noise in vegDensity).
+        // Remaps are mean-preserving so plan counts/budgets hold.
+        if (cat === 'grass' || cat === 'bush') eff *= 0.25 + 1.5 * vegPatchiness(x, z);
+        else if (cat === 'debris') eff *= 0.6 + 0.8 * vegPatchiness(x, z);
         if (cat === 'rock') eff *= 0.5 + 1.1 * splat.rock + 0.5 * splat.scree;
         if (reject >= eff * tierScale[cat]) continue;
         if (!vegSplatOk(cat, splat)) continue;
@@ -1309,6 +1321,22 @@ export const WATER_FOAM = '#e6eee0';
 /** Prevailing wind over the great water (x/z components, unit-ish). */
 export const WATER_WIND = { x: 0.83, z: 0.55 } as const;
 
+/**
+ * Naturalism — large-scale terrain tonal variation (JS mirror of the
+ * splat shader's macro term; the GLSL hash imitates this formula).
+ * Breaks the smooth-dune uniformity at 30–125 m scales.
+ */
+export function terrainMacroFactor(x: number, z: number): number {
+  const n1 = vnoise(x * 0.008 + 11.7, z * 0.008 - 5.2) * 0.5 + 0.5;
+  const n2 = vnoise(x * 0.03 - 3.1, z * 0.03 + 8.4) * 0.5 + 0.5;
+  return 0.82 + (n1 * 0.6 + n2 * 0.4) * 0.3;
+}
+
+/** Per-layer albedo tints for the splat shader (deepen grass/soil). */
+export const TERRAIN_GRASS_TINT = [0.85, 0.92, 0.79] as const;
+export const TERRAIN_SOIL_TINT = [0.9, 0.86, 0.8] as const;
+export const TERRAIN_SCREE_TINT = [0.94, 0.93, 0.9] as const;
+
 export interface WaterTierConfig {
   /** Lake grid resolution (segments per side). */
   lakeSegs: number;
@@ -1323,5 +1351,5 @@ export interface WaterTierConfig {
 export function waterConfigForTier(tier: VegetationTier): WaterTierConfig {
   return tier === 'mobile'
     ? { lakeSegs: 84, waves: 2, detailOctaves: 2, foamOctaves: 1 }
-    : { lakeSegs: 120, waves: 3, detailOctaves: 3, foamOctaves: 2 };
+    : { lakeSegs: 120, waves: 3, detailOctaves: 4, foamOctaves: 2 };
 }

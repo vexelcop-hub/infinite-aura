@@ -67,7 +67,7 @@ export function lightingConfigForTier(tier: VegetationTier): LightingTierConfig 
     : {
         ...base,
         shadowMapSize: 2048,
-        finishing: { enabled: true, vignette: 0.2, grain: 0.012, contrast: 1.04 },
+        finishing: { enabled: true, vignette: 0.13, grain: 0.008, contrast: 1.03 },
       };
 }
 
@@ -115,9 +115,9 @@ export const FINISH_SHADER = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uVignette: { value: 0.2 },
-    uGrain: { value: 0.012 },
-    uContrast: { value: 1.04 },
+    uVignette: { value: 0.13 },
+    uGrain: { value: 0.008 },
+    uContrast: { value: 1.03 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;

@@ -41,6 +41,9 @@ import {
   WATER_MID,
   WATER_SHALLOW,
   WATER_WIND,
+  TERRAIN_GRASS_TINT,
+  TERRAIN_SCREE_TINT,
+  TERRAIN_SOIL_TINT,
   type CameraKeys,
   type VegetationPlacement,
   type VegetationPlan,
@@ -277,6 +280,44 @@ export class WorldScene {
     });
   }
 
+  /**
+   * Naturalism weathering for architecture: world-space grime that
+   * is independent of UVs (extrude/box mix). Low-frequency blotches
+   * plus vertical streaks darken and warm the surface and roughen
+   * it, so porcelain/stone read aged-in-place instead of pristine
+   * archviz. Applied to portal, Sky Stair and destination stone.
+   */
+  private applyWeathering(mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial): void {
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec3 vWorldPosW;\n' +
+        shader.vertexShader.replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vWorldPosW = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+        );
+      shader.fragmentShader =
+        'varying vec3 vWorldPosW;\n' +
+        'float natHashW(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\n' +
+        'float natNoiseW(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(natHashW(i), natHashW(i + vec2(1.0, 0.0)), f.x), mix(natHashW(i + vec2(0.0, 1.0)), natHashW(i + vec2(1.0, 1.0)), f.x), f.y); }\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            float natAge = smoothstep(0.38, 0.85, natNoiseW(vWorldPosW.xz * 0.045 + vWorldPosW.y * 0.017) * 0.72 + natNoiseW(vWorldPosW.xz * 0.33 + vWorldPosW.y * 0.05) * 0.28);
+            float natStreak = natNoiseW(vec2((vWorldPosW.x + vWorldPosW.z) * 0.85, vWorldPosW.y * 0.022));
+            diffuseColor.rgb *= 1.0 - natAge * 0.10;
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.93, 0.89, 0.80), natAge * 0.55);
+            diffuseColor.rgb *= 1.0 - smoothstep(0.60, 0.92, natStreak) * 0.07;`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            roughnessFactor = clamp(roughnessFactor + natAge * 0.10 + (natNoiseW(vWorldPosW.xz * 0.21) - 0.5) * 0.14, 0.05, 1.0);`,
+          );
+    };
+  }
+
   private buildLights() {
     const cfg = this.lighting;
     const sun = new THREE.DirectionalLight(new THREE.Color(cfg.sunColor), cfg.sunIntensity);
@@ -447,7 +488,7 @@ export class WorldScene {
   private createTerrainMaterial(): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      color: new THREE.Color(1.14, 1.1, 1.0),
+      color: new THREE.Color(1.02, 1.01, 0.99),
       roughness: 1,
       metalness: 0,
       envMapIntensity: 0.4,
@@ -469,7 +510,7 @@ export class WorldScene {
             vWorldPosT = (modelMatrix * vec4(position, 1.0)).xyz;`,
           );
       shader.fragmentShader =
-        'uniform sampler2D tGrassD;\nuniform sampler2D tSoilD;\nuniform sampler2D tRockD;\nuniform sampler2D tScreeD;\nuniform sampler2D tGrassN;\nuniform sampler2D tSoilN;\nuniform sampler2D tRockN;\nuniform sampler2D tScreeN;\nvarying vec4 vSplat;\nvarying vec3 vWorldPosT;\nvarying vec3 vWorldNormalT;\n' +
+        'float natHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\nfloat natNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(natHash(i), natHash(i + vec2(1.0, 0.0)), f.x), mix(natHash(i + vec2(0.0, 1.0)), natHash(i + vec2(1.0, 1.0)), f.x), f.y); }\nuniform sampler2D tGrassD;\nuniform sampler2D tSoilD;\nuniform sampler2D tRockD;\nuniform sampler2D tScreeD;\nuniform sampler2D tGrassN;\nuniform sampler2D tSoilN;\nuniform sampler2D tRockN;\nuniform sampler2D tScreeN;\nvarying vec4 vSplat;\nvarying vec3 vWorldPosT;\nvarying vec3 vWorldNormalT;\n' +
         shader.fragmentShader
           .replace(
             '#include <map_fragment>',
@@ -481,10 +522,14 @@ export class WorldScene {
                 texture2D(tRockD, uvA).rgb,
                 texture2D(tRockD, vec2(vWorldPosT.z, vWorldPosT.y) * 0.085).rgb,
                 steepR);
-              diffuseColor.rgb *= texture2D(tGrassD, uvA).rgb * vSplat.x
-                + texture2D(tSoilD, uvA).rgb * vSplat.y
-                + rockAlb * vSplat.z
-                + texture2D(tScreeD, uvA).rgb * vSplat.w;
+              diffuseColor.rgb *= texture2D(tGrassD, uvA).rgb * vec3(${TERRAIN_GRASS_TINT.join(', ')}) * vSplat.x
+                + texture2D(tSoilD, uvA).rgb * vec3(${TERRAIN_SOIL_TINT.join(', ')}) * vSplat.y
+                + rockAlb * vec3(0.96, 0.95, 0.93) * vSplat.z
+                + texture2D(tScreeD, uvA).rgb * vec3(${TERRAIN_SCREE_TINT.join(', ')}) * vSplat.w;
+              float natMacro = natNoise(vWorldPosT.xz * 0.008 + vec2(11.7, -5.2)) * 0.6
+                + natNoise(vWorldPosT.xz * 0.03 + vec2(-3.1, 8.4)) * 0.4;
+              diffuseColor.rgb *= 0.82 + natMacro * 0.30;
+              diffuseColor.rgb *= 0.94 + natNoise(vWorldPosT.xz * 0.33 + vec2(4.7, 1.3)) * 0.12;
             }`,
           )
           .replace(
@@ -498,7 +543,7 @@ export class WorldScene {
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
-            roughnessFactor = clamp(dot(vSplat, vec4(0.95, 0.92, 0.88, 0.96)), 0.05, 1.0);`,
+            roughnessFactor = clamp(dot(vSplat, vec4(0.95, 0.92, 0.88, 0.96)) * (0.92 + natNoise(vWorldPosT.xz * 0.05 + vec2(2.2, 6.1)) * 0.16), 0.05, 1.0);`,
           )
           .replace(
             '#include <normal_fragment_maps>',
@@ -515,6 +560,13 @@ export class WorldScene {
                 + (texture2D(tSoilN, uvN).rgb * 2.0 - 1.0) * vSplat.y
                 + (texture2D(tRockN, uvN).rgb * 2.0 - 1.0) * vSplat.z
                 + (texture2D(tScreeN, uvN).rgb * 2.0 - 1.0) * vSplat.w;
+              vec2 uvN2 = vWorldPosT.xz * 1.15;
+              vec3 tn2 = (texture2D(tGrassN, uvN2).rgb * 2.0 - 1.0) * vSplat.x
+                + (texture2D(tSoilN, uvN2).rgb * 2.0 - 1.0) * vSplat.y
+                + (texture2D(tRockN, uvN2).rgb * 2.0 - 1.0) * vSplat.z
+                + (texture2D(tScreeN, uvN2).rgb * 2.0 - 1.0) * vSplat.w;
+              tn = tn * 0.62 + tn2 * 0.38;
+              tn *= mix(0.45, 1.0, 1.0 - smoothstep(140.0, 480.0, length(vViewPosition)));
               vec3 wn = normalize(wT * tn.x + wB * tn.y + wN * tn.z);
               float fN = smoothstep(0.22, 0.55, 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0));
               wn = normalize(mix(wn, wN, fN * 0.85));
@@ -620,7 +672,7 @@ export class WorldScene {
       color: new THREE.Color(WATER_MID),
       roughness: kind === 'lake' ? 0.14 : 0.08,
       metalness: 0,
-      envMapIntensity: kind === 'lake' ? 1.35 : 1.5,
+      envMapIntensity: kind === 'lake' ? 1.22 : 1.5,
       transparent: true,
       depthWrite: false,
     });
@@ -645,6 +697,7 @@ export class WorldScene {
         { fu: 0.1, fv: 0.38, sp: 0.85, amp: 1.5 },
         { fu: 0.42, fv: 1.35, sp: 2.1, amp: 0.85 },
         { fu: 1.5, fv: 4.2, sp: 4.2, amp: 0.45 },
+        { fu: 4.5, fv: 9.0, sp: 7.0, amp: 0.2 },
       ].slice(0, cfg.detailOctaves);
       noiseGrad = octs
         .map(
@@ -730,7 +783,7 @@ export class WorldScene {
             {
               vec3 vdir = normalize(vViewPosition);
               float fres = pow(1.0 - abs(dot(normalize(vNormal), vdir)), 3.0);
-              roughnessFactor = clamp(mix(0.24, 0.08, fres) * mix(1.2, 0.85, waterShelter), 0.04, 0.4);
+              roughnessFactor = clamp(mix(0.24, 0.08, fres) * mix(1.2, 0.85, waterShelter) * mix(1.18, 0.92, df), 0.04, 0.45);
             }`,
           )
           .replace(
@@ -934,6 +987,8 @@ export class WorldScene {
       metalness: 0,
       envMapIntensity: 0.22,
     });
+    this.applyWeathering(deckMat);
+    this.applyWeathering(wallMat);
     const group = new THREE.Group();
     group.name = 'sky-stair';
     const pts: [number, number][] = [
@@ -1045,6 +1100,8 @@ export class WorldScene {
       metalness: 0,
       envMapIntensity: 0.24,
     });
+    this.applyWeathering(deckMat);
+    this.applyWeathering(wallMat);
     const group = new THREE.Group();
     group.name = 'destination-terrace';
     const CX = 140;
@@ -1345,11 +1402,12 @@ export class WorldScene {
       // M05: softer normal response — the striations were normal-map
       // streaking at grazing angles on extrude UVs, not surface detail.
       normalScale: new THREE.Vector2(0.12, 0.12),
-      clearcoat: 0.18,
+      clearcoat: 0.12,
       clearcoatRoughness: 0.55,
       envMapIntensity: 0.55,
       vertexColors: true,
     });
+    this.applyWeathering(mat);
     return mat;
   }
 
@@ -1507,6 +1565,7 @@ export class WorldScene {
       metalness: 0,
       envMapIntensity: 0.35,
     });
+    this.applyWeathering(stoneMat);
     // M02: lower, broader threshold — a ground plane the monument rests
     // on, not a building entrance podium.
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(52, 0.55, 21), stoneMat);
@@ -1656,12 +1715,19 @@ export class WorldScene {
           dummy.updateMatrix();
           inst.setMatrixAt(i, dummy.matrix);
           let shade = p.shade;
+          // Naturalism: per-instance hue jitter so identical species
+          // instances don't read as clones. Deterministic in (x, z).
+          const jh = Math.abs((Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453) % 1);
+          const jg = Math.abs((Math.sin(p.x * 26.651 + p.z * 11.135) * 28001.8384) % 1);
+          const tintR = 0.9 + jh * 0.2;
+          const tintG = 0.94 + jg * 0.13;
+          const tintB = 0.86 + jh * 0.18;
           if (catKey === 'grass') {
             if (p.z < -430) shade *= 0.82; // forest shade
-            if (p.y > 45) color.setRGB(shade * 1.06, shade * 0.98, shade * 0.74); // alpine dry tint
-            else color.setRGB(shade, shade, shade * 0.96);
+            if (p.y > 45) color.setRGB(shade * 1.06 * tintR, shade * 0.98 * tintG, shade * 0.74 * tintB); // alpine dry tint
+            else color.setRGB(shade * tintR, shade * tintG, shade * 0.96 * tintB);
           } else {
-            color.setRGB(shade, shade, shade);
+            color.setRGB(shade * tintR, shade * tintG, shade * tintB);
           }
           inst.setColorAt(i, color);
         });
