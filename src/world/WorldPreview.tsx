@@ -192,7 +192,7 @@ export function WorldPreview() {
         return c * c * (3 - 2 * c);
       };
       // Hoodie emerges from forest shadow as the grove deepens.
-      setGarment(glimpseHoodieRef, stage(fu, 0.5, 0.66, 0.8, 0.94), smooth01((fu - 0.52) / 0.2));
+      setGarment(glimpseHoodieRef, stage(fu, 0.34, 0.5, 0.72, 0.88), smooth01((fu - 0.36) / 0.2));
       // Tee pushes into fabric detail through the heights ascent.
       setGarment(glimpseTeeRef, stage(hu, 0.28, 0.46, 0.66, 0.8), smooth01((hu - 0.3) / 0.35));
       if (destinationRef.current) destinationRef.current.style.pointerEvents = destination > 0.5 ? 'auto' : 'none';

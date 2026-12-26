@@ -407,7 +407,7 @@
 .garment-reveal__price { font-size: 13px; font-weight: 600; opacity: 0.88; }
 .garment-reveal--emerge {
   right: 4vw;
-  top: 52%;
+  top: 44%;
   transform: translateY(-50%);
   width: min(290px, 24vw);
 }
@@ -420,15 +420,16 @@
   filter: brightness(calc(0.38 + var(--gr) * 0.62));
 }
 .garment-reveal--detail {
+  /* Bottom-anchored: the summit beat owns the top-left in this
+     chapter (frame-verified collision when both were left-high). */
   left: 4vw;
-  top: 44%;
-  transform: translateY(-50%);
+  bottom: 11vh;
   width: min(330px, 28vw);
 }
 .garment-reveal--detail .garment-reveal__media { aspect-ratio: 3 / 3.8; }
 .garment-reveal--detail img {
-  transform-origin: 32% 30%;
-  transform: scale(calc(1 + var(--gr) * 1.15));
+  transform-origin: 18% 22%;
+  transform: scale(calc(1 + var(--gr) * 1.0));
   filter: brightness(calc(0.78 + var(--gr) * 0.22));
 }
 
@@ -503,13 +504,14 @@
   .garment-reveal--emerge {
     right: 12px;
     top: auto;
-    bottom: 17vh;
+    bottom: 30vh;
     transform: none;
     width: 42vw;
   }
   .garment-reveal--detail {
     left: 12px;
-    top: 13vh;
+    top: auto;
+    bottom: 24vh;
     transform: none;
     width: 46vw;
   }
