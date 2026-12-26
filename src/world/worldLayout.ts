@@ -28,14 +28,15 @@ import * as THREE from 'three';
  */
 
 /** Scroll fractions at which chapters end/begin: opening → valley →
- *  forest → water → heights. Chapter budgets (desktop): opening
- *  640vh, valley 640vh, forest 560vh, water 620vh, heights 660vh of a
- *  3120vh spacer (mobile mirrors at 3690vh). Prior chapters keep
- *  their M01–M08 absolute scroll pacing; only fractions renormalize. */
-export const OPENING_END_U = 0.205;
-export const VALLEY_END_U = 0.41;
-export const FOREST_END_U = 0.59;
-export const WATER_END_U = 0.788;
+ *  forest → water → heights → destination. Chapter budgets
+ *  (desktop): opening 640vh, valley 640vh, forest 560vh, water 620vh,
+ *  heights 660vh, destination 700vh of a 3820vh spacer (mobile
+ *  mirrors at 4520vh). Prior chapters keep M01–M09 absolute pacing. */
+export const OPENING_END_U = 0.168;
+export const VALLEY_END_U = 0.335;
+export const FOREST_END_U = 0.482;
+export const WATER_END_U = 0.644;
+export const HEIGHTS_END_U = 0.817;
 
 export const SITE_H = -0.7;
 
@@ -220,6 +221,22 @@ export function terrainHeightAt(x: number, z: number): number {
     const bench = smooth((34 - pd) / 34);
     h = lerp(h, heightsRouteYAt(z), bench * heightsT * 0.96);
   }
+  // M10 the Destination: beyond the high pass the massif opens into a
+  // broad, calm shelf — a natural stone amphitheatre. An elliptical
+  // terrace is pressed flat around (140,-2620) with a low rim; the
+  // enclosing high walls remain outside it, sheltering the arrival.
+  const destT = smooth((north - 2180) / 160);
+  if (destT > 0) {
+    const e = Math.sqrt(((x - 140) / 270) ** 2 + ((z + 2620) / 310) ** 2);
+    const shelf = 1 - smooth((e - 0.6) / 0.38);
+    if (shelf > 0) {
+      const rim = 7 * smooth((e - 0.5) / 0.5);
+      h = lerp(h, destinationRouteYAt(z) + 1.6 + rim, shelf * destT * 0.96);
+    }
+    const pd = Math.abs(x - pathCenterX(z));
+    const bench = smooth((26 - pd) / 26);
+    h = lerp(h, destinationRouteYAt(z), bench * destT * 0.95);
+  }
   // Architectural site: perfectly flat disc, blended out by r ≈ 68 m.
   const dSite = Math.hypot(x, z);
   h = lerp(SITE_H, h, smooth((dSite - 26) / 42));
@@ -266,7 +283,12 @@ export function pathCenterX(z: number): number {
   if (waterT > 0) x += 62 * waterT;
   // M09: switchbacks etched across the massif as the trail climbs.
   const heightsT = smooth((-z - 1320) / 180);
-  if (heightsT > 0) x += 34 * Math.sin((-z - 1300) * 0.011) * heightsT;
+  if (heightsT > 0) {
+    // Switchbacks ease out as the trail reaches the high pass and the
+    // Destination shelf beyond it.
+    const settle = 1 - smooth((-z - 2180) / 260);
+    x += 34 * Math.sin((-z - 1300) * 0.011) * heightsT * settle;
+  }
   return x;
 }
 
@@ -285,6 +307,12 @@ export function waterRouteYAt(z: number): number {
     9 * smooth((north - 1060) / 130) -
     2 * smooth((north - 1200) / 120)
   );
+}
+
+/** Bench elevation of the descent from the high pass onto the Destination shelf. */
+export function destinationRouteYAt(z: number): number {
+  const north = -z;
+  return 78.8 - 5 * smooth((north - 2220) / 220) + 2.5 * smooth((north - 2480) / 220);
 }
 
 /** Bench elevation of the heights switchback trail: water overlook → high pass. */
@@ -610,6 +638,55 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
     ground(235, -2175, 60),
     ground(170, -2380, 55),
     ground(150, -2620, 70),
+  ];
+
+  return {
+    pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'),
+    look: new THREE.CatmullRomCurve3(look, false, 'centripetal'),
+  };
+}
+
+/**
+ * M10 — The Destination chapter. Continues seamlessly from the heights
+ * chapter's final key (the high pass): the trail descends onto the
+ * calm stone shelf, the colonnade terrace opens ahead framing the far
+ * peaks, and the journey settles into its final still viewpoint as
+ * the fashion editorial takes the stage.
+ */
+export function buildDestinationCameraKeys(isMobile: boolean): CameraKeys {
+  const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
+  const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+
+  const pos = isMobile
+    ? [
+        route(-2095, 14),
+        route(-2210, 12),
+        route(-2325, 11),
+        route(-2435, 10),
+        route(-2530, 9),
+        route(-2605, 8.5),
+        route(-2655, 8),
+      ]
+    : [
+        route(-2135, 14),
+        route(-2255, 12),
+        route(-2375, 11),
+        route(-2490, 10),
+        route(-2590, 9),
+        route(-2665, 8.5),
+        route(-2715, 8),
+      ];
+
+  const look = [
+    // Exact heights-chapter final gaze (chapter seam continuity).
+    ground(150, -2620, 70),
+    ground(145, -2750, 22),
+    ground(140, -2850, 30),
+    ground(145, -2980, 42),
+    ground(155, -3120, 55),
+    ground(160, -3250, 68),
+    ground(165, -3400, 80),
   ];
 
   return {

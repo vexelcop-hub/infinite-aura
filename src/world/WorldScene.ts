@@ -12,6 +12,7 @@ import {
 } from '../portal/photographedValley';
 import {
   FOREST_END_U,
+  HEIGHTS_END_U,
   OPENING_END_U,
   WATER_END_U,
   PORTAL,
@@ -22,6 +23,7 @@ import {
   WORLD_SUN_DIR,
   buildCameraKeys,
   buildForestCameraKeys,
+  buildDestinationCameraKeys,
   buildHeightsCameraKeys,
   buildValleyCameraKeys,
   buildWaterCameraKeys,
@@ -37,12 +39,12 @@ import {
 
 /**
  * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER +
- * THE HEIGHTS — scene for `#/world-preview`. Five continuous chapters
- * on one world: the porcelain portal opening, the valley (M06), the
- * forest (M07), the great water body (M08: vast basin, shoreline
- * route, promontory overlook) and the heights (M09: high massif,
- * switchback ascent, the Sky Stair landmark, high pass toward the
- * future Destination), built from the CC0 scanned pipeline. All
+ * THE HEIGHTS + THE DESTINATION — scene for `#/world-preview`. Six
+ * continuous chapters on one world: the porcelain portal opening,
+ * the valley (M06), the forest (M07), the great water (M08), the
+ * heights (M09: massif + Sky Stair) and the destination (M10: calm
+ * stone terrace amphitheatre where the journey resolves into the
+ * fashion editorial), built from the CC0 scanned pipeline. All
  * heavy assets stream in after the first frame; every system
  * degrades alone.
  */
@@ -92,6 +94,7 @@ export class WorldScene {
   private forestKeys: CameraKeys;
   private waterKeys: CameraKeys;
   private heightsKeys: CameraKeys;
+  private destinationKeys: CameraKeys;
   private stripMat: THREE.MeshStandardMaterial | null = null;
   private groundTex: { color: THREE.Texture; normal: THREE.Texture | null; roughness: THREE.Texture | null } | null = null;
   private sun!: THREE.DirectionalLight;
@@ -132,6 +135,7 @@ export class WorldScene {
     this.forestKeys = buildForestCameraKeys(this.isMobile);
     this.waterKeys = buildWaterCameraKeys(this.isMobile);
     this.heightsKeys = buildHeightsCameraKeys(this.isMobile);
+    this.destinationKeys = buildDestinationCameraKeys(this.isMobile);
     // M06: aerial perspective now spans the whole valley (lake → headwall
     // → distant ridges) instead of the M05 opening-only band.
     this.scene.fog = new THREE.Fog(new THREE.Color('#b3c1a6'), 150, 1050);
@@ -144,6 +148,7 @@ export class WorldScene {
     this.buildGreatWater();
     this.buildHeightsTerrain();
     this.buildSkyStair();
+    this.buildDestinationTerrace();
     this.buildValleyPath();
     this.buildDistantRidges();
     this.buildForestTimber();
@@ -370,18 +375,18 @@ export class WorldScene {
         this.groundTex = { color, normal, roughness };
         if (this.stripMat) {
           const c2 = color.clone();
-          c2.repeat.set(198, 175);
+          c2.repeat.set(198, 205);
           c2.needsUpdate = true;
           this.stripMat.map = c2;
           if (normal) {
             const n2 = normal.clone();
-            n2.repeat.set(198, 175);
+            n2.repeat.set(198, 205);
             n2.needsUpdate = true;
             this.stripMat.normalMap = n2;
           }
           if (roughness) {
             const r2 = roughness.clone();
-            r2.repeat.set(198, 175);
+            r2.repeat.set(198, 205);
             r2.needsUpdate = true;
             this.stripMat.roughnessMap = r2;
           }
@@ -550,11 +555,11 @@ export class WorldScene {
    */
   private buildHeightsTerrain() {
     const CX = 100;
-    const CZ = -2090;
+    const CZ = -2205;
     const W = 1600;
-    const L = 1420;
+    const L = 1650;
     const segX = this.isMobile ? 110 : 150;
-    const segZ = this.isMobile ? 100 : 140;
+    const segZ = this.isMobile ? 115 : 155;
     const geo = new THREE.PlaneGeometry(W, L, segX, segZ);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -598,18 +603,18 @@ export class WorldScene {
     if (this.groundTex) {
       const { color, normal, roughness } = this.groundTex;
       const c2 = color.clone();
-      c2.repeat.set(198, 175);
+      c2.repeat.set(198, 205);
       c2.needsUpdate = true;
       mat.map = c2;
       if (normal) {
         const n2 = normal.clone();
-        n2.repeat.set(198, 175);
+        n2.repeat.set(198, 205);
         n2.needsUpdate = true;
         mat.normalMap = n2;
       }
       if (roughness) {
         const r2 = roughness.clone();
-        r2.repeat.set(198, 175);
+        r2.repeat.set(198, 205);
         r2.needsUpdate = true;
         mat.roughnessMap = r2;
       }
@@ -733,6 +738,91 @@ export class WorldScene {
   }
 
   /**
+   * M10 — the Destination terrace: a calm stone amphitheatre pressed
+   * into the high shelf beyond the pass. An elliptical platform, a
+   * long low runway plinth, paired threshold slabs where the trail
+   * arrives, and an arc of thirteen tall limestone fins framing the
+   * northern vista — architecture that holds the view still while the
+   * fashion editorial (DOM) takes the foreground. Deliberately unlike
+   * both the porcelain portal and the Sky Stair: horizontal, open,
+   * and quiet.
+   */
+  private buildDestinationTerrace() {
+    const deckMat = new THREE.MeshStandardMaterial({
+      color: '#a89f8d',
+      roughness: 0.88,
+      metalness: 0,
+      envMapIntensity: 0.28,
+    });
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: '#968c7a',
+      roughness: 0.94,
+      metalness: 0,
+      envMapIntensity: 0.24,
+    });
+    const group = new THREE.Group();
+    group.name = 'destination-terrace';
+    const CX = 140;
+    const CZ = -2620;
+    const baseY = terrainHeightAt(CX, CZ);
+    const addBox = (
+      w: number,
+      h: number,
+      d: number,
+      x: number,
+      y: number,
+      z: number,
+      mat: THREE.Material,
+      ry = 0,
+    ) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+      return m;
+    };
+    // Elliptical stone platform the trail arrives upon.
+    const platform = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.05, 3.2, 56), deckMat);
+    platform.scale.set(138, 1, 100);
+    platform.position.set(CX, baseY + 0.1, CZ);
+    platform.castShadow = true;
+    platform.receiveShadow = true;
+    group.add(platform);
+    const deckY = baseY + 1.7;
+    // The runway plinth: a long, low stage aligned with the arrival.
+    addBox(9, 1.1, 58, CX, deckY + 0.55, CZ - 18, wallMat, 0.05);
+    // Threshold slab pair where the trail enters the shelf.
+    for (const sx of [-1, 1]) {
+      const x = CX + sx * 34;
+      const z = CZ + 104;
+      addBox(4.5, 19, 9, x, terrainHeightAt(x, z) + 8.4, z, wallMat, sx * 0.1);
+    }
+    // Colonnade arc of tall fins framing the northern vista (gap at south).
+    const FIN_COUNT = 12;
+    for (let i = 0; i < FIN_COUNT; i++) {
+      // Offset half a step so openings sit due north (the vista) and
+      // due south (the trail's arrival) — fins never block the view.
+      const a = (-154 + (308 * i) / (FIN_COUNT - 1)) * (Math.PI / 180);
+      const x = CX + 118 * Math.sin(a);
+      const z = CZ - 118 * Math.cos(a);
+      const gy = terrainHeightAt(x, z);
+      addBox(3.2, 25, 5.5, x, gy + 11.4, z, wallMat, -a);
+    }
+    // Low stone seating along the inner east/west arc.
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const a = sx * (58 + i * 26) * (Math.PI / 180);
+        const x = CX + 96 * Math.sin(a);
+        const z = CZ - 96 * Math.cos(a);
+        addBox(16, 1.1, 3.4, x, terrainHeightAt(x, z) + 0.9, z, deckMat, -a + Math.PI / 2);
+      }
+    }
+    this.scene.add(group);
+  }
+
+  /**
    * The valley trail: a quiet mineral-earth path on the river/lake east
    * bank, curving into the forest gate — the visual thread that ties the
    * portal exit to the valley destination (and, later, the garment
@@ -747,7 +837,7 @@ export class WorldScene {
     const cMid = new THREE.Color('#a79a7d');
     const c = new THREE.Color();
     let row = 0;
-    for (let z = -16; z >= -2075; z -= 3.2) {
+    for (let z = -16; z >= -2660; z -= 3.2) {
       const cx = pathCenterX(z);
       const half = 1.35 + 0.55 * valleyLakeBandAt(z) + 0.3 * smooth((-z - 300) / 120) + 0.45 * smooth((-z - 760) / 150);
       for (const f of fractions) {
@@ -799,9 +889,9 @@ export class WorldScene {
    */
   private buildDistantRidges() {
     const layers = [
-      { z: -2450, depth: 110, base: 120, amp: 46, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
-      { z: -2680, depth: 130, base: 150, amp: 62, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
-      { z: -2950, depth: 160, base: 185, amp: 80, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
+      { z: -3250, depth: 110, base: 150, amp: 52, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
+      { z: -3550, depth: 130, base: 188, amp: 70, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
+      { z: -3900, depth: 160, base: 228, amp: 92, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
     ];
     const SEG = 110;
     const X0 = -680;
@@ -1521,9 +1611,12 @@ export class WorldScene {
     } else if (u <= WATER_END_U) {
       curves = this.waterKeys;
       t = (u - FOREST_END_U) / (WATER_END_U - FOREST_END_U);
-    } else {
+    } else if (u <= HEIGHTS_END_U) {
       curves = this.heightsKeys;
-      t = (u - WATER_END_U) / (1 - WATER_END_U);
+      t = (u - WATER_END_U) / (HEIGHTS_END_U - WATER_END_U);
+    } else {
+      curves = this.destinationKeys;
+      t = (u - HEIGHTS_END_U) / (1 - HEIGHTS_END_U);
     }
     const p = curves.pos.getPointAt(clamp01(t));
     const l = curves.look.getPointAt(clamp01(t));

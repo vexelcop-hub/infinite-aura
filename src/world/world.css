@@ -23,12 +23,13 @@
   position: relative;
   z-index: 1;
   /* Chapter budgets: opening 640vh + valley 640vh + forest 560vh +
-     water 620vh + heights 660vh. Prior chapters keep M01–M08 pacing. */
-  height: 3120vh;
+     water 620vh + heights 660vh + destination 700vh. Prior chapters
+     keep their M01–M09 absolute scroll pacing. */
+  height: 3820vh;
   pointer-events: none;
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .world-spacer { height: 3690vh; }
+  .world-spacer { height: 4520vh; }
 }
 
 /* top chrome — restrained, dark over sky */
@@ -285,6 +286,109 @@
   gap: 14px;
   justify-content: center;
   margin-top: 14px;
+}
+
+/* M10 — the Destination editorial: real catalog commerce, dressed as
+   an editorial panel. Finale variant floats as a light frosted card
+   over the terrace; fallback variant sits in-flow in the static page. */
+.world-editorial { width: 100%; }
+.world-editorial__kicker {
+  margin: 0 0 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--olive, #6b6f4e);
+}
+.world-editorial__title {
+  margin: 0;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: clamp(1.3rem, 2.2vw, 1.9rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: #23241f;
+}
+.world-editorial__sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: rgba(37, 37, 37, 0.62);
+}
+.world-editorial__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-top: 18px;
+}
+.world-editorial__collections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.world-editorial__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #23241f;
+  border: 1px solid rgba(35, 36, 31, 0.28);
+  border-radius: 999px;
+  padding: 8px 13px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.3s, color 0.3s;
+}
+.world-editorial__chip:hover { background: #23241f; color: #f2f1ec; }
+.world-editorial__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.world-finale {
+  position: fixed;
+  right: clamp(12px, 3vw, 42px);
+  bottom: 3vh;
+  z-index: 18;
+  width: min(548px, 46vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 26px 26px 22px;
+  border-radius: 20px;
+  background: rgba(247, 246, 242, 0.94);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 70px rgba(18, 22, 16, 0.35);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.world-editorial--fallback {
+  max-width: 1240px;
+  margin-top: 54px;
+  text-align: left;
+  padding: 0 4px;
+}
+.world-editorial--fallback .world-editorial__grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+.world-editorial--fallback .world-editorial__title { font-size: clamp(1.7rem, 3.4vw, 2.6rem); }
+@media (max-width: 900px) {
+  .world-editorial--fallback .world-editorial__grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .world-finale {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: 10px;
+    max-height: 64vh;
+    padding: 20px 18px 16px;
+    border-radius: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

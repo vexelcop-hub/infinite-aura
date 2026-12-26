@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   FOREST_END_U,
+  HEIGHTS_END_U,
   OPENING_END_U,
   PORTAL,
   SITE_H,
@@ -11,11 +12,13 @@ import {
   WORLD_SUN_DIR,
   buildCameraKeys,
   buildForestCameraKeys,
+  buildDestinationCameraKeys,
   buildHeightsCameraKeys,
   buildValleyCameraKeys,
   buildWaterCameraKeys,
   forestRouteYAt,
   greatWaterLevelAt,
+  destinationRouteYAt,
   heightsRouteYAt,
   pathCenterX,
   portalLocalToWorld,
@@ -147,10 +150,10 @@ describe('the valley (M06)', () => {
       // Ends at the forest threshold, gazing through the gate notch.
       expect(valley.pos.getPointAt(1).z).toBeLessThan(-400);
       expect(valley.look.getPointAt(1).z).toBeLessThan(-550);
-      expect(OPENING_END_U).toBeGreaterThan(0.15);
-      expect(OPENING_END_U).toBeLessThan(0.25);
-      expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U + 0.15);
-      expect(VALLEY_END_U).toBeLessThan(0.5);
+      expect(OPENING_END_U).toBeGreaterThan(0.12);
+      expect(OPENING_END_U).toBeLessThan(0.22);
+      expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U + 0.12);
+      expect(VALLEY_END_U).toBeLessThan(0.45);
       // Dense check: always above terrain, always facing generally north.
       for (let sIdx = 0; sIdx <= 200; sIdx++) {
         const u = sIdx / 200;
@@ -222,7 +225,8 @@ describe('the water (M08)', () => {
     expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U);
     expect(FOREST_END_U).toBeGreaterThan(VALLEY_END_U);
     expect(WATER_END_U).toBeGreaterThan(FOREST_END_U);
-    expect(WATER_END_U).toBeLessThan(1);
+    expect(HEIGHTS_END_U).toBeGreaterThan(WATER_END_U);
+    expect(HEIGHTS_END_U).toBeLessThan(1);
   });
 
   it('benches the shoreline route above the great water', () => {
@@ -333,6 +337,62 @@ describe('the heights (M09)', () => {
         const u = sIdx / 200;
         const p = heights.pos.getPointAt(u);
         const l = heights.look.getPointAt(u);
+        expect(l.z - p.z).toBeLessThan(0);
+        expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
+        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+      }
+    },
+  );
+});
+
+describe('the destination (M10)', () => {
+  it('benches the descent from the pass onto the shelf', () => {
+    for (const z of [-2300, -2450, -2600]) {
+      const x = pathCenterX(z);
+      expect(Math.abs(terrainHeightAt(x, z) - destinationRouteYAt(z))).toBeLessThan(1.6);
+    }
+    // The shelf sits calmly below the pass bench.
+    expect(destinationRouteYAt(-2500)).toBeLessThan(destinationRouteYAt(-2200));
+  });
+
+  it('presses a calm terrace shelf sheltered by the high walls', () => {
+    const centre = terrainHeightAt(140, -2620);
+    expect(Math.abs(terrainHeightAt(60, -2560) - centre)).toBeLessThan(6);
+    // The amphitheatre rim and side walls rise well above the shelf.
+    expect(terrainHeightAt(140, -3010)).toBeGreaterThan(centre + 30);
+    expect(terrainHeightAt(-160, -2620)).toBeGreaterThan(centre + 60);
+  });
+
+  it('keeps the arrival trail continuous onto the shelf', () => {
+    let prev = pathCenterX(-2140);
+    for (let z = -2150; z >= -2720; z -= 10) {
+      const x = pathCenterX(z);
+      expect(Math.abs(x - prev)).toBeLessThan(7);
+      prev = x;
+    }
+  });
+
+  it.each([false, true])(
+    'mobile=%s: destination camera continues the heights seamlessly to the terrace',
+    (isMobile) => {
+      const heights = buildHeightsCameraKeys(isMobile);
+      const dest = buildDestinationCameraKeys(isMobile);
+      const hPos = heights.pos.getPointAt(1);
+      const dPos = dest.pos.getPointAt(0);
+      expect(dPos.x).toBeCloseTo(hPos.x, 6);
+      expect(dPos.y).toBeCloseTo(hPos.y, 6);
+      expect(dPos.z).toBeCloseTo(hPos.z, 6);
+      const hLook = heights.look.getPointAt(1);
+      const dLook = dest.look.getPointAt(0);
+      expect(dLook.x).toBeCloseTo(hLook.x, 6);
+      expect(dLook.y).toBeCloseTo(hLook.y, 6);
+      expect(dLook.z).toBeCloseTo(hLook.z, 6);
+      expect(dest.pos.getPointAt(1).z).toBeLessThan(-2600);
+      expect(dest.look.getPointAt(1).z).toBeLessThan(-3000);
+      for (let sIdx = 0; sIdx <= 200; sIdx++) {
+        const u = sIdx / 200;
+        const p = dest.pos.getPointAt(u);
+        const l = dest.look.getPointAt(u);
         expect(l.z - p.z).toBeLessThan(0);
         expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
         expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);

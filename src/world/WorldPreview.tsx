@@ -4,7 +4,8 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { WorldScene } from './WorldScene';
-import { FOREST_END_U, OPENING_END_U, VALLEY_END_U, WATER_END_U } from './worldLayout';
+import { FOREST_END_U, HEIGHTS_END_U, OPENING_END_U, VALLEY_END_U, WATER_END_U } from './worldLayout';
+import { DestinationEditorial } from './DestinationEditorial';
 import { navigate } from '../utils/router';
 import './world.css';
 
@@ -12,11 +13,13 @@ gsap.registerPlugin(ScrollTrigger);
 
 /**
  * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER +
- * THE HEIGHTS — isolated preview route (`#/world-preview`). Five
- * chapters on one continuous scroll: the opening (u ≤ OPENING_END_U),
- * The Valley (M06, to VALLEY_END_U), The Forest (M07, to FOREST_END_U),
- * The Water (M08, to WATER_END_U) and The Heights (M09: switchback
- * ascent → Sky Stair landmark → high pass toward the Destination).
+ * THE HEIGHTS + THE DESTINATION — isolated preview route
+ * (`#/world-preview`). Six chapters on one continuous scroll: the
+ * opening (u ≤ OPENING_END_U), The Valley (M06, to VALLEY_END_U),
+ * The Forest (M07, to FOREST_END_U), The Water (M08, to WATER_END_U),
+ * The Heights (M09, to HEIGHTS_END_U) and The Destination (M10: the
+ * journey resolves on the stone terrace into the real INFINITE AURA
+ * fashion editorial — catalog, cart and checkout unchanged).
  * The shipped home portal
  * and all
  * commerce routes are untouched; this route is never promoted to home
@@ -61,6 +64,7 @@ function WorldFallback({ reason }: { reason: 'motion' | 'webgl' }) {
           Classic home
         </button>
       </div>
+      <DestinationEditorial variant="fallback" />
     </div>
   );
 }
@@ -83,6 +87,7 @@ export function WorldPreview() {
   const waterEndRef = useRef<HTMLDivElement>(null);
   const summitBeatRef = useRef<HTMLParagraphElement>(null);
   const heightsEndRef = useRef<HTMLDivElement>(null);
+  const destinationRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -179,6 +184,12 @@ export function WorldPreview() {
       const heightsEnd = stage(hu, 0.84, 0.92, 1.01, 1.02);
       set(heightsEndRef, heightsEnd, 12 * (1 - heightsEnd));
       if (heightsEndRef.current) heightsEndRef.current.style.pointerEvents = heightsEnd > 0.5 ? 'auto' : 'none';
+      // Destination chapter: as the camera settles on the terrace, the
+      // fashion editorial takes the stage (real catalog + cart).
+      const du = (u - HEIGHTS_END_U) / (1 - HEIGHTS_END_U);
+      const destination = stage(du, 0.6, 0.76, 1.02, 1.05);
+      set(destinationRef, destination, 18 * (1 - destination));
+      if (destinationRef.current) destinationRef.current.style.pointerEvents = destination > 0.5 ? 'auto' : 'none';
       if (hintRef.current) {
         const h = 1 - Math.min(1, Math.max(0, (u - 0.015) / 0.05));
         hintRef.current.style.opacity = String(h);
@@ -325,6 +336,10 @@ export function WorldPreview() {
         <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
           Explore the collection <ArrowUpRight size={16} />
         </button>
+      </div>
+
+      <div className="world-finale" ref={destinationRef}>
+        <DestinationEditorial variant="finale" />
       </div>
 
       <div className="world-end world-end--heights" ref={heightsEndRef}>

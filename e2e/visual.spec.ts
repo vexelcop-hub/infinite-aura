@@ -96,16 +96,16 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     await page.waitForTimeout(400);
   };
   // Fractions are global scroll fractions. The journey now has five
-  // chapters (M06 valley, M07 forest, M08 water, M09 heights), so the
-  // opening occupies u ≤ OPENING_END_U (0.205): values are the M05
-  // opening fractions multiplied by 0.205.
+  // chapters (M06 valley, M07 forest, M08 water, M09 heights, M10
+  // destination), so the opening occupies u ≤ OPENING_END_U (0.168):
+  // values are the M05 opening fractions multiplied by 0.168.
   const isDesktop = testInfo.project.name === 'desktop-1440x900';
   const views = [
     { name: '01-initial-mysterious', desktop: 0.0, mobile: 0.0 },
-    { name: '02-architectural-reveal', desktop: 0.057, mobile: 0.041 },
-    { name: '03-platform-approach', desktop: 0.095, mobile: 0.08 },
-    { name: '04-crossing-dark-opening', desktop: 0.103, mobile: 0.095 },
-    { name: '05-first-world-glimpse', desktop: 0.174, mobile: 0.174 },
+    { name: '02-architectural-reveal', desktop: 0.047, mobile: 0.034 },
+    { name: '03-platform-approach', desktop: 0.078, mobile: 0.066 },
+    { name: '04-crossing-dark-opening', desktop: 0.084, mobile: 0.078 },
+    { name: '05-first-world-glimpse', desktop: 0.143, mobile: 0.143 },
   ];
   for (const view of views) {
     const fraction = isDesktop ? view.desktop : view.mobile;
