@@ -673,10 +673,13 @@ export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
     ground(pathCenterX(-885), -885, 10),
     lakePt(130, -1095, 1.5),
     lakePt(130, -1160, 1.5),
-    lakePt(75, -1235, 1.5),
-    lakePt(175, -1305, 1.5),
-    lakePt(110, -1338, 1.5),
-    lakePt(185, -1355, 2),
+    lakePt(160, -1220, 0.6),
+    lakePt(170, -1240, 0.6),
+    lakePt(150, -1260, 0.6),
+    lakePt(180, -1280, 0.6),
+    lakePt(165, -1305, 0.8),
+    lakePt(205, -1345, 2),
+    lakePt(215, -1375, 2.5),
     ground(212, -1505, 8),
     ground(238, -1740, 14),
     stairGaze,
@@ -725,12 +728,16 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
 
   const look = [
     // Exact water-chapter final gaze (chapter seam continuity).
+    // Phase 07 fix (capture-verified): settle the gaze onto the
+    // switchback route ~160-220 m ahead — the +18..+70 m shoulder
+    // targets put the sightline grazing the route's own bench
+    // wall (frame filled by featureless slope 40-70 m out).
     stairGaze,
     ground(285, -1965, 20),
-    routePt(-1850, 20),
-    routePt(-2020, 22),
+    routePt(-1730, 4),
+    routePt(-1960, 4),
+    routePt(-2180, 14),
     ground(200, -2420, 55),
-    ground(165, -2560, 62),
     ground(150, -2620, 70),
     ground(150, -2620, 70),
   ];
