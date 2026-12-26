@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { navigate, parseRoute, shopUrl } from './router';
 
 describe('parseRoute', () => {
-  it('parses the portal home for empty and root hashes', () => {
+  it('parses the world homepage for empty and root hashes', () => {
     expect(parseRoute('')).toEqual({ name: 'home' });
     expect(parseRoute('#')).toEqual({ name: 'home' });
     expect(parseRoute('#/')).toEqual({ name: 'home' });
     expect(parseRoute('#/nonsense')).toEqual({ name: 'home' });
+    // Legacy hashes of the retired experiences land on the world home.
+    expect(parseRoute('#/classic')).toEqual({ name: 'home' });
+    expect(parseRoute('#/world-preview')).toEqual({ name: 'home' });
+    expect(parseRoute('#/world-preview#intro')).toEqual({ name: 'home' });
   });
 
   it('parses static routes', () => {
-    expect(parseRoute('#/classic')).toEqual({ name: 'classic' });
     expect(parseRoute('#/checkout')).toEqual({ name: 'checkout' });
     expect(parseRoute('#/story')).toEqual({ name: 'story' });
   });
@@ -32,19 +35,13 @@ describe('parseRoute', () => {
 
   it('strips secondary in-page fragments instead of falling through to home (M26 regression)', () => {
     // Footer "Philosophy" navigates to #/story#philosophy; the router must
-    // still resolve the story route, not the portal.
+    // still resolve the story route, not home.
     expect(parseRoute('#/story#philosophy')).toEqual({ name: 'story' });
     expect(parseRoute('#/product/x#details')).toEqual({ name: 'product', id: 'x' });
   });
 });
 
 describe('shopUrl', () => {
-  it('routes the isolated world preview without touching home', () => {
-    expect(parseRoute('#/world-preview')).toEqual({ name: 'world-preview' });
-    expect(parseRoute('#/')).toEqual({ name: 'home' });
-    expect(parseRoute('#/world-preview#intro')).toEqual({ name: 'world-preview' });
-  });
-
   it('builds bare and parameterised shop hashes', () => {
     expect(shopUrl()).toBe('#/shop');
     expect(shopUrl({ collection: 'gym' })).toBe('#/shop?collection=gym');

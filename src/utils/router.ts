@@ -1,11 +1,10 @@
 export type Route =
+  // 'home' is the immersive world (WorldPreview) at the root URL.
   | { name: 'home' }
-  | { name: 'classic' }
   | { name: 'shop'; collection?: string; category?: string; search?: string }
   | { name: 'product'; id: string }
   | { name: 'checkout' }
-  | { name: 'story' }
-  | { name: 'world-preview' };
+  | { name: 'story' };
 
 export function parseRoute(hash: string): Route {
   // Strip any secondary fragment (#/story#philosophy): the router owns the
@@ -29,9 +28,9 @@ export function parseRoute(hash: string): Route {
   }
   if (segments[0] === 'checkout') return { name: 'checkout' };
   if (segments[0] === 'story') return { name: 'story' };
-  if (segments[0] === 'classic') return { name: 'classic' };
-  // Isolated prototype route (Milestone 01) — never the default home.
-  if (segments[0] === 'world-preview') return { name: 'world-preview' };
+  // Default: the immersive world homepage at /. Legacy hashes
+  // (#/classic, #/world-preview) fall through to home — the retired
+  // experiences are gone, old links just land on the world.
   return { name: 'home' };
 }
 

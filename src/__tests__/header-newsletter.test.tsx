@@ -27,7 +27,7 @@ describe('Header', () => {
   });
 
   it('search submits into the shop query route', () => {
-    withCart(<Header route={{ name: 'classic' }} />);
+    withCart(<Header route={{ name: 'shop' }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Search products' }));
     const input = screen.getByPlaceholderText(/Search tees/);
     fireEvent.change(input, { target: { value: 'chain' } });

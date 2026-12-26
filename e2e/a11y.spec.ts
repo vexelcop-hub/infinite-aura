@@ -21,9 +21,9 @@ async function check(page: import('@playwright/test').Page, label: string, testI
   expect(structural.map((v) => v.id)).toEqual([]);
 }
 
-test('axe: classic homepage', async ({ page }, testInfo) => {
-  await page.goto('/#/classic');
-  await check(page, 'classic', testInfo);
+test('axe: world homepage', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await check(page, 'world', testInfo);
 });
 
 test('axe: shop', async ({ page }, testInfo) => {

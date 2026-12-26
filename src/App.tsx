@@ -4,33 +4,50 @@ import { CartProvider } from './context/CartContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
-import { Home } from './pages/Home';
 import { Shop } from './pages/Shop';
 import { ProductDetail } from './pages/ProductDetail';
 import { Checkout } from './pages/Checkout';
 import { Story } from './pages/Story';
-// Three.js portal is lazy-loaded so shop/story routes stay lean.
-const PortalExperience = lazy(() =>
-  import('./portal/PortalExperience').then((m) => ({ default: m.PortalExperience })),
-);
-// Milestone 01 prototype: isolated `#/world-preview`, lazy like the portal.
+import { parseRoute, type Route } from './utils/router';
+
+// The immersive world is the homepage at /. Lazy-loaded so the
+// shop/story routes stay lean (Three.js ships only in this chunk).
 const WorldPreview = lazy(() =>
   import('./world/WorldPreview').then((m) => ({ default: m.WorldPreview })),
 );
 
-function PortalBoot() {
+function WorldBoot() {
   return (
-    <div className="portal-root" aria-label="Loading the portal">
-      <div className="portal-loader" style={{ position: 'absolute' }}>
-        <p className="portal-loader__word">INFINITE&nbsp;AURA<sup>®</sup></p>
-        <div className="portal-loader__bar" aria-hidden="true"><span /></div>
-        <p className="portal-loader__sub">Opening the threshold</p>
-      </div>
+    <div
+      aria-label="Loading the world"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: '#EAE8E1',
+        color: '#252525',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+      }}
+    >
+      <p style={{ margin: 0, fontWeight: 700, letterSpacing: '0.18em' }}>
+        INFINITE&nbsp;AURA<sup>®</sup>
+      </p>
+      <p
+        style={{
+          margin: 0,
+          fontSize: 12,
+          letterSpacing: '0.22em',
+          textTransform: 'uppercase',
+        }}
+      >
+        Opening the threshold
+      </p>
     </div>
   );
 }
-import { parseRoute, type Route } from './utils/router';
-import './portal/portal.css';
 
 function routeKey(route: Route): string {
   switch (route.name) {
@@ -59,21 +76,21 @@ function Shell() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [routeKey(route)]);
 
-  const isPortal = route.name === 'home' || route.name === 'world-preview';
+  const isWorld = route.name === 'home';
 
   return (
     <>
-      {!isPortal && (
+      {!isWorld && (
         <a className="skip-link" href="#main">
           Skip to content
         </a>
       )}
-      {!isPortal && <Header route={route} />}
-      {isPortal ? (
-        /* Portal renders outside any transformed wrapper so its fixed
+      {!isWorld && <Header route={route} />}
+      {isWorld ? (
+        /* The world renders outside any transformed wrapper so its fixed
            WebGL canvas always tracks the viewport. */
-        <Suspense fallback={<PortalBoot />}>
-          {route.name === 'world-preview' ? <WorldPreview /> : <PortalExperience />}
+        <Suspense fallback={<WorldBoot />}>
+          <WorldPreview />
         </Suspense>
       ) : (
         <div id="main">
@@ -85,7 +102,6 @@ function Shell() {
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
             >
-              {route.name === 'classic' && <Home />}
               {route.name === 'shop' && (
                 <Shop collection={route.collection} category={route.category} search={route.search} />
               )}
@@ -96,7 +112,7 @@ function Shell() {
           </AnimatePresence>
         </div>
       )}
-      {!isPortal && <Footer />}
+      {!isWorld && <Footer />}
       <CartDrawer />
     </>
   );

@@ -27,17 +27,9 @@ export function Header({ route }: { route: Route }) {
   }, [route]);
 
   const goCollections = () => {
-    if (route.name === 'classic') {
-      document.getElementById('collections')?.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      // The portal is home now; the classic editorial homepage (with the
-      // collections section) lives at #/classic.
-      navigate('/classic');
-      setTimeout(
-        () => document.getElementById('collections')?.scrollIntoView({ behavior: 'smooth' }),
-        450,
-      );
-    }
+    // The collections showcase lives on the shop page now that the
+    // immersive world is the homepage.
+    navigate('/shop');
   };
 
   const submitSearch = (e: React.FormEvent) => {

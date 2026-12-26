@@ -32,21 +32,19 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('portal homepage loads its WebGL canvas without JS errors', async ({ page }) => {
+test('world homepage loads its WebGL canvas without JS errors', async ({ page }) => {
   const errors = watchConsole(page);
   await page.goto('/');
-  await expect(page.locator('.portal-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('heading', { name: 'Infinite Aura' })).toBeVisible();
+  await expect(page.locator('.world-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'INFINITE AURA home' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test('classic homepage → shop → category filter', async ({ page }, testInfo) => {
+test('world homepage → shop → category filter', async ({ page }, testInfo) => {
   const errors = watchConsole(page);
-  await page.goto('/#/classic');
-  await expect(
-    page.getByText('Discover your aura. Define your presence.', { exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: /Shop the Drop/ }).click();
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'INFINITE AURA home' })).toBeVisible();
+  await page.locator('.world-nav').getByRole('button', { name: 'Shop', exact: true }).click();
   await expect(page).toHaveURL(/#\/shop$/);
   // At ≤920px the filter sidebar is hidden (styles.css) and the category
   // chip row replaces it — drive whichever control the viewport shows.

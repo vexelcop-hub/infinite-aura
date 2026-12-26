@@ -11,10 +11,9 @@ import { expect, test } from '@playwright/test';
 // CI cleanup: the retired immersive world's captures are gone — the old
 // portal root frame and the M30/M31 photographed-valley journey (7 camera
 // positions × 5 projects) are no longer rendered or stored. What remains
-// protects commerce routes (below) and the new Impossible Portal
-// (`#/world-preview`, desktop + mobile only).
+// protects commerce routes (below) and the Impossible Portal world
+// (the root `/` homepage, desktop + mobile only).
 const ROUTES: { name: string; path: string }[] = [
-  { name: 'classic', path: '/#/classic' },
   { name: 'shop', path: '/#/shop' },
   { name: 'product', path: '/#/product/eclipse-oversized-tee' },
   { name: 'story', path: '/#/story' },
@@ -32,7 +31,7 @@ for (const route of ROUTES) {
   });
 }
 
-// Milestone 01 "The Impossible Portal": isolated `#/world-preview` capture
+// "The Impossible Portal": root-`/` capture
 // series at the brief's recognition-success scroll fractions —
 // initial mysterious framing (0.0), architectural reveal, platform
 // approach, crossing dark opening, first-world-almost-revealed.
@@ -52,9 +51,9 @@ async function captureJourney(
 ) {
   test.skip(
     !['desktop-1440x900', 'mobile-390x844'].includes(testInfo.project.name),
-    'world-preview WebGL journey: desktop + mobile viewports only',
+    'world WebGL journey: desktop + mobile viewports only',
   );
-  await page.goto('/#/world-preview');
+  await page.goto('/');
   // Explicit real-WebGL gate (M04 fast capture pipeline): without a
   // functioning WebGL context no screenshots are taken at all — a
   // fallback render must fail here loudly, never pass as 3D evidence.
@@ -62,7 +61,7 @@ async function captureJourney(
     const c = document.createElement('canvas');
     return !!(c.getContext('webgl2') || c.getContext('webgl'));
   });
-  expect(hasWebGL, 'real WebGL context required for world-preview captures (SwiftShader/ANGLE)').toBe(true);
+  expect(hasWebGL, 'real WebGL context required for world captures (SwiftShader/ANGLE)').toBe(true);
   // Real WebGL readiness — a fallback render must fail here, never pass.
   await expect(page.locator('.world-canvas canvas').first()).toBeVisible({ timeout: 30_000 });
   // Lazy HDR/GLB assets stream in after first frames; bounded drain wait.
@@ -118,7 +117,7 @@ async function captureJourney(
 // M11 split: desktop SwiftShader readback costs ~2 min/frame worst
 // case, so the eleven frames cannot share one test timeout — opening
 // and landscape sets run as separate tests with separate budgets.
-test('screenshot: world-preview portal journey views', async ({ page }, testInfo) => {
+test('screenshot: world portal journey views', async ({ page }, testInfo) => {
   await captureJourney(page, testInfo, [
     { name: '01-initial-mysterious', desktop: 0.0, mobile: 0.0 },
     { name: '02-architectural-reveal', desktop: 0.047, mobile: 0.034 },
@@ -128,7 +127,7 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
   ]);
 });
 
-test('screenshot: world-preview landscape journey views', async ({ page }, testInfo) => {
+test('screenshot: world landscape journey views', async ({ page }, testInfo) => {
   await captureJourney(page, testInfo, [
     { name: '06-valley-reveal', desktop: 0.24, mobile: 0.24 },
     { name: '07-forest-canopy', desktop: 0.41, mobile: 0.41 },

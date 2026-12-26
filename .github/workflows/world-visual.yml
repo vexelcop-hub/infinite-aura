@@ -1,7 +1,7 @@
 name: World Visual Capture
 
-# Fast, dedicated screenshot pipeline for the Impossible Portal opening
-# (#/world-preview). Runs ONLY the five-stage WebGL journey test on
+# Fast, dedicated screenshot pipeline for the Impossible Portal world
+# (the root `/` homepage). Runs ONLY the WebGL journey tests on
 # desktop + mobile — NOT the full 85-test browser suite (quality.yml).
 #
 # Trigger manually: Actions -> "World Visual Capture" -> Run workflow.
@@ -15,6 +15,8 @@ on:
   push:
     paths:
       - 'src/world/**'
+      - 'src/App.tsx'
+      - 'src/utils/router.ts'
       - 'e2e/visual.spec.ts'
       - 'playwright.world-visual.config.ts'
       - '.github/workflows/world-visual.yml'
@@ -56,12 +58,12 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npx playwright install --with-deps chromium
-      # ONLY the world-preview journey (desktop + mobile projects in
+      # ONLY the world journey (desktop + mobile projects in
       # playwright.world-visual.config.ts). The test asserts a real
       # WebGL context + canvas before any screenshot — fallback renders
       # fail closed and produce no evidence.
       - name: Capture Impossible Portal journey (WebGL required)
-        run: npx playwright test -c playwright.world-visual.config.ts --grep world-preview
+        run: npx playwright test -c playwright.world-visual.config.ts --grep 'journey views'
       - if: always()
         uses: actions/upload-artifact@v4
         with:

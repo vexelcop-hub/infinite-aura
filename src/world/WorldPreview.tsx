@@ -13,18 +13,15 @@ gsap.registerPlugin(ScrollTrigger);
 
 /**
  * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER +
- * THE HEIGHTS + THE DESTINATION — isolated preview route
- * (`#/world-preview`). Six chapters on one continuous scroll: the
+ * THE HEIGHTS + THE DESTINATION — the homepage at `/`.
+ * Six chapters on one continuous scroll: the
  * opening (u ≤ OPENING_END_U), The Valley (M06, to VALLEY_END_U),
  * The Forest (M07, to FOREST_END_U), The Water (M08, to WATER_END_U),
  * The Heights (M09, to HEIGHTS_END_U) and The Destination (M10: the
  * journey resolves on the stone terrace into the real INFINITE AURA
  * fashion editorial — catalog, cart and checkout unchanged).
- * The shipped home portal
- * and all
- * commerce routes are untouched; this route is never promoted to home
- * without visual approval. Reduced-motion and no-WebGL visitors get a
- * composed static fallback with working shop navigation.
+ * Commerce routes are untouched. Reduced-motion and no-WebGL visitors
+ * get a composed static fallback with working shop navigation.
  */
 
 function hasWebGL() {
@@ -47,6 +44,7 @@ function stage(u: number, a: number, b: number, c: number, d: number) {
 function WorldFallback({ reason }: { reason: 'motion' | 'webgl' }) {
   return (
     <div className="world-fallback">
+      <h1 className="sr-only">INFINITE AURA — An Endless Approach</h1>
       <p className="world-fallback__brand">
         INFINITE&nbsp;AURA<sup>®</sup>
       </p>
@@ -59,9 +57,6 @@ function WorldFallback({ reason }: { reason: 'motion' | 'webgl' }) {
       <div className="world-fallback__actions">
         <button type="button" className="btn btn--dark" onClick={() => navigate('/shop')}>
           Shop the collection <ArrowRight size={16} />
-        </button>
-        <button type="button" className="btn btn--ghost" onClick={() => navigate('/classic')}>
-          Classic home
         </button>
       </div>
       <DestinationEditorial variant="fallback" />
@@ -260,6 +255,7 @@ export function WorldPreview() {
   return (
     <div className="world-root" ref={rootRef}>
       <div className="world-canvas" ref={canvasRef} aria-hidden="true" />
+      <h1 className="sr-only">INFINITE AURA — An Endless Approach</h1>
       <a className="skip-link" href="#/shop">
         Skip to shop
       </a>
@@ -268,7 +264,7 @@ export function WorldPreview() {
         <button
           type="button"
           className="world-brand"
-          onClick={() => navigate('/classic')}
+          onClick={() => navigate('/')}
           aria-label="INFINITE AURA home"
         >
           INFINITE&nbsp;AURA<sup>®</sup>
