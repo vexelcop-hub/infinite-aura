@@ -178,7 +178,7 @@ export function WorldPreview() {
       set(waterEndRef, waterEnd, 12 * (1 - waterEnd));
       if (waterEndRef.current) waterEndRef.current.style.pointerEvents = waterEnd > 0.5 ? 'auto' : 'none';
       // Heights chapter beat + high-pass finale (M09).
-      const hu = (u - WATER_END_U) / (1 - WATER_END_U);
+      const hu = (u - WATER_END_U) / (HEIGHTS_END_U - WATER_END_U);
       const summit = stage(hu, 0.3, 0.44, 0.62, 0.76);
       set(summitBeatRef, summit, 16 * (1 - summit));
       const heightsEnd = stage(hu, 0.84, 0.92, 1.01, 1.02);

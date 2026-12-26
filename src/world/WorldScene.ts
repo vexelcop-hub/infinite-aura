@@ -133,7 +133,7 @@ export class WorldScene {
 
     // M02: 47° desktop (was a flat 40° telephoto) — nearer, lower opening
     // camera needs the wider perspective to loom rather than present.
-    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 47, 1, 0.3, 2000);
+    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 60 : 47, 1, 0.3, 2000);
     this.keys = buildCameraKeys(this.isMobile);
     this.valleyKeys = buildValleyCameraKeys(this.isMobile);
     this.forestKeys = buildForestCameraKeys(this.isMobile);
@@ -297,8 +297,16 @@ export class WorldScene {
           `#include <color_fragment>
           {
             float steepM11 = 1.0 - clamp(vWorldNormalM11.y, 0.0, 1.0);
-            float fM11 = smoothstep(0.3, 0.62, steepM11);
-            diffuseColor.rgb *= mix(1.0, 0.55, fM11);
+            float fM11 = smoothstep(0.22, 0.55, steepM11);
+            diffuseColor.rgb *= mix(1.0, 0.42, fM11);
+          }`,
+        ).replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          {
+            float steepN11 = 1.0 - clamp(vWorldNormalM11.y, 0.0, 1.0);
+            float fN11 = smoothstep(0.22, 0.55, steepN11);
+            normal = normalize(mix(normal, nonPerturbedNormal, fN11 * 0.85));
           }`,
         );
     };
@@ -396,7 +404,7 @@ export class WorldScene {
               return;
             }
             t.wrapS = t.wrapT = THREE.RepeatWrapping;
-            t.repeat.set(210, 210);
+            t.repeat.set(120, 120);
             t.anisotropy = this.maxAnisotropy;
             if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             resolve(t);
@@ -411,18 +419,18 @@ export class WorldScene {
         this.groundTex = { color, normal, roughness };
         if (this.stripMat) {
           const c2 = color.clone();
-          c2.repeat.set(198, 205);
+          c2.repeat.set(118, 124);
           c2.needsUpdate = true;
           this.stripMat.map = c2;
           if (normal) {
             const n2 = normal.clone();
-            n2.repeat.set(198, 205);
+            n2.repeat.set(118, 124);
             n2.needsUpdate = true;
             this.stripMat.normalMap = n2;
           }
           if (roughness) {
             const r2 = roughness.clone();
-            r2.repeat.set(198, 205);
+            r2.repeat.set(118, 124);
             r2.needsUpdate = true;
             this.stripMat.roughnessMap = r2;
           }
@@ -496,9 +504,9 @@ export class WorldScene {
     const positions: number[] = [];
     const colors: number[] = [];
     const indices: number[] = [];
-    const cShallow = new THREE.Color('#7d9b84');
-    const cMid = new THREE.Color('#33564e');
-    const cDeep = new THREE.Color('#1d3d3a');
+    const cShallow = new THREE.Color('#6d9a7d');
+    const cMid = new THREE.Color('#2a5249');
+    const cDeep = new THREE.Color('#183b36');
     const c = new THREE.Color();
     for (let iz = 0; iz <= SEG_Z; iz++) {
       const z = Z0 + ((Z1 - Z0) * iz) / SEG_Z;
@@ -517,7 +525,7 @@ export class WorldScene {
       for (let ix = 0; ix < SEG_X; ix++) {
         const a = iz * (SEG_X + 1) + ix;
         const b = (iz + 1) * (SEG_X + 1) + ix;
-        indices.push(a, b, a + 1, b, b + 1, a + 1);
+        indices.push(a, a + 1, b, b, a + 1, b + 1);
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -527,11 +535,9 @@ export class WorldScene {
     geo.computeVertexNormals();
     const mat = new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      roughness: 0.13,
+      roughness: 0.1,
       metalness: 0,
-      envMapIntensity: 1.25,
-      transparent: true,
-      opacity: 0.96,
+      envMapIntensity: 1.5,
     });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.waterTime;
@@ -569,7 +575,7 @@ export class WorldScene {
             + vec2(0.19, -0.13) * (0.018 * g3)
             + vec2(0.85, 0.62) * (0.004 * g4);
           vec3 nW = inverseTransformDirection(normal, viewMatrix);
-          nW = normalize(nW + vec3(-grad.x, 0.0, -grad.y) * 26.0);
+          nW = normalize(nW + vec3(-grad.x, 0.0, -grad.y) * 34.0);
           normal = transformDirection(nW, viewMatrix);
         }`,
       );
@@ -641,18 +647,18 @@ export class WorldScene {
     if (this.groundTex) {
       const { color, normal, roughness } = this.groundTex;
       const c2 = color.clone();
-      c2.repeat.set(198, 205);
+      c2.repeat.set(118, 124);
       c2.needsUpdate = true;
       mat.map = c2;
       if (normal) {
         const n2 = normal.clone();
-        n2.repeat.set(198, 205);
+        n2.repeat.set(118, 124);
         n2.needsUpdate = true;
         mat.normalMap = n2;
       }
       if (roughness) {
         const r2 = roughness.clone();
-        r2.repeat.set(198, 205);
+        r2.repeat.set(118, 124);
         r2.needsUpdate = true;
         mat.roughnessMap = r2;
       }
@@ -787,14 +793,14 @@ export class WorldScene {
    */
   private buildDestinationTerrace() {
     const deckMat = new THREE.MeshStandardMaterial({
-      color: '#a89f8d',
-      roughness: 0.88,
+      color: '#b3a98f',
+      roughness: 0.85,
       metalness: 0,
-      envMapIntensity: 0.28,
+      envMapIntensity: 0.3,
     });
     const wallMat = new THREE.MeshStandardMaterial({
-      color: '#968c7a',
-      roughness: 0.94,
+      color: '#8a7d68',
+      roughness: 0.92,
       metalness: 0,
       envMapIntensity: 0.24,
     });
@@ -821,7 +827,14 @@ export class WorldScene {
       group.add(m);
       return m;
     };
-    // Elliptical stone platform the trail arrives upon.
+    // Elliptical stone platform the trail arrives upon, on a broad
+    // lower step so the terrace edge reads as deliberate construction.
+    const stepRing = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.03, 1.5, 56), wallMat);
+    stepRing.scale.set(152, 1, 114);
+    stepRing.position.set(CX, baseY - 0.55, CZ);
+    stepRing.castShadow = true;
+    stepRing.receiveShadow = true;
+    group.add(stepRing);
     const platform = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.05, 3.2, 56), deckMat);
     platform.scale.set(138, 1, 100);
     platform.position.set(CX, baseY + 0.1, CZ);
@@ -830,12 +843,12 @@ export class WorldScene {
     group.add(platform);
     const deckY = baseY + 1.7;
     // The runway plinth: a long, low stage aligned with the arrival.
-    addBox(9, 1.1, 58, CX, deckY + 0.55, CZ - 18, wallMat, 0.05);
+    addBox(12, 1.1, 74, CX, deckY + 0.55, CZ - 18, wallMat, 0.05);
     // Threshold slab pair where the trail enters the shelf.
     for (const sx of [-1, 1]) {
       const x = CX + sx * 34;
       const z = CZ + 104;
-      addBox(4.5, 19, 9, x, terrainHeightAt(x, z) + 8.4, z, wallMat, sx * 0.1);
+      addBox(4.5, 22, 9, x, terrainHeightAt(x, z) + 9.4, z, wallMat, sx * 0.1);
     }
     // Colonnade arc of tall fins framing the northern vista (gap at south).
     const FIN_COUNT = 12;
@@ -846,7 +859,7 @@ export class WorldScene {
       const x = CX + 118 * Math.sin(a);
       const z = CZ - 118 * Math.cos(a);
       const gy = terrainHeightAt(x, z);
-      addBox(3.2, 25, 5.5, x, gy + 11.4, z, wallMat, -a);
+      addBox(4.6, 30, 7, x, gy + 13.4, z, wallMat, -a);
     }
     // Low stone seating along the inner east/west arc.
     for (const sx of [-1, 1]) {
@@ -1064,7 +1077,7 @@ export class WorldScene {
             // M02/M05: larger feature scale — first real frames showed
             // the 0.07 repeat still striating at glancing angles
             // (extrude-UV minification). 0.04 ≈ one tile per 25 m.
-            t.repeat.set(0.03, 0.03);
+            t.repeat.set(0.018, 0.018);
             t.anisotropy = this.maxAnisotropy;
             if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             resolve(t);
@@ -1090,7 +1103,7 @@ export class WorldScene {
       metalness: 0,
       // M05: softer normal response — the striations were normal-map
       // streaking at grazing angles on extrude UVs, not surface detail.
-      normalScale: new THREE.Vector2(0.22, 0.22),
+      normalScale: new THREE.Vector2(0.12, 0.12),
       clearcoat: 0.18,
       clearcoatRoughness: 0.55,
       envMapIntensity: 0.55,
@@ -1295,6 +1308,12 @@ export class WorldScene {
       { x: pathCenterX(-668) - 12, z: -668, rotY: 0.6, scale: 3.1, species: 1 },
       { x: pathCenterX(-715) - 15, z: -715, rotY: 3.1, scale: 3.0, species: 2 },
       { x: pathCenterX(-725) + 16, z: -725, rotY: 1.8, scale: 2.8, species: 1 },
+      // M12 sentinels: giants the gate→grove approach actually sees
+      // ahead on the sightline (frame 07 was a bare gully — the grove
+      // heroes all sat abeam the camera, outside its frustum).
+      { x: pathCenterX(-485) - 11, z: -485, rotY: 0.7, scale: 3.1, species: 2 },
+      { x: pathCenterX(-512) + 12, z: -512, rotY: 3.4, scale: 2.9, species: 1 },
+      { x: pathCenterX(-548) - 12, z: -548, rotY: 5.1, scale: 3.4, species: 2 },
     );
     const centers: [number, number][] = [
       [24, 48], [-26, 40], [34, 8], [-32, -6], [40, -40], [-38, -52],
@@ -1310,6 +1329,8 @@ export class WorldScene {
       // framing the high clearing (canopy silhouettes, not a grid).
       [-6, -465], [62, -475],
       [pathCenterX(-520) - 20, -520], [pathCenterX(-560) + 22, -560],
+      [pathCenterX(-490) - 16, -490], [pathCenterX(-530) + 17, -530],
+      [pathCenterX(-600) - 19, -600], [pathCenterX(-660) + 18, -660],
       [pathCenterX(-630) - 24, -630], [pathCenterX(-690) + 22, -690],
       [pathCenterX(-730) - 26, -730], [pathCenterX(-700) + 30, -700],
       // M08: island stands, far-shore masses across the water, and
@@ -1620,7 +1641,7 @@ export class WorldScene {
       rock.frustumCulled = true;
       placeObjectOnGround(
         rock,
-        { x, z, rotY: rand() * Math.PI * 2, scale, bury: 0.1 + scale * 0.07 },
+        { x, z, rotY: rand() * Math.PI * 2, scale, bury: (bigScale ? 0.3 : 0.12) + scale * (bigScale ? 0.16 : 0.07) },
         (gx, gz) => terrainHeightAt(gx, gz),
       );
       this.group.add(rock);

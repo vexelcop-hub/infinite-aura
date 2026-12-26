@@ -358,8 +358,10 @@ describe('the destination (M10)', () => {
   it('presses a calm terrace shelf sheltered by the high walls', () => {
     const centre = terrainHeightAt(140, -2620);
     expect(Math.abs(terrainHeightAt(60, -2560) - centre)).toBeLessThan(6);
-    // The amphitheatre rim and side walls rise well above the shelf.
-    expect(terrainHeightAt(140, -3010)).toBeGreaterThan(centre + 30);
+    // The amphitheatre rim and side walls rise well above the shelf
+    // (the northern axis stays the low notch the vista looks through).
+    expect(terrainHeightAt(-60, -3010)).toBeGreaterThan(centre + 30);
+    expect(terrainHeightAt(340, -3010)).toBeGreaterThan(centre + 30);
     expect(terrainHeightAt(-160, -2620)).toBeGreaterThan(centre + 60);
   });
 

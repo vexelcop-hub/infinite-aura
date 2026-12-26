@@ -215,7 +215,7 @@ export function terrainHeightAt(x: number, z: number): number {
     const ridged = Math.pow(1 - Math.abs(vnoise(x * 0.006 + 7.7, z * 0.006 - 2.2)), 1.6);
     const ridged2 = Math.pow(1 - Math.abs(vnoise(x * 0.017 - 4.4, z * 0.017 + 6.1)), 2.2);
     h += heightsT * wallMask * (ridged * 52 + ridged2 * 20);
-    h += heightsT * spur(x, z, 235, -1810, 120, 200, 24);
+    h += heightsT * spur(x, z, 262, -1830, 105, 190, 15);
     const passFactor = smooth((Math.abs(x - 140) - 70) / 170);
     h += heightsT * smooth((north - 2120) / 320) * (26 + 74 * passFactor);
     const bench = smooth((46 - pd) / 46);
@@ -289,6 +289,9 @@ export function pathCenterX(z: number): number {
     const settle = 1 - smooth((-z - 2180) / 260);
     x += 34 * Math.sin((-z - 1300) * 0.011) * heightsT * settle;
   }
+  // M12: the climb leans east toward the Sky Stair shoulder (evidence
+  // frame 09: the landmark sat 80°+ off-axis from the old centreline).
+  x += 40 * smooth((-z - 1300) / 320);
   return x;
 }
 
@@ -574,10 +577,10 @@ export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
     // Exact forest-chapter final gaze (chapter seam continuity).
     ground(66, -1150, 42),
     ground(84, -1180, 8),
-    ground(96, -1240, 10),
-    ground(110, -1310, 16),
-    ground(88, -1370, 22),
-    ground(120, -1430, 26),
+    ground(30, -1280, 10),
+    ground(-30, -1400, 14),
+    ground(-10, -1470, 18),
+    ground(20, -1540, 24),
     ground(95, -1500, 30),
     ground(105, -1580, 36),
     ground(115, -1670, 42),
@@ -631,11 +634,11 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   const look = [
     // Exact water-chapter final gaze (chapter seam continuity).
     ground(115, -1670, 42),
-    ground(150, -1900, 25),
-    ground(205, -1975, 35),
-    ground(245, -2015, 45),
-    ground(260, -2055, 55),
-    ground(235, -2175, 60),
+    ground(215, -1800, 16),
+    ground(245, -1890, 20),
+    ground(275, -2000, 24),
+    ground(295, -2075, 28),
+    ground(240, -2200, 60),
     ground(170, -2380, 55),
     ground(150, -2620, 70),
   ];

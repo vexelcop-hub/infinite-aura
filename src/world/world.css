@@ -304,7 +304,7 @@
   margin: 0;
   font-family: var(--font-head);
   font-weight: 700;
-  font-size: clamp(1.3rem, 2.2vw, 1.9rem);
+  font-size: clamp(1.5rem, 2.6vw, 2.3rem);
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: #23241f;
@@ -355,7 +355,7 @@
   right: clamp(12px, 3vw, 42px);
   bottom: 3vh;
   z-index: 18;
-  width: min(548px, 46vw);
+  width: min(716px, 60vw);
   max-height: 88vh;
   overflow-y: auto;
   padding: 26px 26px 22px;
