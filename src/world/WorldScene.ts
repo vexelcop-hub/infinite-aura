@@ -11,6 +11,7 @@ import {
   type PhotographedModelKind,
 } from '../portal/photographedValley';
 import {
+  FOREST_END_U,
   OPENING_END_U,
   PORTAL,
   SITE_H,
@@ -21,6 +22,8 @@ import {
   buildCameraKeys,
   buildForestCameraKeys,
   buildValleyCameraKeys,
+  buildWaterCameraKeys,
+  greatWaterLevelAt,
   pathCenterX,
   riverCenterX,
   riverHalfWidthAt,
@@ -31,13 +34,14 @@ import {
 } from './worldLayout';
 
 /**
- * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST — scene for
- * `#/world-preview`. Three continuous chapters on one world:
- * the porcelain portal opening, the valley (M06: lake basin, spurs,
- * headwall, forest gate) and the forest (M07: ancient grove, saddle
- * clearing, hero-tree passage, high overlook toward the future Water
- * region), built from the CC0 scanned pipeline. All heavy assets
- * stream in after the first frame; every system degrades alone.
+ * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER —
+ * scene for `#/world-preview`. Four continuous chapters on one world:
+ * the porcelain portal opening, the valley (M06), the forest (M07:
+ * ancient grove → passage → high clearing) and the great water body
+ * (M08: vast basin, islands, shoreline route, promontory overlook
+ * toward the future Heights), built from the CC0 scanned pipeline.
+ * All heavy assets stream in after the first frame; every system
+ * degrades alone.
  */
 
 function mulberry32(seed: number) {
@@ -83,7 +87,9 @@ export class WorldScene {
   private keys: CameraKeys;
   private valleyKeys: CameraKeys;
   private forestKeys: CameraKeys;
+  private waterKeys: CameraKeys;
   private sun!: THREE.DirectionalLight;
+  private waterTime = { value: 0 };
   private raf = 0;
   private disposed = false;
   private readyFired = false;
@@ -118,6 +124,7 @@ export class WorldScene {
     this.keys = buildCameraKeys(this.isMobile);
     this.valleyKeys = buildValleyCameraKeys(this.isMobile);
     this.forestKeys = buildForestCameraKeys(this.isMobile);
+    this.waterKeys = buildWaterCameraKeys(this.isMobile);
     // M06: aerial perspective now spans the whole valley (lake → headwall
     // → distant ridges) instead of the M05 opening-only band.
     this.scene.fog = new THREE.Fog(new THREE.Color('#b3c1a6'), 150, 1050);
@@ -127,6 +134,7 @@ export class WorldScene {
     this.buildFallbackSky();
     this.buildTerrain();
     this.buildRiver();
+    this.buildGreatWater();
     this.buildValleyPath();
     this.buildDistantRidges();
     this.buildForestTimber();
@@ -249,8 +257,8 @@ export class WorldScene {
   // ---------------------------------------------------------------- terrain
 
   private buildTerrain() {
-    const size = 1200;
-    const seg = this.isMobile ? 140 : 190;
+    const size = 1700;
+    const seg = this.isMobile ? 160 : 220;
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -264,7 +272,7 @@ export class WorldScene {
     const cForest = new THREE.Color('#2c3c20');
     const cSite = new THREE.Color('#b3ab9c');
     const c = new THREE.Color();
-    const CENTER_Z = -320;
+    const CENTER_Z = -560;
     for (let i = 0; i < pos.count; i++) {
       const wx = pos.getX(i);
       const wz = pos.getZ(i) + CENTER_Z;
@@ -295,6 +303,11 @@ export class WorldScene {
       // M07: deep litter shade gathers on the forest floor.
       const forestShade = smooth((-wz - 430) / 70);
       if (forestShade > 0) c.lerp(cForest, forestShade * 0.42);
+      // M08: wet band along the great-water shoreline.
+      if (wz < -720) {
+        const gl = greatWaterLevelAt(wz);
+        c.lerp(cWet, smooth((gl + 2.2 - h) / 2.2) * 0.7);
+      }
       const dSite = Math.hypot(wx, wz);
       c.lerp(cSite, smooth((34 - dSite) / 20) * 0.85);
       // Gravelled arrival walk south of the portal.
@@ -333,7 +346,7 @@ export class WorldScene {
               return;
             }
             t.wrapS = t.wrapT = THREE.RepeatWrapping;
-            t.repeat.set(150, 150);
+            t.repeat.set(210, 210);
             t.anisotropy = this.maxAnisotropy;
             if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             resolve(t);
@@ -361,7 +374,7 @@ export class WorldScene {
     const positions: number[] = [];
     const indices: number[] = [];
     let row = 0;
-    for (let z = -22; z >= -725; z -= 3) {
+    for (let z = -22; z >= -795; z -= 3) {
       const cx = riverCenterX(z);
       const wy = waterYAt(z);
       const half = riverHalfWidthAt(z);
@@ -397,6 +410,108 @@ export class WorldScene {
   }
 
   /**
+   * M08 — the great water body: a vast physical water surface (vertex
+   * swell + procedural normal perturbation injected into a
+   * MeshPhysicalMaterial — no planar reflector, so cost stays flat)
+   * with depth-graded colour (pale shore shallows → deep teal) baked
+   * from the analytic terrain. One draw call for the whole basin.
+   */
+  private buildGreatWater() {
+    const X0 = -320;
+    const X1 = 640;
+    const Z0 = -740;
+    const Z1 = -1500;
+    const SEG_X = 84;
+    const SEG_Z = 84;
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const cShallow = new THREE.Color('#7d9b84');
+    const cMid = new THREE.Color('#33564e');
+    const cDeep = new THREE.Color('#1d3d3a');
+    const c = new THREE.Color();
+    for (let iz = 0; iz <= SEG_Z; iz++) {
+      const z = Z0 + ((Z1 - Z0) * iz) / SEG_Z;
+      const level = greatWaterLevelAt(z);
+      for (let ix = 0; ix <= SEG_X; ix++) {
+        const x = X0 + ((X1 - X0) * ix) / SEG_X;
+        positions.push(x, level, z);
+        const depth = level - terrainHeightAt(x, z);
+        const t = smooth(depth / 7);
+        if (t < 0.55) c.lerpColors(cShallow, cMid, t / 0.55);
+        else c.lerpColors(cMid, cDeep, (t - 0.55) / 0.45);
+        colors.push(c.r, c.g, c.b);
+      }
+    }
+    for (let iz = 0; iz < SEG_Z; iz++) {
+      for (let ix = 0; ix < SEG_X; ix++) {
+        const a = iz * (SEG_X + 1) + ix;
+        const b = (iz + 1) * (SEG_X + 1) + ix;
+        indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.13,
+      metalness: 0,
+      envMapIntensity: 1.25,
+      transparent: true,
+      opacity: 0.96,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.waterTime;
+      shader.vertexShader =
+        'uniform float uTime;\nvarying vec3 vWorldPos;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {
+          float ph1 = dot(position.xz, vec2(0.055, 0.021)) + uTime * 0.55;
+          float ph2 = dot(position.xz, vec2(-0.038, 0.064)) + uTime * 0.42;
+          float ph3 = dot(position.xz, vec2(0.19, -0.13)) + uTime * 0.9;
+          transformed.y += sin(ph1) * 0.055 + sin(ph2) * 0.045 + sin(ph3) * 0.018;
+        }`,
+      );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+      shader.fragmentShader =
+        'uniform float uTime;\nvarying vec3 vWorldPos;\n' + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec2 wp = vWorldPos.xz;
+          float tt = uTime;
+          float g1 = cos(dot(wp, vec2(0.055, 0.021)) + tt * 0.55);
+          float g2 = cos(dot(wp, vec2(-0.038, 0.064)) + tt * 0.42);
+          float g3 = cos(dot(wp, vec2(0.19, -0.13)) + tt * 0.9);
+          float g4 = cos(dot(wp, vec2(0.85, 0.62)) + tt * 1.7);
+          vec2 grad = vec2(0.055, 0.021) * (0.055 * g1)
+            + vec2(-0.038, 0.064) * (0.045 * g2)
+            + vec2(0.19, -0.13) * (0.018 * g3)
+            + vec2(0.85, 0.62) * (0.004 * g4);
+          vec3 nW = inverseTransformDirection(normal, viewMatrix);
+          nW = normalize(nW + vec3(-grad.x, 0.0, -grad.y) * 26.0);
+          normal = transformDirection(nW, viewMatrix);
+        }`,
+      );
+    };
+    const water = new THREE.Mesh(geo, mat);
+    water.name = 'great-water';
+    water.receiveShadow = true;
+    water.frustumCulled = false;
+    this.scene.add(water);
+  }
+
+  /**
    * The valley trail: a quiet mineral-earth path on the river/lake east
    * bank, curving into the forest gate — the visual thread that ties the
    * portal exit to the valley destination (and, later, the garment
@@ -411,9 +526,9 @@ export class WorldScene {
     const cMid = new THREE.Color('#a79a7d');
     const c = new THREE.Color();
     let row = 0;
-    for (let z = -16; z >= -742; z -= 3.2) {
+    for (let z = -16; z >= -1290; z -= 3.2) {
       const cx = pathCenterX(z);
-      const half = 1.35 + 0.55 * valleyLakeBandAt(z) + 0.3 * smooth((-z - 300) / 120);
+      const half = 1.35 + 0.55 * valleyLakeBandAt(z) + 0.3 * smooth((-z - 300) / 120) + 0.45 * smooth((-z - 760) / 150);
       for (const f of fractions) {
         const x = cx + f * half;
         const y = terrainHeightAt(x, z) + 0.07 + (Math.abs(f) < 0.6 ? 0.05 : 0);
@@ -463,9 +578,9 @@ export class WorldScene {
    */
   private buildDistantRidges() {
     const layers = [
-      { z: -790, depth: 110, base: 30, amp: 30, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
-      { z: -950, depth: 130, base: 44, amp: 46, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
-      { z: -1130, depth: 160, base: 62, amp: 64, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
+      { z: -1500, depth: 110, base: 34, amp: 34, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
+      { z: -1680, depth: 130, base: 48, amp: 50, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
+      { z: -1900, depth: 160, base: 66, amp: 68, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
     ];
     const SEG = 110;
     const X0 = -680;
@@ -479,7 +594,7 @@ export class WorldScene {
         const n1 = vnoise(x * 0.0045 + layer.seed, layer.seed * 1.7);
         const n2 = vnoise(x * 0.013 - layer.seed, layer.seed * 0.3);
         let h = layer.base + layer.amp * (0.55 + 0.28 * n1 + 0.17 * n2);
-        const gateFactor = layer.gate + (1 - layer.gate) * smooth((Math.abs(x - VALLEY.forestGateX) - 30) / 110);
+        const gateFactor = layer.gate + (1 - layer.gate) * smooth((Math.abs(x - 90) - 30) / 110);
         return Math.max(6, h * gateFactor);
       };
       // Rows: south skirt, south crest, mid shoulder, north crest, north skirt.
@@ -841,6 +956,10 @@ export class WorldScene {
       [pathCenterX(-520) - 20, -520], [pathCenterX(-560) + 22, -560],
       [pathCenterX(-630) - 24, -630], [pathCenterX(-690) + 22, -690],
       [pathCenterX(-730) - 26, -730], [pathCenterX(-700) + 30, -700],
+      // M08: island stands, far-shore masses across the water, and
+      // sparse shoreline trees along the promontory route.
+      [10, -1015], [230, -1130], [150, -905], [-60, -1250], [260, -1280], [120, -1350],
+      [pathCenterX(-850) + 20, -850], [pathCenterX(-1000) - 22, -1000], [pathCenterX(-1150) + 24, -1150],
     ];
     const rise = (x: number, z: number) =>
       Math.abs(terrainHeightAt(x + 1.2, z) - terrainHeightAt(x - 1.2, z)) +
@@ -857,6 +976,7 @@ export class WorldScene {
         // near the route (ancient heroes above punctuate their edges).
         if (z > -625 && z < -568 && Math.abs(x - pathCenterX(z)) < 11) continue;
         if (z < -692 && Math.abs(x - pathCenterX(z)) < 10) continue;
+        if (z < -1175 && Math.abs(x - pathCenterX(z)) < 10) continue;
         if (rise(x, z) > 3.2) continue;
         if (anchors.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 64)) continue;
         const species: 1 | 2 = rand() < 0.5 ? 1 : 2;
@@ -940,10 +1060,14 @@ export class WorldScene {
         // Valley-floor meadows.
         gx = (rand() < 0.5 ? -1 : 1) * (7 + Math.pow(rand(), 1.3) * 52);
         gz = -35 - rand() * 355;
-      } else if (zone < 0.92) {
+      } else if (zone < 0.85) {
         // M07 forest understory along the route (shade-tinted below).
         gz = -445 - rand() * 285;
         gx = pathCenterX(gz) + (rand() + rand() - 1) * 17;
+      } else if (zone < 0.97) {
+        // M08 shoreline turf along the great-water route.
+        gz = -745 - rand() * 500;
+        gx = pathCenterX(gz) + (rand() + rand() - 1) * 15;
       } else {
         // Dry lower slopes.
         gx = (rand() < 0.5 ? -1 : 1) * (34 + rand() * 42);
@@ -952,6 +1076,7 @@ export class WorldScene {
       if (Math.hypot(gx, gz) < 24) continue;
       if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < riverHalfWidthAt(gz) + 1.2) continue;
       if (gz < -30 && Math.abs(gx - pathCenterX(gz)) < 2) continue;
+      if (gz < -730 && terrainHeightAt(gx, gz) < greatWaterLevelAt(gz) + 0.4) continue;
       if (this.slopeRise(gx, gz) > 3.4) continue;
       const scale = 1.05 + rand() * 1.15;
       const source = sources[placed % sources.length];
@@ -990,19 +1115,24 @@ export class WorldScene {
       let cz: number;
       let scaleMul = 1;
       const zone = rand();
-      if (zone < 0.35) {
+      if (zone < 0.3) {
         // Lake shores.
         cz = -170 - rand() * 110;
         cx = riverCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(cz) + 2.5 + rand() * 7);
-      } else if (zone < 0.55) {
+      } else if (zone < 0.48) {
         // Headwall meadow around the forest gate.
         cz = -300 - rand() * 120;
         cx = VALLEY.forestGateX + (rand() - 0.5) * 70;
-      } else if (zone < 0.8) {
+      } else if (zone < 0.7) {
         // M07 forest route edges — smaller, shade-dulled clusters.
         cz = -450 - rand() * 270;
         cx = pathCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (3.5 + rand() * 6);
         scaleMul = 0.72;
+      } else if (zone < 0.87) {
+        // M08 great-water shoreline clusters.
+        cz = -750 - rand() * 480;
+        cx = pathCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (3.5 + rand() * 6);
+        scaleMul = 0.85;
       } else {
         cx = (rand() < 0.5 ? -1 : 1) * (17 + Math.pow(rand(), 1.3) * 46);
         cz = 55 - rand() * 330;
@@ -1013,6 +1143,7 @@ export class WorldScene {
         if (Math.hypot(gx, gz) < 24) continue;
         if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < riverHalfWidthAt(gz) + 2) continue;
         if (gz < -30 && Math.abs(gx - pathCenterX(gz)) < 2.5) continue;
+        if (gz < -730 && terrainHeightAt(gx, gz) < greatWaterLevelAt(gz) + 0.4) continue;
         // M05: was 4.5–9× — giant magenta blooms at frame edges in the
         // captures. 2.2–3.5× reads as flowering groundcover instead
         // (M07 forest clusters scaled down further via scaleMul).
@@ -1056,6 +1187,12 @@ export class WorldScene {
       { x: pathCenterX(-648) + 8, z: -648, scale: 2.3 },
       { x: pathCenterX(-700) - 9, z: -700, scale: 2.0 },
       { x: pathCenterX(-730) + 10, z: -730, scale: 1.7 },
+      // M08: shoreline and island outcrops.
+      { x: pathCenterX(-880) - 6, z: -880, scale: 2.0 },
+      { x: pathCenterX(-1040) + 7, z: -1040, scale: 2.6 },
+      { x: pathCenterX(-1160) - 8, z: -1160, scale: 2.4 },
+      { x: 24, z: -1008, scale: 1.6 },
+      { x: 238, z: -1118, scale: 2.0 },
     ];
     for (const hp of handPlaced) {
       const rock = sources[Math.floor(rand() * sources.length)].clone();
@@ -1077,21 +1214,26 @@ export class WorldScene {
       let z: number;
       let bigScale = false;
       const zone = rand();
-      if (zone < 0.42) {
+      if (zone < 0.36) {
         // Lake shore rocks.
         z = -175 - rand() * 95;
         x = riverCenterX(z) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(z) + 1 + rand() * 5);
-      } else if (zone < 0.86 && zone >= 0.66) {
-        // M07 forest floor outcrops near the route.
-        z = -450 - rand() * 270;
-        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (4 + rand() * 10);
-        bigScale = true;
-      } else if (zone < 0.66) {
+      } else if (zone < 0.56) {
         // Spur bases and the gate — larger outcrop scale.
         const spots: [number, number][] = [[38, -300], [-36, -332], [17, -392], [53, -418], [-30, -160], [34, -240]];
         const sp = spots[Math.floor(rand() * spots.length)];
         x = sp[0] + (rand() - 0.5) * 16;
         z = sp[1] + (rand() - 0.5) * 16;
+        bigScale = true;
+      } else if (zone < 0.72) {
+        // M07 forest floor outcrops near the route.
+        z = -450 - rand() * 270;
+        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (4 + rand() * 10);
+        bigScale = true;
+      } else if (zone < 0.88) {
+        // M08 great-water shoreline outcrops.
+        z = -750 - rand() * 480;
+        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (3 + rand() * 9);
         bigScale = true;
       } else {
         x = (rand() < 0.5 ? -1 : 1) * (15 + rand() * 55);
@@ -1099,6 +1241,7 @@ export class WorldScene {
       }
       if (Math.hypot(x, z) < 25) continue;
       if (z < -30 && Math.abs(x - pathCenterX(z)) < 2.5) continue;
+      if (z < -730 && terrainHeightAt(x, z) < greatWaterLevelAt(z) - 1.2) continue;
       if (this.slopeRise(x, z) > 5.2) continue;
       if (placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 36)) continue;
       placed.push({ x, z });
@@ -1127,10 +1270,10 @@ export class WorldScene {
   }
 
   private applyProgress(u: number) {
-    // Three chapters on one scroll with their M01–M06 absolute pacing
-    // preserved: opening (u ≤ OPENING_END_U), valley (≤ VALLEY_END_U),
-    // then the forest to the high clearing. Each chapter starts at the
-    // previous chapter's final key, so seams are invisible.
+    // Four chapters on one scroll with their M01–M07 absolute pacing
+    // preserved: opening (≤ OPENING_END_U), valley (≤ VALLEY_END_U),
+    // forest (≤ FOREST_END_U), then the great water. Each chapter
+    // starts at the previous chapter's final key — seams invisible.
     let curves: CameraKeys;
     let t: number;
     if (u <= OPENING_END_U) {
@@ -1139,9 +1282,12 @@ export class WorldScene {
     } else if (u <= VALLEY_END_U) {
       curves = this.valleyKeys;
       t = (u - OPENING_END_U) / (VALLEY_END_U - OPENING_END_U);
-    } else {
+    } else if (u <= FOREST_END_U) {
       curves = this.forestKeys;
-      t = (u - VALLEY_END_U) / (1 - VALLEY_END_U);
+      t = (u - VALLEY_END_U) / (FOREST_END_U - VALLEY_END_U);
+    } else {
+      curves = this.waterKeys;
+      t = (u - FOREST_END_U) / (1 - FOREST_END_U);
     }
     const p = curves.pos.getPointAt(clamp01(t));
     const l = curves.look.getPointAt(clamp01(t));
@@ -1168,6 +1314,7 @@ export class WorldScene {
       );
       this.camera.lookAt(l);
     }
+    this.waterTime.value = performance.now() * 0.001;
     this.renderer.render(this.scene, this.camera);
     if (!this.readyFired) {
       this.readyFired = true;

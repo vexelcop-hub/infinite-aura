@@ -4,18 +4,19 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { WorldScene } from './WorldScene';
-import { OPENING_END_U, VALLEY_END_U } from './worldLayout';
+import { FOREST_END_U, OPENING_END_U, VALLEY_END_U } from './worldLayout';
 import { navigate } from '../utils/router';
 import './world.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
 /**
- * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST — isolated preview
- * route (`#/world-preview`). Three chapters on one continuous scroll:
- * the opening (u ≤ OPENING_END_U), The Valley (M06, to VALLEY_END_U)
- * and The Forest (M07: canopy → ancient grove → passage → high
- * clearing facing the future Water region). The shipped home portal
+ * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER —
+ * isolated preview route (`#/world-preview`). Four chapters on one
+ * continuous scroll: the opening (u ≤ OPENING_END_U), The Valley
+ * (M06, to VALLEY_END_U), The Forest (M07, to FOREST_END_U) and
+ * The Water (M08: vast basin → islands → shoreline route →
+ * promontory overlook toward the future Heights). The shipped home portal
  * and all
  * commerce routes are untouched; this route is never promoted to home
  * without visual approval. Reduced-motion and no-WebGL visitors get a
@@ -77,6 +78,8 @@ export function WorldPreview() {
   const endCtaRef = useRef<HTMLDivElement>(null);
   const valleyEndRef = useRef<HTMLDivElement>(null);
   const forestEndRef = useRef<HTMLDivElement>(null);
+  const shoreBeatRef = useRef<HTMLParagraphElement>(null);
+  const waterEndRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -151,7 +154,7 @@ export function WorldPreview() {
       set(valleyEndRef, valleyEnd, 12 * (1 - valleyEnd));
       if (valleyEndRef.current) valleyEndRef.current.style.pointerEvents = valleyEnd > 0.5 ? 'auto' : 'none';
       // Forest chapter beats + high-clearing finale (M07).
-      const fu = (u - VALLEY_END_U) / (1 - VALLEY_END_U);
+      const fu = (u - VALLEY_END_U) / (FOREST_END_U - VALLEY_END_U);
       const grove = stage(fu, 0.16, 0.28, 0.5, 0.66);
       set(groveBeatRef, grove, 16 * (1 - grove));
       const ancient = stage(fu, 0.48, 0.6, 0.74, 0.86);
@@ -159,6 +162,13 @@ export function WorldPreview() {
       const forestEnd = stage(fu, 0.84, 0.92, 1.01, 1.02);
       set(forestEndRef, forestEnd, 12 * (1 - forestEnd));
       if (forestEndRef.current) forestEndRef.current.style.pointerEvents = forestEnd > 0.5 ? 'auto' : 'none';
+      // Water chapter beat + promontory finale (M08).
+      const wu = (u - FOREST_END_U) / (1 - FOREST_END_U);
+      const shore = stage(wu, 0.18, 0.3, 0.52, 0.68);
+      set(shoreBeatRef, shore, 16 * (1 - shore));
+      const waterEnd = stage(wu, 0.84, 0.92, 1.01, 1.02);
+      set(waterEndRef, waterEnd, 12 * (1 - waterEnd));
+      if (waterEndRef.current) waterEndRef.current.style.pointerEvents = waterEnd > 0.5 ? 'auto' : 'none';
       if (hintRef.current) {
         const h = 1 - Math.min(1, Math.max(0, (u - 0.015) / 0.05));
         hintRef.current.style.opacity = String(h);
@@ -282,6 +292,9 @@ export function WorldPreview() {
       <p className="world-beat world-beat--ancient" ref={ancientBeatRef}>
         Where the old trees <span className="serif">stand.</span>
       </p>
+      <p className="world-beat world-beat--shore" ref={shoreBeatRef}>
+        Where the world <span className="serif">opens wide.</span>
+      </p>
 
       <div className="world-end" ref={endCtaRef}>
         <p className="world-end__line">
@@ -295,6 +308,15 @@ export function WorldPreview() {
       <div className="world-end world-end--valley" ref={valleyEndRef}>
         <p className="world-end__line">
           Beyond the threshold, <span className="serif">your aura.</span>
+        </p>
+        <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
+          Explore the collection <ArrowUpRight size={16} />
+        </button>
+      </div>
+
+      <div className="world-end world-end--water" ref={waterEndRef}>
+        <p className="world-end__line">
+          Beyond the water, <span className="serif">the heights rise.</span>
         </p>
         <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
           Explore the collection <ArrowUpRight size={16} />

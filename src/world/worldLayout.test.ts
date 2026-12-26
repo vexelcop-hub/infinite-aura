@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  FOREST_END_U,
   OPENING_END_U,
   PORTAL,
   SITE_H,
@@ -10,13 +11,16 @@ import {
   buildCameraKeys,
   buildForestCameraKeys,
   buildValleyCameraKeys,
+  buildWaterCameraKeys,
   forestRouteYAt,
+  greatWaterLevelAt,
   pathCenterX,
   portalLocalToWorld,
   riverCenterX,
   riverHalfWidthAt,
   terrainHeightAt,
   valleyLakeBandAt,
+  waterRouteYAt,
   waterYAt,
 } from './worldLayout';
 
@@ -140,8 +144,8 @@ describe('the valley (M06)', () => {
       // Ends at the forest threshold, gazing through the gate notch.
       expect(valley.pos.getPointAt(1).z).toBeLessThan(-400);
       expect(valley.look.getPointAt(1).z).toBeLessThan(-550);
-      expect(OPENING_END_U).toBeGreaterThan(0.3);
-      expect(OPENING_END_U).toBeLessThan(0.4);
+      expect(OPENING_END_U).toBeGreaterThan(0.2);
+      expect(OPENING_END_U).toBeLessThan(0.3);
       expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U + 0.25);
       expect(VALLEY_END_U).toBeLessThan(0.8);
       // Dense check: always above terrain, always facing generally north.
@@ -201,6 +205,68 @@ describe('the forest (M07)', () => {
         const u = sIdx / 200;
         const p = forest.pos.getPointAt(u);
         const l = forest.look.getPointAt(u);
+        expect(l.z - p.z).toBeLessThan(0);
+        expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
+        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+      }
+    },
+  );
+});
+
+describe('the water (M08)', () => {
+  it('keeps chapter fractions ordered', () => {
+    expect(OPENING_END_U).toBeGreaterThan(0);
+    expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U);
+    expect(FOREST_END_U).toBeGreaterThan(VALLEY_END_U);
+    expect(FOREST_END_U).toBeLessThan(1);
+  });
+
+  it('benches the shoreline route above the great water', () => {
+    for (const z of [-800, -950, -1100, -1250]) {
+      const x = pathCenterX(z);
+      expect(Math.abs(terrainHeightAt(x, z) - waterRouteYAt(z))).toBeLessThan(2.5);
+      expect(terrainHeightAt(x, z)).toBeGreaterThan(greatWaterLevelAt(z) + 1);
+    }
+  });
+
+  it('floods a deep basin with islands above the surface', () => {
+    expect(terrainHeightAt(190, -1080)).toBeLessThan(greatWaterLevelAt(-1080) - 4);
+    for (const [x, z] of [[10, -1020], [230, -1130], [150, -905]] as const) {
+      expect(terrainHeightAt(x, z)).toBeGreaterThan(greatWaterLevelAt(z) + 3);
+    }
+  });
+
+  it('keeps the shoreline trail continuous to the promontory', () => {
+    let prev = pathCenterX(-740);
+    for (let z = -750; z >= -1280; z -= 10) {
+      const x = pathCenterX(z);
+      expect(Math.abs(x - prev)).toBeLessThan(6);
+      prev = x;
+    }
+  });
+
+  it.each([false, true])(
+    'mobile=%s: water camera continues the forest seamlessly to the overlook',
+    (isMobile) => {
+      const forest = buildForestCameraKeys(isMobile);
+      const water = buildWaterCameraKeys(isMobile);
+      const fPos = forest.pos.getPointAt(1);
+      const wPos = water.pos.getPointAt(0);
+      expect(wPos.x).toBeCloseTo(fPos.x, 6);
+      expect(wPos.y).toBeCloseTo(fPos.y, 6);
+      expect(wPos.z).toBeCloseTo(fPos.z, 6);
+      const fLook = forest.look.getPointAt(1);
+      const wLook = water.look.getPointAt(0);
+      expect(wLook.x).toBeCloseTo(fLook.x, 6);
+      expect(wLook.y).toBeCloseTo(fLook.y, 6);
+      expect(wLook.z).toBeCloseTo(fLook.z, 6);
+      // Ends on the promontory, gazing north across the water.
+      expect(water.pos.getPointAt(1).z).toBeLessThan(-1200);
+      expect(water.look.getPointAt(1).z).toBeLessThan(-1600);
+      for (let sIdx = 0; sIdx <= 200; sIdx++) {
+        const u = sIdx / 200;
+        const p = water.pos.getPointAt(u);
+        const l = water.look.getPointAt(u);
         expect(l.z - p.z).toBeLessThan(0);
         expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
         expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);

@@ -20,18 +20,19 @@ import * as THREE from 'three';
  * (+z → −z), threads the portal passage, continues up the valley (the
  * river widens into a lake basin between rocky spurs, the floor climbs
  * terraces beneath a high headwall) through the forested gate-notch,
- * and ends the M07 Forest chapter in a high clearing whose gaze opens
- * toward the future Water region (a distant notch between ridges).
+ * and ends the M07 Forest chapter in a high clearing facing the great
+ * water body of M08 — a vast basin with islands and far shores, whose
+ * eastern promontory route ends gazing toward the future Heights.
  */
 
-/** Scroll fraction at which the opening chapter ends and The Valley begins.
- *  Chapter scroll budgets (desktop): opening 640vh, valley 640vh,
- *  forest 560vh of an 1840vh spacer → 0.348 / 0.696 (mobile mirrors
- *  the same fractions at 2180vh). Opening/valley pacing in absolute
- *  scroll distance is therefore unchanged from M01–M06. */
-export const OPENING_END_U = 0.348;
-/** Scroll fraction at which The Valley ends and The Forest begins. */
-export const VALLEY_END_U = 0.696;
+/** Scroll fractions at which chapters end/begin: opening → valley →
+ *  forest → water. Chapter budgets (desktop): opening 640vh, valley
+ *  640vh, forest 560vh, water 620vh of a 2460vh spacer (mobile mirrors
+ *  the fractions at 2910vh). Prior chapters keep their M01–M07 absolute
+ *  scroll pacing; only the fractions renormalize. */
+export const OPENING_END_U = 0.26;
+export const VALLEY_END_U = 0.52;
+export const FOREST_END_U = 0.748;
 
 export const SITE_H = -0.7;
 
@@ -174,12 +175,35 @@ export function terrainHeightAt(x: number, z: number): number {
     const bench = smooth((7 - pd) / 7);
     h = lerp(h, forestRouteYAt(z), bench * forestT * 0.85);
   }
+  // M08 great-water basin: beyond the forest clearing the land falls
+  // away east/north into a vast lake body (centre ≈ (190,-1080)) with
+  // wobbled elliptical shores, three rocky islands, and the shoreline
+  // route benched along its eastern shelf/promontory.
+  const waterT = smooth((north - 725) / 60);
+  if (waterT > 0) {
+    const dx = (x - 190) / 280;
+    const dz = (z + 1080) / 350;
+    const dn = Math.sqrt(dx * dx + dz * dz);
+    const wobble = vnoise(x * 0.008 + 3.1, z * 0.008 - 7.7) * 0.16;
+    const basin = 1 - smooth((dn - 0.52 + wobble) / 0.4);
+    if (basin > 0) {
+      const depth = 2 + 7.5 * clamp01(1 - (dx * dx + dz * dz));
+      const floor = greatWaterLevelAt(z) - depth + vnoise(x * 0.02 + 1.3, z * 0.02 - 2.9) * 0.8;
+      h = lerp(h, floor, basin * 0.97 * waterT);
+    }
+    h += spur(x, z, 10, -1020, 34, 50, 9);
+    h += spur(x, z, 230, -1130, 48, 70, 17);
+    h += spur(x, z, 150, -905, 26, 36, 13);
+    const pd = Math.abs(x - pathCenterX(z));
+    const bench = smooth((17 - pd) / 17);
+    h = lerp(h, waterRouteYAt(z), bench * waterT * 0.93);
+  }
   // Architectural site: perfectly flat disc, blended out by r ≈ 68 m.
   const dSite = Math.hypot(x, z);
   h = lerp(SITE_H, h, smooth((dSite - 26) / 42));
   // River/lake channel: carved down from the smooth water level so the
   // bed sits below it and the banks rise above it (only beyond the portal).
-  if (z < -14) {
+  if (z < -14 && z > -805) {
     const level = waterLevelAt(z);
     const dd = Math.abs(x - riverCenterX(z));
     const halfW = riverHalfWidthAt(z);
@@ -214,7 +238,28 @@ export function pathCenterX(z: number): number {
     const bend = -16 * Math.sin(t * 0.0075) + 26 * smooth((t - 210) / 120);
     x = lerp(x, VALLEY.forestGateX + bend, forestT);
   }
+  // M08: the trail leaves the clearing eastward, following the
+  // great-water shoreline shelf to the promontory overlook.
+  const waterT = smooth((-z - 770) / 220);
+  if (waterT > 0) x += 62 * waterT;
   return x;
+}
+
+/** Level of the great water body: meets the forest stream at z≈−760, easing down-basin. */
+export function greatWaterLevelAt(z: number): number {
+  return waterLevelAt(-760) - smooth((-z - 760) / 420) * 3.2;
+}
+
+/** Bench elevation of the shoreline route: forest clearing → shore shelf → promontory. */
+export function waterRouteYAt(z: number): number {
+  const north = -z;
+  return (
+    3.2 -
+    4.5 * smooth((north - 740) / 120) +
+    2.5 * smooth((north - 920) / 120) +
+    9 * smooth((north - 1060) / 130) -
+    2 * smooth((north - 1200) / 120)
+  );
 }
 
 /** Bench elevation of the forest route: gate → grove swale → saddle → clearing. */
@@ -415,6 +460,63 @@ export function buildForestCameraKeys(isMobile: boolean): CameraKeys {
     ground(58, -1010, 34),
     ground(62, -1080, 38),
     ground(66, -1150, 42),
+  ];
+
+  return {
+    pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'),
+    look: new THREE.CatmullRomCurve3(look, false, 'centripetal'),
+  };
+}
+
+/**
+ * M08 — The Water chapter. Continues seamlessly from the forest
+ * chapter's final key (the high clearing): emergence as the canopy
+ * opens over the basin, first reveal of the great water, a shoreline
+ * journey along the eastern shelf with island landmarks, an intimate
+ * low pass at the coves, then a climb to the promontory overlook —
+ * ending facing north-east across the water toward the far-shore
+ * headland and the future Heights direction.
+ */
+export function buildWaterCameraKeys(isMobile: boolean): CameraKeys {
+  const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
+  const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+
+  const pos = isMobile
+    ? [
+        route(-706, 9),
+        route(-762, 7),
+        route(-822, 6),
+        route(-886, 5.5),
+        route(-954, 6.5),
+        route(-1028, 8),
+        route(-1106, 10.5),
+        route(-1174, 9),
+        route(-1238, 8),
+      ]
+    : [
+        route(-735, 9),
+        route(-790, 7),
+        route(-850, 6),
+        route(-915, 5.5),
+        route(-985, 6.5),
+        route(-1060, 8),
+        route(-1140, 10.5),
+        route(-1210, 9),
+        route(-1275, 8),
+      ];
+
+  const look = [
+    // Exact forest-chapter final gaze (chapter seam continuity).
+    ground(66, -1150, 42),
+    ground(84, -1180, 8),
+    ground(96, -1240, 10),
+    ground(110, -1310, 16),
+    ground(88, -1370, 22),
+    ground(120, -1430, 26),
+    ground(95, -1500, 30),
+    ground(105, -1580, 36),
+    ground(115, -1670, 42),
   ];
 
   return {
