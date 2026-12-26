@@ -154,20 +154,20 @@ export function WorldPreview() {
       // Valley chapter beats in chapter-local progress (M06 envelopes
       // preserved; the chapter now spans OPENING_END_U..VALLEY_END_U).
       const vu = (u - OPENING_END_U) / (VALLEY_END_U - OPENING_END_U);
-      const valley = stage(vu, 0.14, 0.3, 0.58, 0.78);
+      const valley = stage(vu, 0.14, 0.28, 0.48, 0.62);
       set(valleyBeatRef, valley, 16 * (1 - valley));
-      const forest = stage(vu, 0.7, 0.82, 0.94, 1.02);
+      const forest = stage(vu, 0.68, 0.78, 0.88, 0.96);
       set(forestBeatRef, forest, 12 * (1 - forest));
       const valleyEnd = stage(vu, 0.85, 0.94, 1.02, 1.04);
       set(valleyEndRef, valleyEnd, 12 * (1 - valleyEnd));
       if (valleyEndRef.current) valleyEndRef.current.style.pointerEvents = valleyEnd > 0.5 ? 'auto' : 'none';
       // Forest chapter beats + high-clearing finale (M07).
       const fu = (u - VALLEY_END_U) / (FOREST_END_U - VALLEY_END_U);
-      const grove = stage(fu, 0.16, 0.28, 0.5, 0.66);
+      const grove = stage(fu, 0.14, 0.24, 0.4, 0.5);
       set(groveBeatRef, grove, 16 * (1 - grove));
-      const ancient = stage(fu, 0.48, 0.6, 0.74, 0.86);
+      const ancient = stage(fu, 0.57, 0.67, 0.79, 0.89);
       set(ancientBeatRef, ancient, 12 * (1 - ancient));
-      const forestEnd = stage(fu, 0.84, 0.92, 1.01, 1.02);
+      const forestEnd = stage(fu, 0.9, 0.96, 1.01, 1.02);
       set(forestEndRef, forestEnd, 12 * (1 - forestEnd));
       if (forestEndRef.current) forestEndRef.current.style.pointerEvents = forestEnd > 0.5 ? 'auto' : 'none';
       // Water chapter beat + promontory finale (M08).

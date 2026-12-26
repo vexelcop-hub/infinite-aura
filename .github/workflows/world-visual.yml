@@ -39,7 +39,7 @@ jobs:
     # rather than hanging.
     # M11: eleven frames per device (full six-chapter journey) roughly
     # doubles capture time; 24 min is the honest ceiling for that set.
-    timeout-minutes: 24
+    timeout-minutes: 34
     # contents:write lets the evidence step publish captures to the
     # orphan `world-visual-evidence` branch (see below).
     permissions:

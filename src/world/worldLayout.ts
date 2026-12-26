@@ -211,14 +211,14 @@ export function terrainHeightAt(x: number, z: number): number {
   if (heightsT > 0) {
     const pd = Math.abs(x - pathCenterX(z));
     h += smooth((north - 1300) / 550) * 85 * heightsT;
-    const wallMask = smooth((pd - 55) / 95);
+    const wallMask = smooth((pd - 72) / 115);
     const ridged = Math.pow(1 - Math.abs(vnoise(x * 0.006 + 7.7, z * 0.006 - 2.2)), 1.6);
     const ridged2 = Math.pow(1 - Math.abs(vnoise(x * 0.017 - 4.4, z * 0.017 + 6.1)), 2.2);
     h += heightsT * wallMask * (ridged * 52 + ridged2 * 20);
     h += heightsT * spur(x, z, 235, -1810, 120, 200, 24);
     const passFactor = smooth((Math.abs(x - 140) - 70) / 170);
     h += heightsT * smooth((north - 2120) / 320) * (26 + 74 * passFactor);
-    const bench = smooth((34 - pd) / 34);
+    const bench = smooth((46 - pd) / 46);
     h = lerp(h, heightsRouteYAt(z), bench * heightsT * 0.96);
   }
   // M10 the Destination: beyond the high pass the massif opens into a

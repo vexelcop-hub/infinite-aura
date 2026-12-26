@@ -85,6 +85,9 @@ export interface WorldSceneOptions {
   onReady?: () => void;
 }
 
+/** M11 grade: base toneMappingExposure (the crossing dip scales from it). */
+const BASE_EXPOSURE = 1.12;
+
 export class WorldScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -96,6 +99,7 @@ export class WorldScene {
   private heightsKeys: CameraKeys;
   private destinationKeys: CameraKeys;
   private stripMat: THREE.MeshStandardMaterial | null = null;
+  private portalInv = new THREE.Matrix4();
   private groundTex: { color: THREE.Texture; normal: THREE.Texture | null; roughness: THREE.Texture | null } | null = null;
   private sun!: THREE.DirectionalLight;
   private waterTime = { value: 0 };
@@ -124,7 +128,7 @@ export class WorldScene {
     // M05 grade correction (from first real frames): the M02 values
     // washed the scene to pale desert — exposure down, fog pushed back
     // and deepened, ambient fill reduced (see buildLights/terrain).
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = BASE_EXPOSURE;
     container.appendChild(this.renderer.domElement);
 
     // M02: 47° desktop (was a flat 40° telephoto) — nearer, lower opening
@@ -138,7 +142,9 @@ export class WorldScene {
     this.destinationKeys = buildDestinationCameraKeys(this.isMobile);
     // M06: aerial perspective now spans the whole valley (lake → headwall
     // → distant ridges) instead of the M05 opening-only band.
-    this.scene.fog = new THREE.Fog(new THREE.Color('#b3c1a6'), 150, 1050);
+    // M11 grade rebalance (evidence: M05 wash still present): fog starts
+    // later and ends farther so mid-ground ecology keeps its colour.
+    this.scene.fog = new THREE.Fog(new THREE.Color('#a9bda0'), 210, 1300);
     this.scene.add(this.group);
 
     this.buildLights();
@@ -168,7 +174,7 @@ export class WorldScene {
   }
 
   private buildLights() {
-    const sun = new THREE.DirectionalLight(new THREE.Color('#fff1dd'), 3.2);
+    const sun = new THREE.DirectionalLight(new THREE.Color('#fff1dd'), 3.45);
     this.sun = sun;
     sun.position.copy(WORLD_SUN_DIR).multiplyScalar(240);
     sun.castShadow = true;
@@ -187,7 +193,7 @@ export class WorldScene {
     sun.shadow.normalBias = 0.03;
     sun.target.position.set(0, 0, -20);
     this.scene.add(sun, sun.target);
-    const hemi = new THREE.HemisphereLight(new THREE.Color('#bcd3e8'), new THREE.Color('#77795f'), 0.22);
+    const hemi = new THREE.HemisphereLight(new THREE.Color('#bcd3e8'), new THREE.Color('#6f7a58'), 0.34);
     this.scene.add(hemi);
   }
 
@@ -270,6 +276,34 @@ export class WorldScene {
 
   // ---------------------------------------------------------------- terrain
 
+  /**
+   * M11: steep faces stretch the photographic ground maps into vertical
+   * streaks (evidence frames 06/09/10). Fade map influence by world
+   * slope — darkening toward the vertex-colour rock — so cliffs read
+   * as shaded rock instead of rain-streaked texture.
+   */
+  private injectSlopeFade(mat: THREE.MeshStandardMaterial) {
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec3 vWorldNormalM11;\n' +
+        shader.vertexShader.replace(
+          '#include <defaultnormal_vertex>',
+          '#include <defaultnormal_vertex>\n vWorldNormalM11 = normalize(mat3(modelMatrix) * objectNormal);',
+        );
+      shader.fragmentShader =
+        'varying vec3 vWorldNormalM11;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          {
+            float steepM11 = 1.0 - clamp(vWorldNormalM11.y, 0.0, 1.0);
+            float fM11 = smoothstep(0.3, 0.62, steepM11);
+            diffuseColor.rgb *= mix(1.0, 0.55, fM11);
+          }`,
+        );
+    };
+  }
+
   private buildTerrain() {
     const size = 1700;
     const seg = this.isMobile ? 160 : 220;
@@ -277,13 +311,13 @@ export class WorldScene {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
-    const cGrass = new THREE.Color('#4b5d35');
-    const cLush = new THREE.Color('#3a4b25');
-    const cDry = new THREE.Color('#7a7150');
-    const cEarth = new THREE.Color('#7d7260');
+    const cGrass = new THREE.Color('#57683c');
+    const cLush = new THREE.Color('#44592b');
+    const cDry = new THREE.Color('#877a56');
+    const cEarth = new THREE.Color('#8a7c64');
     const cWet = new THREE.Color('#5c5546');
-    const cRock = new THREE.Color('#8b8d84');
-    const cForest = new THREE.Color('#2c3c20');
+    const cRock = new THREE.Color('#8f8d81');
+    const cForest = new THREE.Color('#354722');
     const cSite = new THREE.Color('#b3ab9c');
     const c = new THREE.Color();
     const CENTER_Z = -560;
@@ -303,7 +337,7 @@ export class WorldScene {
       if (h > 7) c.lerp(cForest, smooth((h - 7) / 16) * (0.3 + 0.5 * n3));
       const slope =
         Math.abs(terrainHeightAt(wx + 1.5, wz) - h) + Math.abs(terrainHeightAt(wx, wz + 1.5) - h);
-      c.lerp(cRock, clamp01((slope - 0.45) * 1.5) * 0.75);
+      c.lerp(cRock, clamp01((slope - 0.3) * 1.6) * 0.85);
       if (wz < -14) {
         const rd = Math.abs(wx - riverCenterX(wz));
         c.lerp(cWet, smooth((riverHalfWidthAt(wz) + 3.2 - rd) / 5) * 0.8);
@@ -337,10 +371,12 @@ export class WorldScene {
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
+      color: new THREE.Color(1.14, 1.1, 1.0),
       roughness: 1,
       metalness: 0,
-      envMapIntensity: 0.22,
+      envMapIntensity: 0.4,
     });
+    this.injectSlopeFade(mat);
     const terrain = new THREE.Mesh(geo, mat);
     terrain.position.set(0, 0, CENTER_Z);
     terrain.receiveShadow = true;
@@ -564,11 +600,11 @@ export class WorldScene {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
-    const cScrub = new THREE.Color('#4c5a36');
-    const cDry = new THREE.Color('#6f6a4e');
-    const cRock = new THREE.Color('#83857c');
-    const cScree = new THREE.Color('#989384');
-    const cPale = new THREE.Color('#aaa79b');
+    const cScrub = new THREE.Color('#55663a');
+    const cDry = new THREE.Color('#7d7454');
+    const cRock = new THREE.Color('#8a887c');
+    const cScree = new THREE.Color('#9c9788');
+    const cPale = new THREE.Color('#aca99c');
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const wx = pos.getX(i) + CX;
@@ -595,10 +631,12 @@ export class WorldScene {
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
+      color: new THREE.Color(1.14, 1.1, 1.0),
       roughness: 1,
       metalness: 0,
-      envMapIntensity: 0.22,
+      envMapIntensity: 0.4,
     });
+    this.injectSlopeFade(mat);
     this.stripMat = mat;
     if (this.groundTex) {
       const { color, normal, roughness } = this.groundTex;
@@ -889,9 +927,9 @@ export class WorldScene {
    */
   private buildDistantRidges() {
     const layers = [
-      { z: -3250, depth: 110, base: 150, amp: 52, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
-      { z: -3550, depth: 130, base: 188, amp: 70, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
-      { z: -3900, depth: 160, base: 228, amp: 92, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
+      { z: -3250, depth: 110, base: 150, amp: 52, seed: 7, gate: 0.38, low: '#243a2b', mid: '#55664a', high: '#87967a' },
+      { z: -3550, depth: 130, base: 188, amp: 70, seed: 23, gate: 0.55, low: '#2c4232', mid: '#626f52', high: '#94a184' },
+      { z: -3900, depth: 160, base: 228, amp: 92, seed: 41, gate: 0.72, low: '#36483a', mid: '#6d7a60', high: '#9fa98e' },
     ];
     const SEG = 110;
     const X0 = -680;
@@ -1026,7 +1064,7 @@ export class WorldScene {
             // M02/M05: larger feature scale — first real frames showed
             // the 0.07 repeat still striating at glancing angles
             // (extrude-UV minification). 0.04 ≈ one tile per 25 m.
-            t.repeat.set(0.04, 0.04);
+            t.repeat.set(0.03, 0.03);
             t.anisotropy = this.maxAnisotropy;
             if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             resolve(t);
@@ -1052,8 +1090,8 @@ export class WorldScene {
       metalness: 0,
       // M05: softer normal response — the striations were normal-map
       // streaking at grazing angles on extrude UVs, not surface detail.
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      clearcoat: 0.3,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      clearcoat: 0.18,
       clearcoatRoughness: 0.55,
       envMapIntensity: 0.55,
       vertexColors: true,
@@ -1064,6 +1102,13 @@ export class WorldScene {
   private buildPortal() {
     const portal = new THREE.Group();
     portal.position.set(0, SITE_H, 0);
+    this.portalInv
+      .compose(
+        new THREE.Vector3(0, SITE_H, 0),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), PORTAL.rotY),
+        new THREE.Vector3(1, 1, 1),
+      )
+      .invert();
     portal.rotation.y = PORTAL.rotY;
     this.scene.add(portal);
 
@@ -1563,7 +1608,7 @@ export class WorldScene {
         z = 50 - rand() * 380;
       }
       if (Math.hypot(x, z) < 25) continue;
-      if (z < -30 && Math.abs(x - pathCenterX(z)) < 2.5) continue;
+      if (z < -30 && Math.abs(x - pathCenterX(z)) < 5.5) continue;
       if (z < -730 && terrainHeightAt(x, z) < greatWaterLevelAt(z) - 1.2) continue;
       if (this.slopeRise(x, z) > 5.2) continue;
       if (placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 36)) continue;
@@ -1593,10 +1638,8 @@ export class WorldScene {
   }
 
   private applyProgress(u: number) {
-    // Five chapters on one scroll with their M01–M08 absolute pacing
-    // preserved: opening (≤ OPENING_END_U), valley (≤ VALLEY_END_U),
-    // forest (≤ FOREST_END_U), water (≤ WATER_END_U), then the heights.
-    // Each chapter starts at the previous chapter's final key.
+    // Six chapters on one scroll with their M01–M10 absolute pacing
+    // preserved. Each chapter starts at the previous chapter's final key.
     let curves: CameraKeys;
     let t: number;
     if (u <= OPENING_END_U) {
@@ -1623,6 +1666,16 @@ export class WorldScene {
     this.camera.position.copy(p);
     this.camera.lookAt(l);
     this.updateSunFocus();
+    // M11: while the camera is inside the portal passage, dip exposure
+    // so the crossing reads as entering darkness (M05 concern #2 —
+    // verified still open: frames 03/04 were as bright as the approach).
+    if (u <= OPENING_END_U) {
+      const local = this.camera.position.clone().applyMatrix4(this.portalInv);
+      const inside = smooth((PORTAL.depth / 2 + 4 - Math.abs(local.z)) / 4);
+      this.renderer.toneMappingExposure = BASE_EXPOSURE * (1 - 0.45 * inside);
+    } else if (this.renderer.toneMappingExposure !== BASE_EXPOSURE) {
+      this.renderer.toneMappingExposure = BASE_EXPOSURE;
+    }
   }
 
   private loop = () => {
