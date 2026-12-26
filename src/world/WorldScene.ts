@@ -1,14 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import {
-  collectNamedMeshes,
-  createInstancedFromMesh,
-  loadPhotographedModel,
-  photographedModelUrl,
-  placeObjectOnGround,
-  type InstancePlacement,
-  type PhotographedModelKind,
-} from '../portal/photographedValley';
+import { collectNamedMeshes, loadPhotographedModel } from '../portal/photographedValley';
 import {
   FOREST_END_U,
   HEIGHTS_END_U,
@@ -25,16 +17,21 @@ import {
   buildDestinationCameraKeys,
   buildHeightsCameraKeys,
   buildValleyCameraKeys,
+  buildVegetationPlacements,
   buildWaterCameraKeys,
   greatWaterLevelAt,
   pathCenterX,
   riverCenterX,
   riverHalfWidthAt,
+  routeDistanceAt,
   terrainHeightAt,
   terrainSplatWeights,
   valleyLakeBandAt,
   waterYAt,
   type CameraKeys,
+  type VegetationPlacement,
+  type VegetationPlan,
+  type VegetationSpeciesId,
 } from './worldLayout';
 
 /**
@@ -1319,361 +1316,148 @@ export class WorldScene {
 
   // -------------------------------------------------------------- vegetation
 
-  private treeAnchors(): { x: number; z: number; rotY: number; scale: number; species: 1 | 2 }[] {
-    const rand = mulberry32(4711);
-    const anchors: { x: number; z: number; rotY: number; scale: number; species: 1 | 2 }[] = [
-      // M02 heroes: larger, and a third framing the opening's east edge.
-      { x: 17, z: 26, rotY: 2.1, scale: 1.9, species: 1 },
-      { x: -19, z: 18, rotY: 5.0, scale: 2.5, species: 2 },
-      { x: 27, z: 41, rotY: 3.9, scale: 2.0, species: 2 },
-    ];
-    // M07 ancients: oversized ring trees flanking the route through the
-    // grove and the narrow passage — the forest's scale identity.
-    anchors.push(
-      { x: pathCenterX(-578) - 13, z: -578, rotY: 1.2, scale: 3.6, species: 2 },
-      { x: pathCenterX(-592) + 12, z: -592, rotY: 4.0, scale: 3.3, species: 1 },
-      { x: pathCenterX(-610) - 11, z: -610, rotY: 2.6, scale: 3.9, species: 2 },
-      { x: pathCenterX(-655) + 13, z: -655, rotY: 5.3, scale: 3.4, species: 2 },
-      { x: pathCenterX(-668) - 12, z: -668, rotY: 0.6, scale: 3.1, species: 1 },
-      { x: pathCenterX(-715) - 15, z: -715, rotY: 3.1, scale: 3.0, species: 2 },
-      { x: pathCenterX(-725) + 16, z: -725, rotY: 1.8, scale: 2.8, species: 1 },
-      // M12 sentinels: giants the gate→grove approach actually sees
-      // ahead on the sightline (frame 07 was a bare gully — the grove
-      // heroes all sat abeam the camera, outside its frustum).
-      { x: pathCenterX(-485) - 11, z: -485, rotY: 0.7, scale: 3.1, species: 2 },
-      { x: pathCenterX(-512) + 12, z: -512, rotY: 3.4, scale: 2.9, species: 1 },
-      { x: pathCenterX(-548) - 12, z: -548, rotY: 5.1, scale: 3.4, species: 2 },
-    );
-    const centers: [number, number][] = [
-      [24, 48], [-26, 40], [34, 8], [-32, -6], [40, -40], [-38, -52],
-      [-24, -70], [26, -95], [-30, -130], [20, -150], [-16, -185], [30, -175],
-      // M02 riverbank lines so the first reveal reads as a wooded valley.
-      [-14, -42], [18, -58], [-20, -88], [14, -118], [-12, -152],
-      // M06: lake-shore groves, spur-base stands and the darkening
-      // tree mass that frames the forest gate (threshold, not the
-      // unwbuilt Forest region itself).
-      [-30, -228], [22, -258], [-26, -292], [16, -322], [-20, -352],
-      [42, -382], [14, -402], [-28, -388], [52, -420],
-      // M07: gate stands, deep-forest groves and the dark tree mass
-      // framing the high clearing (canopy silhouettes, not a grid).
-      [-6, -465], [62, -475],
-      [pathCenterX(-520) - 20, -520], [pathCenterX(-560) + 22, -560],
-      [pathCenterX(-490) - 16, -490], [pathCenterX(-530) + 17, -530],
-      [pathCenterX(-600) - 19, -600], [pathCenterX(-660) + 18, -660],
-      [pathCenterX(-630) - 24, -630], [pathCenterX(-690) + 22, -690],
-      [pathCenterX(-730) - 26, -730], [pathCenterX(-700) + 30, -700],
-      // M08: island stands, far-shore masses across the water, and
-      // sparse shoreline trees along the promontory route.
-      [10, -1015], [230, -1130], [150, -905], [-60, -1250], [260, -1280], [120, -1350],
-      [pathCenterX(-850) + 20, -850], [pathCenterX(-1000) - 22, -1000], [pathCenterX(-1150) + 24, -1150],
-    ];
-    const rise = (x: number, z: number) =>
-      Math.abs(terrainHeightAt(x + 1.2, z) - terrainHeightAt(x - 1.2, z)) +
-      Math.abs(terrainHeightAt(x, z + 1.2) - terrainHeightAt(x, z - 1.2));
-    for (const [cx, cz] of centers) {
-      const n = this.isMobile ? 1 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 2);
-      for (let i = 0; i < n; i++) {
-        const x = cx + (rand() - 0.5) * 18;
-        const z = cz + (rand() - 0.5) * 18;
-        if (Math.hypot(x, z) < 26) continue;
-        // Keep the trail corridor clear so the route reads as a path.
-        if (z < -30 && Math.abs(x - pathCenterX(z)) < 5) continue;
-        // M07 clearings: the grove ring and the high overlook stay open
-        // near the route (ancient heroes above punctuate their edges).
-        if (z > -625 && z < -568 && Math.abs(x - pathCenterX(z)) < 11) continue;
-        if (z < -692 && Math.abs(x - pathCenterX(z)) < 10) continue;
-        if (z < -1175 && Math.abs(x - pathCenterX(z)) < 10) continue;
-        if (rise(x, z) > 3.2) continue;
-        if (anchors.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 64)) continue;
-        const species: 1 | 2 = rand() < 0.5 ? 1 : 2;
-        anchors.push({
-          x,
-          z,
-          rotY: rand() * Math.PI * 2,
-          scale: species === 1 ? 1.2 + rand() * 0.65 : 1.75 + rand() * 0.95,
-          species,
+  /**
+   * Phase 02 — ecological vegetation. Deterministic placements come
+   * from worldLayout.buildVegetationPlacements (zone densities, Phase
+   * 01 splat gates, landmark clearances, desktop/mobile tiers). Each
+   * species+LOD is loaded once and instanced in spatial chunks so
+   * frustum culling works per chunk; near-route chunks cast shadows,
+   * far chunks do not. A species that fails to load is skipped.
+   */
+  private loadVegetation() {
+    const tier = this.isMobile ? 'mobile' : 'desktop';
+    let plan: VegetationPlan;
+    try {
+      plan = buildVegetationPlacements(tier);
+    } catch {
+      return;
+    }
+    const urlFor = (species: VegetationSpeciesId, lod: 'hi' | 'lo') =>
+      `/models/vegetation-ph02/${species}-${this.isMobile || lod === 'lo' ? 'mobile' : 'desktop'}.glb`;
+    void (async () => {
+      const combos = new Map<string, { species: VegetationSpeciesId; lod: 'hi' | 'lo' }>();
+      const collect = (list: VegetationPlacement[]) => {
+        for (const p of list) combos.set(`${p.species}|${p.lod}`, { species: p.species, lod: p.lod });
+      };
+      collect(plan.trees);
+      collect(plan.saplings);
+      collect(plan.bushes);
+      collect(plan.grass);
+      collect(plan.debris);
+      collect(plan.rocks);
+      const models = new Map<string, THREE.Group>();
+      await Promise.all(
+        [...combos.values()].map(async ({ species, lod }) => {
+          try {
+            const m = await loadPhotographedModel(urlFor(species, lod), this.maxAnisotropy);
+            if (!this.disposed) models.set(`${species}|${lod}`, m);
+          } catch {
+            /* species skipped — the ecosystem degrades gracefully */
+          }
+        }),
+      );
+      if (this.disposed) return;
+      // One bounding pass per model/mesh (instances reuse the geometry).
+      const boxes = new Map<string, THREE.Box3>();
+      for (const [key, model] of models) {
+        boxes.set(key, new THREE.Box3().setFromObject(model, true));
+        model.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh) mesh.geometry.computeBoundingBox();
         });
       }
-    }
-    return anchors;
+      this.addVegetationCategory('trees', plan.trees, 200, 0.12, models, boxes);
+      this.addVegetationCategory('saplings', plan.saplings, 200, 0.1, models, boxes);
+      this.addVegetationCategory('bushes', plan.bushes, 170, 0.05, models, boxes);
+      this.addVegetationCategory('grass', plan.grass, 120, 0.02, models, boxes);
+      this.addVegetationCategory('debris', plan.debris, 200, 0.04, models, boxes);
+      this.addVegetationCategory('rocks', plan.rocks, 200, 0.1, models, boxes);
+    })();
   }
 
-  private loadVegetation() {
-    const load = async (kind: PhotographedModelKind) => {
-      try {
-        return await loadPhotographedModel(photographedModelUrl(kind, this.isMobile), this.maxAnisotropy);
-      } catch {
-        return null;
+  private addVegetationCategory(
+    catKey: keyof VegetationPlan,
+    placements: VegetationPlacement[],
+    chunkSize: number,
+    sink: number,
+    models: Map<string, THREE.Group>,
+    boxes: Map<string, THREE.Box3>,
+  ) {
+    if (!placements.length) return;
+    const isRock = catKey === 'rocks';
+    // Group by species + LOD + spatial chunk.
+    const groups = new Map<string, { species: VegetationSpeciesId; lod: 'hi' | 'lo'; list: VegetationPlacement[] }>();
+    for (const p of placements) {
+      const cx = Math.floor((p.x + 800) / chunkSize);
+      const cz = Math.floor((p.z + 2900) / chunkSize);
+      const key = `${p.species}|${p.lod}|${cx}:${cz}`;
+      let g = groups.get(key);
+      if (!g) {
+        g = { species: p.species, lod: p.lod, list: [] };
+        groups.set(key, g);
       }
-    };
-    void Promise.all([load('tree'), load('tree2'), load('grass'), load('sorrel'), load('rock')]).then(
-      ([tree, tree2, grass, sorrel, rock]) => {
-        if (this.disposed) return;
-        if (tree) this.addTrees(tree, 1);
-        if (tree2) this.addTrees(tree2, 2);
-        if (grass) this.addGrass(grass);
-        if (sorrel) this.addSorrel(sorrel);
-        if (rock) this.addRocks(rock);
-      },
-    );
-  }
-
-  private addTrees(model: THREE.Group, species: 1 | 2) {
-    for (const p of this.treeAnchors()) {
-      if (p.species !== species) continue;
-      const tree = model.clone(true);
-      tree.name = species === 1 ? 'island-tree-01' : 'island-tree-02';
-      tree.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) obj.frustumCulled = true;
-      });
-      placeObjectOnGround(tree, { x: p.x, z: p.z, rotY: p.rotY, scale: p.scale, bury: 0.05 }, (x, z) =>
-        terrainHeightAt(x, z),
-      );
-      this.group.add(tree);
+      g.list.push(p);
     }
-  }
-
-  private slopeRise(x: number, z: number) {
-    return (
-      Math.abs(terrainHeightAt(x + 1.2, z) - terrainHeightAt(x - 1.2, z)) +
-      Math.abs(terrainHeightAt(x, z + 1.2) - terrainHeightAt(x, z - 1.2))
-    );
-  }
-
-  private addGrass(model: THREE.Group) {
-    const sources = collectNamedMeshes(model, (name) => name.startsWith('grass_medium_01_'));
-    if (!sources.length) return;
-    const rand = mulberry32(8811);
-    const anchors = this.treeAnchors();
-    const bySource = new Map<THREE.Mesh, { placement: InstancePlacement; tint: THREE.Color }[]>();
-    const target = this.isMobile ? 130 : 300;
-    let placed = 0;
-    let attempts = 0;
-    while (placed < target && attempts < target * 12) {
-      attempts++;
-      let gx: number;
-      let gz: number;
-      const zone = rand();
-      if (zone < 0.3 && anchors.length) {
-        const a = anchors[Math.floor(rand() * anchors.length)];
-        gx = a.x + (rand() + rand() - 1) * 8;
-        gz = a.z + (rand() + rand() - 1) * 8;
-      } else if (zone < 0.55) {
-        // Riparian fringe along river and lake shores.
-        gz = -28 - rand() * 380;
-        gx = riverCenterX(gz) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(gz) + 1.5 + rand() * 9);
-      } else if (zone < 0.72) {
-        // Valley-floor meadows.
-        gx = (rand() < 0.5 ? -1 : 1) * (7 + Math.pow(rand(), 1.3) * 52);
-        gz = -35 - rand() * 355;
-      } else if (zone < 0.85) {
-        // M07 forest understory along the route (shade-tinted below).
-        gz = -445 - rand() * 285;
-        gx = pathCenterX(gz) + (rand() + rand() - 1) * 17;
-      } else if (zone < 0.94) {
-        // M08 shoreline turf along the great-water route.
-        gz = -745 - rand() * 500;
-        gx = pathCenterX(gz) + (rand() + rand() - 1) * 15;
-      } else if (zone < 0.995) {
-        // M09 sparse alpine turf along the switchback trail.
-        gz = -1330 - rand() * 720;
-        gx = pathCenterX(gz) + (rand() + rand() - 1) * 13;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    for (const g of groups.values()) {
+      const mkey = `${g.species}|${g.lod}`;
+      const model = models.get(mkey);
+      const modelBox = boxes.get(mkey);
+      if (!model || !modelBox) continue;
+      const meshes = collectNamedMeshes(model, () => true);
+      if (!meshes.length) continue;
+      // Shadow participation by chunk distance to the trail corridor.
+      let ccx = 0;
+      let ccz = 0;
+      for (const p of g.list) {
+        ccx += p.x;
+        ccz += p.z;
+      }
+      ccx /= g.list.length;
+      ccz /= g.list.length;
+      const castShadow =
+        (catKey === 'trees' || catKey === 'saplings' || catKey === 'rocks') &&
+        routeDistanceAt(ccx, ccz) < 280;
+      // Rock sets distribute instances across sub-rocks; every other
+      // species instances all of its parts with the same placements.
+      const perSource: VegetationPlacement[][] = meshes.map(() => []);
+      if (isRock) {
+        g.list.forEach((p, i) => perSource[i % meshes.length].push(p));
       } else {
-        // Dry lower slopes.
-        gx = (rand() < 0.5 ? -1 : 1) * (34 + rand() * 42);
-        gz = -60 - rand() * 330;
+        for (const list of perSource) list.push(...g.list);
       }
-      if (Math.hypot(gx, gz) < 24) continue;
-      if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < riverHalfWidthAt(gz) + 1.2) continue;
-      if (gz < -30 && Math.abs(gx - pathCenterX(gz)) < 2) continue;
-      if (gz < -730 && terrainHeightAt(gx, gz) < greatWaterLevelAt(gz) + 0.4) continue;
-      if (this.slopeRise(gx, gz) > 3.4) continue;
-      const scale = 1.05 + rand() * 1.15;
-      const source = sources[placed % sources.length];
-      const list = bySource.get(source) ?? [];
-      const shade = gz < -440 ? 0.68 + rand() * 0.14 : 1;
-      const alpine = gz < -1300;
-      list.push({
-        placement: { x: gx, y: terrainHeightAt(gx, gz) - 0.03 * scale, z: gz, rotY: rand() * Math.PI * 2, scale },
-        tint: alpine
-          ? new THREE.Color(0.88 + rand() * 0.16, 0.82 + rand() * 0.14, 0.58 + rand() * 0.14)
-          : new THREE.Color((0.84 + rand() * 0.2) * shade, (0.9 + rand() * 0.18) * (gz < -440 ? 0.82 : 1), (0.76 + rand() * 0.2) * shade),
-      });
-      bySource.set(source, list);
-      placed++;
-    }
-    for (const [source, entries] of bySource) {
-      const inst = createInstancedFromMesh(
-        source,
-        entries.map((e) => e.placement),
-        'grass-medium-01',
-        entries.map((e) => e.tint),
-      );
-      if (inst) {
-        inst.castShadow = false;
+      meshes.forEach((source, si) => {
+        const list = perSource[si];
+        if (!list.length) return;
+        const geo = source.geometry;
+        const baseY = isRock ? (geo.boundingBox?.min.y ?? 0) : modelBox.min.y;
+        const inst = new THREE.InstancedMesh(geo, source.material, list.length);
+        inst.name = `veg-${g.species}-${g.lod}`;
+        list.forEach((p, i) => {
+          dummy.position.set(p.x, p.y - baseY * p.scale - sink, p.z);
+          dummy.rotation.set(0, p.rotY, 0);
+          dummy.scale.setScalar(p.scale);
+          dummy.updateMatrix();
+          inst.setMatrixAt(i, dummy.matrix);
+          let shade = p.shade;
+          if (catKey === 'grass') {
+            if (p.z < -430) shade *= 0.82; // forest shade
+            if (p.y > 45) color.setRGB(shade * 1.06, shade * 0.98, shade * 0.74); // alpine dry tint
+            else color.setRGB(shade, shade, shade * 0.96);
+          } else {
+            color.setRGB(shade, shade, shade);
+          }
+          inst.setColorAt(i, color);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        inst.castShadow = castShadow;
+        inst.receiveShadow = true;
+        inst.frustumCulled = true;
+        inst.computeBoundingSphere();
         this.group.add(inst);
-      }
-    }
-  }
-
-  private addSorrel(model: THREE.Group) {
-    const sources = collectNamedMeshes(model, (name) => name.startsWith('shrub_sorrel_01_'));
-    if (!sources.length) return;
-    const rand = mulberry32(2213);
-    const bySource = new Map<THREE.Mesh, InstancePlacement[]>();
-    let idx = 0;
-    const centers = this.isMobile ? 10 : 18;
-    for (let cxi = 0; cxi < centers; cxi++) {
-      let cx: number;
-      let cz: number;
-      let scaleMul = 1;
-      const zone = rand();
-      if (zone < 0.3) {
-        // Lake shores.
-        cz = -170 - rand() * 110;
-        cx = riverCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(cz) + 2.5 + rand() * 7);
-      } else if (zone < 0.48) {
-        // Headwall meadow around the forest gate.
-        cz = -300 - rand() * 120;
-        cx = VALLEY.forestGateX + (rand() - 0.5) * 70;
-      } else if (zone < 0.7) {
-        // M07 forest route edges — smaller, shade-dulled clusters.
-        cz = -450 - rand() * 270;
-        cx = pathCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (3.5 + rand() * 6);
-        scaleMul = 0.72;
-      } else if (zone < 0.87) {
-        // M08 great-water shoreline clusters.
-        cz = -750 - rand() * 480;
-        cx = pathCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (3.5 + rand() * 6);
-        scaleMul = 0.85;
-      } else {
-        cx = (rand() < 0.5 ? -1 : 1) * (17 + Math.pow(rand(), 1.3) * 46);
-        cz = 55 - rand() * 330;
-      }
-      for (let i = 0; i < 3; i++) {
-        const gx = cx + (rand() - 0.5) * 3.6;
-        const gz = cz + (rand() - 0.5) * 3.6;
-        if (Math.hypot(gx, gz) < 24) continue;
-        if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < riverHalfWidthAt(gz) + 2) continue;
-        if (gz < -30 && Math.abs(gx - pathCenterX(gz)) < 2.5) continue;
-        if (gz < -730 && terrainHeightAt(gx, gz) < greatWaterLevelAt(gz) + 0.4) continue;
-        // M05: was 4.5–9× — giant magenta blooms at frame edges in the
-        // captures. 2.2–3.5× reads as flowering groundcover instead
-        // (M07 forest clusters scaled down further via scaleMul).
-        const scale = (2.2 + rand() * 1.3) * scaleMul;
-        const source = sources[idx % sources.length];
-        const list = bySource.get(source) ?? [];
-        list.push({ x: gx, y: terrainHeightAt(gx, gz) - 0.02 * scale, z: gz, rotY: rand() * Math.PI * 2, scale });
-        bySource.set(source, list);
-        idx++;
-      }
-    }
-    for (const [source, placements] of bySource) {
-      const inst = createInstancedFromMesh(source, placements, 'shrub-sorrel-01');
-      if (inst) {
-        inst.castShadow = false;
-        this.group.add(inst);
-      }
-    }
-  }
-
-  private addRocks(model: THREE.Group) {
-    const sources = collectNamedMeshes(model, (name) => name.includes('rock_moss_set_02_rock'));
-    if (!sources.length) return;
-    const rand = mulberry32(9917);
-    const placed: { x: number; z: number }[] = [];
-    // M02: hand-placed moss rocks grounding the plinth corners in the site.
-    const handPlaced: { x: number; z: number; scale: number }[] = [
-      { x: 28, z: 14, scale: 1.15 },
-      { x: -29, z: 10, scale: 0.95 },
-      { x: 26, z: -15, scale: 1.3 },
-      { x: -24, z: -13, scale: 0.8 },
-      // M06: large outcrops grounding lake shore, spur bases and gate.
-      { x: 26, z: -205, scale: 2.2 },
-      { x: -25, z: -224, scale: 2.6 },
-      { x: 38, z: -300, scale: 2.8 },
-      { x: -36, z: -332, scale: 3.0 },
-      { x: 17, z: -392, scale: 2.2 },
-      { x: 53, z: -418, scale: 2.6 },
-      // M07: grove/passage/clearing outcrops.
-      { x: pathCenterX(-612) - 7, z: -612, scale: 1.9 },
-      { x: pathCenterX(-648) + 8, z: -648, scale: 2.3 },
-      { x: pathCenterX(-700) - 9, z: -700, scale: 2.0 },
-      { x: pathCenterX(-730) + 10, z: -730, scale: 1.7 },
-      // M08: shoreline and island outcrops.
-      { x: pathCenterX(-880) - 6, z: -880, scale: 2.0 },
-      { x: pathCenterX(-1040) + 7, z: -1040, scale: 2.6 },
-      { x: pathCenterX(-1160) - 8, z: -1160, scale: 2.4 },
-      { x: 24, z: -1008, scale: 1.6 },
-      { x: 238, z: -1118, scale: 2.0 },
-    ];
-    for (const hp of handPlaced) {
-      const rock = sources[Math.floor(rand() * sources.length)].clone();
-      rock.name = 'rock-moss-set-02';
-      rock.frustumCulled = true;
-      placeObjectOnGround(
-        rock,
-        { x: hp.x, z: hp.z, rotY: rand() * Math.PI * 2, scale: hp.scale, bury: 0.12 + hp.scale * 0.07 },
-        (gx, gz) => terrainHeightAt(gx, gz),
-      );
-      this.group.add(rock);
-      placed.push({ x: hp.x, z: hp.z });
-    }
-    const target = this.isMobile ? 12 : 20;
-    let attempts = 0;
-    while (placed.length < target && attempts < target * 16) {
-      attempts++;
-      let x: number;
-      let z: number;
-      let bigScale = false;
-      const zone = rand();
-      if (zone < 0.36) {
-        // Lake shore rocks.
-        z = -175 - rand() * 95;
-        x = riverCenterX(z) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(z) + 1 + rand() * 5);
-      } else if (zone < 0.56) {
-        // Spur bases and the gate — larger outcrop scale.
-        const spots: [number, number][] = [[38, -300], [-36, -332], [17, -392], [53, -418], [-30, -160], [34, -240]];
-        const sp = spots[Math.floor(rand() * spots.length)];
-        x = sp[0] + (rand() - 0.5) * 16;
-        z = sp[1] + (rand() - 0.5) * 16;
-        bigScale = true;
-      } else if (zone < 0.72) {
-        // M07 forest floor outcrops near the route.
-        z = -450 - rand() * 270;
-        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (4 + rand() * 10);
-        bigScale = true;
-      } else if (zone < 0.88) {
-        // M08 great-water shoreline outcrops.
-        z = -750 - rand() * 480;
-        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (3 + rand() * 9);
-        bigScale = true;
-      } else if (zone < 0.96) {
-        // M09 heights outcrops along the switchbacks.
-        z = -1330 - rand() * 720;
-        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (3 + rand() * 11);
-        bigScale = true;
-      } else {
-        x = (rand() < 0.5 ? -1 : 1) * (15 + rand() * 55);
-        z = 50 - rand() * 380;
-      }
-      if (Math.hypot(x, z) < 25) continue;
-      if (z < -30 && Math.abs(x - pathCenterX(z)) < 5.5) continue;
-      if (z < -730 && terrainHeightAt(x, z) < greatWaterLevelAt(z) - 1.2) continue;
-      if (this.slopeRise(x, z) > 5.2) continue;
-      if (placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 36)) continue;
-      placed.push({ x, z });
-      const scale = bigScale ? 1.4 + rand() * 1.4 : 0.5 + rand() * 0.85;
-      const source = sources[Math.floor(rand() * sources.length)];
-      const rock = source.clone();
-      rock.name = 'rock-moss-set-02';
-      rock.frustumCulled = true;
-      placeObjectOnGround(
-        rock,
-        { x, z, rotY: rand() * Math.PI * 2, scale, bury: (bigScale ? 0.3 : 0.12) + scale * (bigScale ? 0.16 : 0.07) },
-        (gx, gz) => terrainHeightAt(gx, gz),
-      );
-      this.group.add(rock);
+      });
     }
   }
 

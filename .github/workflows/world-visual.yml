@@ -24,6 +24,8 @@ on:
       - 'public/models/photographed-valley/**'
       - 'public/textures/photographed-valley/**'
       - 'public/textures/porcelain-*'
+      - 'public/models/vegetation-ph02/**'
+      - 'public/textures/terrain-ph01/**'
 
 concurrency:
   group: world-visual-${{ github.ref }}

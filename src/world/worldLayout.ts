@@ -749,3 +749,503 @@ export function buildDestinationCameraKeys(isMobile: boolean): CameraKeys {
     look: new THREE.CatmullRomCurve3(look, false, 'centripetal'),
   };
 }
+
+/**
+ * Phase 02 — ecological vegetation placement.
+ *
+ * Pure, deterministic generation shared by the renderer and its tests:
+ * a seeded cell-hash scatter gated by ecological zone density fields
+ * (chapter geography, elevation, Phase 01 splat weights, clearing
+ * noise) and hard landmark clearances (portal disc + approach walk,
+ * trail corridor, Sky Stair corridor, destination runway). The same
+ * (x, z) candidate produces the same jitter/acceptance draws in both
+ * tiers, so the mobile plan is a strict subset of the desktop plan.
+ * LOD: desktop 'hi' within 115 m of the trail (camera corridor),
+ * 'lo' beyond; mobile is 'lo' everywhere.
+ */
+
+export type VegetationTier = 'desktop' | 'mobile';
+export type VegetationCategory = 'tree' | 'sapling' | 'bush' | 'grass' | 'debris' | 'rock';
+export type VegetationSpeciesId =
+  | 'island-tree-01' | 'island-tree-02' | 'island-tree-03' | 'fir-tree-01' | 'quiver-tree-01' | 'tree-small-02'
+  | 'fir-sapling-medium' | 'pine-sapling-small'
+  | 'shrub-01' | 'shrub-02' | 'shrub-04' | 'rooibos-bush' | 'fern-02' | 'shrub-sorrel-01'
+  | 'grass-medium-02' | 'grass-bermuda-01'
+  | 'bark-debris-01' | 'dry-branches-01' | 'dead-trunk-01' | 'tree-stump-01'
+  | 'rock-moss-set-01' | 'rock-moss-set-02';
+
+export interface VegetationSpeciesMeta {
+  category: VegetationCategory;
+  /** Triangles drawn per instance (rock sets: per-sub-rock average). */
+  trisHi: number;
+  trisLo: number;
+  /** Native model height in metres (scales below target mature sizes). */
+  height: number;
+  scaleMin: number;
+  scaleMax: number;
+}
+
+/** Measured from the shipped GLBs (public/models/vegetation-ph02/). */
+export const VEGETATION_SPECIES: Record<VegetationSpeciesId, VegetationSpeciesMeta> = {
+  'island-tree-01': { category: 'tree', trisHi: 84472, trisLo: 19131, height: 5.0, scaleMin: 1.25, scaleMax: 2.5 },
+  'island-tree-02': { category: 'tree', trisHi: 64774, trisLo: 17112, height: 3.4, scaleMin: 1.9, scaleMax: 3.1 },
+  'island-tree-03': { category: 'tree', trisHi: 95346, trisLo: 94783, height: 2.6, scaleMin: 2.7, scaleMax: 4.3 },
+  'fir-tree-01': { category: 'tree', trisHi: 98417, trisLo: 98426, height: 18.9, scaleMin: 0.55, scaleMax: 0.95 },
+  'quiver-tree-01': { category: 'tree', trisHi: 19988, trisLo: 6989, height: 2.7, scaleMin: 2.5, scaleMax: 3.9 },
+  'tree-small-02': { category: 'tree', trisHi: 90845, trisLo: 91553, height: 4.5, scaleMin: 1.6, scaleMax: 2.5 },
+  'fir-sapling-medium': { category: 'sapling', trisHi: 18759, trisLo: 18605, height: 8.7, scaleMin: 0.45, scaleMax: 0.8 },
+  'pine-sapling-small': { category: 'sapling', trisHi: 11713, trisLo: 4080, height: 1.28, scaleMin: 2.6, scaleMax: 4.3 },
+  'shrub-01': { category: 'bush', trisHi: 10999, trisLo: 6603, height: 0.39, scaleMin: 1.6, scaleMax: 3.1 },
+  'shrub-02': { category: 'bush', trisHi: 6172, trisLo: 2731, height: 1.68, scaleMin: 0.8, scaleMax: 1.5 },
+  'shrub-04': { category: 'bush', trisHi: 5855, trisLo: 2696, height: 0.21, scaleMin: 3.2, scaleMax: 6.0 },
+  'rooibos-bush': { category: 'bush', trisHi: 9165, trisLo: 4458, height: 0.54, scaleMin: 1.9, scaleMax: 3.4 },
+  'fern-02': { category: 'bush', trisHi: 1443, trisLo: 999, height: 0.39, scaleMin: 1.8, scaleMax: 3.2 },
+  'shrub-sorrel-01': { category: 'bush', trisHi: 2581, trisLo: 1849, height: 0.06, scaleMin: 2.2, scaleMax: 4.2 },
+  'grass-medium-02': { category: 'grass', trisHi: 2342, trisLo: 1400, height: 0.4, scaleMin: 1.1, scaleMax: 2.3 },
+  'grass-bermuda-01': { category: 'grass', trisHi: 400, trisLo: 400, height: 0.15, scaleMin: 1.6, scaleMax: 3.2 },
+  'bark-debris-01': { category: 'debris', trisHi: 10086, trisLo: 10118, height: 0.11, scaleMin: 1.2, scaleMax: 2.6 },
+  'dry-branches-01': { category: 'debris', trisHi: 4351, trisLo: 4339, height: 0.34, scaleMin: 1.0, scaleMax: 2.0 },
+  'dead-trunk-01': { category: 'debris', trisHi: 12000, trisLo: 4992, height: 0.29, scaleMin: 1.0, scaleMax: 2.2 },
+  'tree-stump-01': { category: 'debris', trisHi: 7500, trisLo: 3799, height: 0.57, scaleMin: 1.0, scaleMax: 2.0 },
+  'rock-moss-set-01': { category: 'rock', trisHi: 1832, trisLo: 916, height: 1.76, scaleMin: 0.7, scaleMax: 2.4 },
+  'rock-moss-set-02': { category: 'rock', trisHi: 2099, trisLo: 743, height: 1.37, scaleMin: 0.7, scaleMax: 2.4 },
+};
+
+export interface VegetationPlacement {
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  scale: number;
+  species: VegetationSpeciesId;
+  lod: 'hi' | 'lo';
+  /** Per-instance brightness multiplier (0.75–1.15) breaking repetition. */
+  shade: number;
+  hero?: boolean;
+}
+
+export interface VegetationPlan {
+  trees: VegetationPlacement[];
+  saplings: VegetationPlacement[];
+  bushes: VegetationPlacement[];
+  grass: VegetationPlacement[];
+  debris: VegetationPlacement[];
+  rocks: VegetationPlacement[];
+}
+
+function vegHash(a: number, b: number, c: number): number {
+  let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Trail samples (every 18 m) for route-distance queries (LOD, density). */
+const VEG_ROUTE_STEP = 18;
+const VEG_ROUTE_Z0 = 70;
+const VEG_ROUTE: Array<[number, number]> = [];
+for (let rz = VEG_ROUTE_Z0; rz >= -2800; rz -= VEG_ROUTE_STEP) {
+  VEG_ROUTE.push([pathCenterX(rz), rz]);
+}
+
+/** 2D distance to the journey trail centreline (windowed search). */
+export function routeDistanceAt(x: number, z: number): number {
+  const idx = Math.max(0, Math.min(VEG_ROUTE.length - 1, Math.round((VEG_ROUTE_Z0 - z) / VEG_ROUTE_STEP)));
+  let best = Infinity;
+  for (let i = Math.max(0, idx - 7); i <= Math.min(VEG_ROUTE.length - 1, idx + 7); i++) {
+    const dx = x - VEG_ROUTE[i][0];
+    const dz = z - VEG_ROUTE[i][1];
+    const d2 = dx * dx + dz * dz;
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
+}
+
+/** Sky Stair flight line (M09): vegetation keeps this corridor clear. */
+const VEG_STAIR_PTS: Array<[number, number]> = [
+  [178, -1655], [215, -1760], [255, -1870], [285, -1965], [300, -2030],
+];
+
+function distToStair(x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i < VEG_STAIR_PTS.length - 1; i++) {
+    const [ax, az] = VEG_STAIR_PTS[i];
+    const [bx, bz] = VEG_STAIR_PTS[i + 1];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const t = clamp01(((x - ax) * abx + (z - az) * abz) / (abx * abx + abz * abz));
+    const dx = x - (ax + abx * t);
+    const dz = z - (az + abz * t);
+    const d = Math.hypot(dx, dz);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/** Combined slope rise over a 3 m baseline (mirrors the splat slope). */
+function vegSlopeRise(x: number, z: number): number {
+  return (
+    Math.abs(terrainHeightAt(x + 1.5, z) - terrainHeightAt(x - 1.5, z)) +
+    Math.abs(terrainHeightAt(x, z + 1.5) - terrainHeightAt(x, z - 1.5))
+  );
+}
+
+interface VegBands {
+  valley: number;
+  forest: number;
+  water: number;
+  heights: number;
+  dest: number;
+}
+
+function vegBands(z: number): VegBands {
+  const north = -z;
+  const valley = 1 - smooth((north - 400) / 60);
+  const forest = smooth((north - 400) / 60) * (1 - smooth((north - 745) / 50));
+  const water = smooth((north - 745) / 50) * (1 - smooth((north - 1290) / 80));
+  const heights = smooth((north - 1290) / 80) * (1 - smooth((north - 2160) / 120));
+  const dest = smooth((north - 2160) / 120);
+  return { valley, forest, water, heights, dest };
+}
+
+interface VegDensity {
+  tree: number;
+  sapling: number;
+  bush: number;
+  grass: number;
+  debris: number;
+  rock: number;
+}
+
+const VEG_ISLANDS: Array<[number, number, number]> = [
+  [10, -1015, 34], [230, -1130, 48], [150, -905, 26],
+];
+
+function vegDensity(x: number, z: number, h: number, routeDist: number): VegDensity {
+  const b = vegBands(z);
+  // Large-scale stands vs clearings (the ecosystem's patchiness).
+  const patch = 0.5 + 0.5 * vnoise(x * 0.005 + 3.3, z * 0.005 - 1.9);
+  const stand = 1 - 0.85 * smooth((patch - 0.62) / 0.3);
+  const distSite = Math.hypot(x, z);
+  const portalRamp = smooth((distSite - 30) / 65);
+  const d: VegDensity = { tree: 0, sapling: 0, bush: 0, grass: 0, debris: 0, rock: 0 };
+  const add = (f: number, tree: number, sapling: number, bush: number, grass: number, debris: number, rock: number) => {
+    d.tree += f * tree;
+    d.sapling += f * sapling;
+    d.bush += f * bush;
+    d.grass += f * grass;
+    d.debris += f * debris;
+    d.rock += f * rock;
+  };
+  // Valley woodland with meadow clearings; walls thin out with height.
+  const valleyLat = 1 - 0.6 * smooth((routeDist - 80) / 160);
+  add(b.valley, 0.36 * stand * valleyLat * (1 - 0.55 * smooth((h - 16) / 20)), 0.13, 0.3, 0.6, 0.12, 0.07);
+  // Forest core: dense near the route, layered understory and debris.
+  const forestLat = 1 - 0.55 * smooth((routeDist - 70) / 130);
+  add(b.forest, 0.52 * stand * forestLat, 0.18 * stand, 0.42, 0.32, 0.22, 0.08);
+  // Great water: open basin stays clear; islands carry stands, the
+  // shore ring carries turf and shrubs, far shore masses beyond.
+  if (b.water > 0.001) {
+    const dn = Math.hypot((x - 190) / 280, (z + 1080) / 350);
+    if (dn >= 0.8 && dn < 1.12) add(b.water, 0.12, 0.08, 0.38, 0.75, 0.18, 0.22);
+    else if (dn >= 1.12) add(b.water, 0.26 * stand, 0.12, 0.28, 0.5, 0.14, 0.14);
+    for (const [ix, iz, ir] of VEG_ISLANDS) {
+      const f = b.water * (1 - smooth((Math.hypot(x - ix, z - iz) - ir) / 14));
+      if (f > 0.001) add(f, 0.45, 0.22, 0.35, 0.45, 0.1, 0.22);
+    }
+  }
+  // Heights: trees retreat upslope into firs, then alpine cushion.
+  const elevFall = 1 - smooth((h - 45) / 75);
+  const standH = 1 - 0.6 * smooth((patch - 0.62) / 0.3);
+  const benchBonus = 1 + 0.35 * (1 - smooth((routeDist - 55) / 40));
+  add(
+    b.heights,
+    0.8 * benchBonus * elevFall * (1 - smooth((h - 140) / 30)) * standH,
+    0.18 * elevFall,
+    0.26 * (1 - smooth((h - 165) / 35)),
+    0.26 * (1 - smooth((h - 185) / 30)),
+    0.1,
+    0.22,
+  );
+  // Destination shelf: interior stays open; a framing ring dresses
+  // the rim so the architecture is revealed, not hidden.
+  if (b.dest > 0.001) {
+    const e = Math.hypot((x - 140) / 270, (z + 2620) / 310);
+    const inside = 1 - smooth((e - 0.55) / 0.3);
+    const rim = smooth((e - 0.52) / 0.18) * (1 - smooth((e - 0.92) / 0.28));
+    add(b.dest, rim * 0.8, rim * 0.2, rim * 0.45 + inside * 0.08, 0.5 * (1 - 0.5 * inside), 0.1, 0.18);
+  }
+  // Far field thins out — dressed, but not wall-to-wall (and distant
+  // trees are the budget's long tail).
+  const farFall = 1 - 0.55 * smooth((routeDist - 200) / 220);
+  d.tree *= farFall;
+  d.sapling *= 1 - 0.4 * smooth((routeDist - 220) / 240);
+  // Portal clearing: monument first, forest emerges beyond ~95 m.
+  d.tree *= portalRamp;
+  d.sapling *= portalRamp;
+  d.bush *= 0.15 + 0.85 * portalRamp;
+  d.debris *= portalRamp;
+  d.grass *= 0.35 + 0.65 * portalRamp;
+  d.rock *= 0.2 + 0.8 * portalRamp;
+  return d;
+}
+
+const VEG_SLOPE_MAX: Record<VegetationCategory, number> = {
+  tree: 3.9, sapling: 4.2, bush: 4.6, grass: 5.2, debris: 4.4, rock: 8.5,
+};
+const VEG_WATER_MARGIN: Record<VegetationCategory, number> = {
+  tree: 1.15, sapling: 0.9, bush: 0.55, grass: 0.22, debris: 0.7, rock: 0.25,
+};
+
+function vegCorridorHalf(z: number): number {
+  // M07/M08 authored clearings around the grove, overlook and promontory.
+  if (z > -630 && z < -560) return 11;
+  if (z > -745 && z < -675) return 10;
+  if (z > -1210 && z < -1150) return 10;
+  return z < -1320 ? 5 : 6.5;
+}
+
+function vegBlocked(x: number, z: number, h: number, cat: VegetationCategory): boolean {
+  // Waterline: nothing stands in the river, lake or great water.
+  if (z < -14) {
+    const level = z > -760 ? waterYAt(z) : greatWaterLevelAt(z);
+    if (h < level + VEG_WATER_MARGIN[cat]) return true;
+  }
+  const distSite = Math.hypot(x, z);
+  // Portal disc + the south approach walk (open sightlines).
+  if (distSite < 30 && cat !== 'grass') return true;
+  if (z > -12 && z < 68 && Math.abs(x) < 7.5 && cat !== 'grass') return true;
+  // Trail corridor (never on the narrative route itself).
+  if (z < -30) {
+    const pd = Math.abs(x - pathCenterX(z));
+    const half =
+      cat === 'tree' ? vegCorridorHalf(z)
+      : cat === 'sapling' ? 5
+      : cat === 'bush' ? 3.0
+      : cat === 'grass' ? 1.8
+      : cat === 'debris' ? 3.2
+      : 2.6;
+    if (pd < half) return true;
+  }
+  // Sky Stair silhouette corridor.
+  if (cat === 'tree' || cat === 'sapling' || cat === 'bush') {
+    if (distToStair(x, z) < 16) return true;
+  } else if (cat === 'debris' || cat === 'rock') {
+    if (distToStair(x, z) < 11) return true;
+  }
+  // Destination runway strip stays clean for the fashion reveal.
+  if (Math.abs(x - 140) < 24 && z > -2680 && z < -2400) return true;
+  return false;
+}
+
+function pickWeighted(r: number, weights: Array<[VegetationSpeciesId, number]>): VegetationSpeciesId {
+  let total = 0;
+  for (const [, w] of weights) total += w;
+  let acc = r * total;
+  for (const [id, w] of weights) {
+    acc -= w;
+    if (acc <= 0) return id;
+  }
+  return weights[weights.length - 1][0];
+}
+
+function vegSpeciesFor(
+  cat: VegetationCategory,
+  _x: number,
+  z: number,
+  h: number,
+  r: number,
+  routeDist: number,
+): VegetationSpeciesId {
+  const b = vegBands(z);
+  if (cat === 'tree') {
+    const firBoost = 1 + 0.9 * smooth((h - 14) / 30);
+    // Single-tier heavy species (≈95k tris at every LOD) only appear in
+    // the near-route band where their detail is actually seen; the far
+    // field is carried by the cheap island-tree lo tiers.
+    const near03 = routeDist < 95 ? 1 : 0;
+    const nearFir = routeDist < 105 ? 1 : 0;
+    const nearSmall = routeDist < 80 ? 1 : 0;
+    return pickWeighted(r, [
+      ['island-tree-01', 0.4 * b.valley + 0.22 * b.forest + 0.42 * b.water],
+      ['island-tree-02', 0.38 * b.valley + 0.38 * b.forest + 0.3 * b.water + 0.3 * b.heights + 0.34 * b.dest],
+      ['island-tree-03', near03 * (0.12 * b.valley + 0.2 * b.forest + 0.1 * b.water + 0.08 * b.heights + 0.16 * b.dest)],
+      ['fir-tree-01', nearFir * (0.1 * b.forest + 0.18 * b.water + 0.52 * b.heights + 0.24 * b.dest) * firBoost],
+      ['quiver-tree-01', 0.14 * b.heights + 0.26 * b.dest],
+      ['tree-small-02', nearSmall * (0.05 * b.valley + 0.05 * b.forest + 0.05 * b.heights)],
+    ]);
+  }
+  if (cat === 'sapling') {
+    const pineW = clamp01(0.15 + 0.55 * smooth((h - 25) / 70) + 0.2 * b.heights);
+    return r < pineW ? 'pine-sapling-small' : 'fir-sapling-medium';
+  }
+  if (cat === 'bush') {
+    return pickWeighted(r, [
+      ['shrub-01', 0.24 * b.valley + 0.3 * b.water],
+      ['shrub-02', 0.18 * b.valley + 0.26 * b.forest + 0.2 * b.heights + 0.3 * b.dest],
+      ['shrub-04', 0.12 * b.valley + 0.16 * b.forest + 0.3 * b.heights],
+      ['rooibos-bush', 0.24 * b.valley + 0.14 * b.forest + 0.22 * b.water + 0.38 * b.heights + 0.3 * b.dest],
+      ['fern-02', 0.3 * b.forest + 0.2 * b.water + 0.12 * b.heights + 0.25 * b.dest],
+      ['shrub-sorrel-01', 0.22 * b.valley + 0.14 * b.forest + 0.28 * b.water + 0.15 * b.dest],
+    ]);
+  }
+  if (cat === 'grass') {
+    if (z < -14) {
+      const level = z > -760 ? waterYAt(z) : greatWaterLevelAt(z);
+      const shore = h < level + 2 ? 0.7 : h < level + 3.5 ? 0.35 : 0.06;
+      if (r < shore) return 'grass-bermuda-01';
+    }
+    return 'grass-medium-02';
+  }
+  if (cat === 'debris') {
+    return pickWeighted(r, [
+      ['bark-debris-01', 0.2 * b.valley + 0.34 * b.forest + 0.15 * b.water + 0.3 * b.heights + 0.2 * b.dest],
+      ['dry-branches-01', 0.3 * b.valley + 0.24 * b.forest + 0.2 * b.water + 0.5 * b.heights + 0.3 * b.dest],
+      ['dead-trunk-01', 0.2 * b.valley + 0.22 * b.forest + 0.35 * b.water + 0.2 * b.dest],
+      ['tree-stump-01', 0.3 * b.valley + 0.2 * b.forest + 0.3 * b.water + 0.2 * b.heights + 0.3 * b.dest],
+    ]);
+  }
+  return r < 0.5 ? 'rock-moss-set-01' : 'rock-moss-set-02';
+}
+
+const VEG_CELL: Record<VegetationCategory, number> = {
+  tree: 20, sapling: 23, bush: 13, grass: 11, debris: 27, rock: 19,
+};
+const VEG_SALT: Record<VegetationCategory, number> = {
+  tree: 11, sapling: 23, bush: 37, grass: 53, debris: 71, rock: 89,
+};
+const VEG_TIER_SCALE: Record<VegetationTier, Record<VegetationCategory, number>> = {
+  desktop: { tree: 1, sapling: 1, bush: 1, grass: 1, debris: 1, rock: 1 },
+  mobile: { tree: 0.28, sapling: 0.3, bush: 0.4, grass: 0.3, debris: 0.35, rock: 0.5 },
+};
+const VEG_BOUNDS = { x0: -720, x1: 820, z1: 90, z0: -2880 };
+
+function vegSplatOk(cat: VegetationCategory, s: TerrainSplat): boolean {
+  const ground = s.grass + s.soil;
+  if (cat === 'tree') return ground >= 0.38 && s.scree <= 0.62;
+  if (cat === 'sapling') return ground >= 0.3 && s.scree <= 0.66;
+  if (cat === 'bush') return ground >= 0.22;
+  if (cat === 'grass') return s.rock + s.scree <= 0.82;
+  return true;
+}
+
+/**
+ * Hand-authored hero trees preserved from the M02/M07/M12 composition
+ * (portal framing, grove ancients, gate-approach sentinels). They sit
+ * outside the scatter rules by design; everything around them is the
+ * ecological system above.
+ */
+export const VEG_HEROES: Array<{
+  x: number; z: number; rotY: number; scale: number; species: VegetationSpeciesId;
+}> = [
+  { x: 17, z: 26, rotY: 2.1, scale: 1.9, species: 'island-tree-01' },
+  { x: -19, z: 18, rotY: 5.0, scale: 2.5, species: 'island-tree-02' },
+  { x: 27, z: 41, rotY: 3.9, scale: 2.0, species: 'island-tree-02' },
+  { x: pathCenterX(-578) - 13, z: -578, rotY: 1.2, scale: 3.6, species: 'island-tree-02' },
+  { x: pathCenterX(-592) + 12, z: -592, rotY: 4.0, scale: 3.3, species: 'island-tree-01' },
+  { x: pathCenterX(-610) - 11, z: -610, rotY: 2.6, scale: 3.9, species: 'island-tree-02' },
+  { x: pathCenterX(-655) + 13, z: -655, rotY: 5.3, scale: 3.4, species: 'island-tree-02' },
+  { x: pathCenterX(-668) - 12, z: -668, rotY: 0.6, scale: 3.1, species: 'island-tree-01' },
+  { x: pathCenterX(-715) - 15, z: -715, rotY: 3.1, scale: 3.0, species: 'island-tree-02' },
+  { x: pathCenterX(-725) + 16, z: -725, rotY: 1.8, scale: 2.8, species: 'island-tree-01' },
+  { x: pathCenterX(-485) - 11, z: -485, rotY: 0.7, scale: 3.1, species: 'island-tree-02' },
+  { x: pathCenterX(-512) + 12, z: -512, rotY: 3.4, scale: 2.9, species: 'island-tree-01' },
+  { x: pathCenterX(-548) - 12, z: -548, rotY: 5.1, scale: 3.4, species: 'island-tree-02' },
+  // Phase 02: one fir framing the Sky Stair shoulder (37 m east of the
+  // flight line — outside its clearance corridor, inside the gaze).
+  { x: 252, z: -1740, rotY: 2.4, scale: 0.8, species: 'fir-tree-01' },
+  // Phase 02: destination framing copses at the shelf rim (approach
+  // south-west/east + far corners) — clear of the runway strip.
+  { x: 58, z: -2485, rotY: 1.1, scale: 2.3, species: 'island-tree-02' },
+  { x: 228, z: -2505, rotY: 4.2, scale: 0.72, species: 'fir-tree-01' },
+  { x: 42, z: -2705, rotY: 5.6, scale: 3.3, species: 'island-tree-03' },
+  { x: 246, z: -2725, rotY: 0.4, scale: 3.2, species: 'quiver-tree-01' },
+];
+
+/** Hand-placed outcrops grounding plinth, shores, grove and islands (M02–M08). */
+export const VEG_HERO_ROCKS: Array<{ x: number; z: number; scale: number }> = [
+  { x: 28, z: 14, scale: 1.15 },
+  { x: -29, z: 10, scale: 0.95 },
+  { x: 26, z: -15, scale: 1.3 },
+  { x: -24, z: -13, scale: 0.8 },
+  { x: 26, z: -205, scale: 2.2 },
+  { x: -25, z: -224, scale: 2.6 },
+  { x: 38, z: -300, scale: 2.8 },
+  { x: -36, z: -332, scale: 3.0 },
+  { x: 17, z: -392, scale: 2.2 },
+  { x: 53, z: -418, scale: 2.6 },
+  { x: pathCenterX(-612) - 7, z: -612, scale: 1.9 },
+  { x: pathCenterX(-648) + 8, z: -648, scale: 2.3 },
+  { x: pathCenterX(-700) - 9, z: -700, scale: 2.0 },
+  { x: pathCenterX(-730) + 10, z: -730, scale: 1.7 },
+  { x: pathCenterX(-880) - 6, z: -880, scale: 2.0 },
+  { x: pathCenterX(-1040) + 7, z: -1040, scale: 2.6 },
+  { x: pathCenterX(-1160) - 8, z: -1160, scale: 2.4 },
+  { x: 24, z: -1008, scale: 1.6 },
+  { x: 238, z: -1118, scale: 2.0 },
+];
+
+const VEG_HI_RADIUS = 36;
+
+export function buildVegetationPlacements(tier: VegetationTier): VegetationPlan {
+  const plan: VegetationPlan = { trees: [], saplings: [], bushes: [], grass: [], debris: [], rocks: [] };
+  const cats: VegetationCategory[] = ['tree', 'sapling', 'bush', 'grass', 'debris', 'rock'];
+  const tierScale = VEG_TIER_SCALE[tier];
+  for (const cat of cats) {
+    const cell = VEG_CELL[cat];
+    const salt = VEG_SALT[cat];
+    const out = plan[cat === 'tree' ? 'trees' : cat === 'sapling' ? 'saplings' : cat === 'bush' ? 'bushes' : cat === 'grass' ? 'grass' : cat === 'debris' ? 'debris' : 'rocks'];
+    const gx0 = Math.floor(VEG_BOUNDS.x0 / cell);
+    const gx1 = Math.floor(VEG_BOUNDS.x1 / cell);
+    const gz1 = Math.floor(VEG_BOUNDS.z1 / cell);
+    const gz0 = Math.floor(VEG_BOUNDS.z0 / cell);
+    for (let gz = gz0; gz <= gz1; gz++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const reject = vegHash(gx, gz, salt);
+        const x = (gx + 0.12 + 0.76 * vegHash(gx, gz, salt + 1000)) * cell;
+        const z = (gz + 0.12 + 0.76 * vegHash(gx, gz, salt + 2000)) * cell;
+        const h = terrainHeightAt(x, z);
+        const routeDist = routeDistanceAt(x, z);
+        const density = vegDensity(x, z, h, routeDist)[cat];
+        if (density <= 0.001) continue;
+        if (cat !== 'rock' && reject >= density * tierScale[cat]) continue;
+        const splat = terrainSplatWeights(x, z);
+        let eff = density;
+        if (cat === 'rock') eff *= 0.5 + 1.1 * splat.rock + 0.5 * splat.scree;
+        if (reject >= eff * tierScale[cat]) continue;
+        if (!vegSplatOk(cat, splat)) continue;
+        if (vegBlocked(x, z, h, cat)) continue;
+        if (vegSlopeRise(x, z) > VEG_SLOPE_MAX[cat]) continue;
+        const species = vegSpeciesFor(cat, x, z, h, vegHash(gx, gz, salt + 3000), routeDist);
+        const meta = VEGETATION_SPECIES[species];
+        const sr = vegHash(gx, gz, salt + 4000);
+        out.push({
+          x, y: h, z,
+          rotY: vegHash(gx, gz, salt + 5000) * Math.PI * 2,
+          scale: meta.scaleMin + (meta.scaleMax - meta.scaleMin) * Math.pow(sr, 1.3),
+          species,
+          lod: tier === 'desktop' && routeDist < VEG_HI_RADIUS ? 'hi' : 'lo',
+          shade: 0.82 + 0.3 * vegHash(gx, gz, salt + 6000),
+        });
+      }
+    }
+  }
+  // Heroes bypass the scatter (composed, not generated).
+  for (const hero of VEG_HEROES) {
+    plan.trees.push({
+      x: hero.x, y: terrainHeightAt(hero.x, hero.z), z: hero.z,
+      rotY: hero.rotY, scale: hero.scale, species: hero.species,
+      lod: tier === 'desktop' ? 'hi' : 'lo', shade: 1, hero: true,
+    });
+  }
+  VEG_HERO_ROCKS.forEach((rock, i) => {
+    const routeDist = routeDistanceAt(rock.x, rock.z);
+    plan.rocks.push({
+      x: rock.x, y: terrainHeightAt(rock.x, rock.z), z: rock.z,
+      rotY: vegHash(i, 7, 1234) * Math.PI * 2, scale: rock.scale,
+      species: 'rock-moss-set-02',
+      lod: tier === 'desktop' && routeDist < VEG_HI_RADIUS ? 'hi' : 'lo',
+      shade: 1, hero: true,
+    });
+  });
+  return plan;
+}
