@@ -37,7 +37,9 @@ jobs:
     # desktop SwiftShader readback + Lenis settle waits need the
     # headroom to finish all five frames; the job still fails closed
     # rather than hanging.
-    timeout-minutes: 14
+    # M11: eleven frames per device (full six-chapter journey) roughly
+    # doubles capture time; 24 min is the honest ceiling for that set.
+    timeout-minutes: 24
     # contents:write lets the evidence step publish captures to the
     # orphan `world-visual-evidence` branch (see below).
     permissions:

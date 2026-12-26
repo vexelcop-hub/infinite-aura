@@ -95,10 +95,12 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     );
     await page.waitForTimeout(400);
   };
-  // Fractions are global scroll fractions. The journey now has five
-  // chapters (M06 valley, M07 forest, M08 water, M09 heights, M10
-  // destination), so the opening occupies u ≤ OPENING_END_U (0.168):
-  // values are the M05 opening fractions multiplied by 0.168.
+  // Fractions are global scroll fractions across the six chapters
+  // (opening ≤0.168, valley ≤0.335, forest ≤0.482, water ≤0.644,
+  // heights ≤0.817, destination →1). Views 01–05 are the M05 opening
+  // regression set (M05 fractions × OPENING_END_U); views 06–11 are
+  // the M11 full-journey review set, one or two frames per chapter at
+  // chapter-local midpoints, identical fractions on both devices.
   const isDesktop = testInfo.project.name === 'desktop-1440x900';
   const views = [
     { name: '01-initial-mysterious', desktop: 0.0, mobile: 0.0 },
@@ -106,6 +108,12 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     { name: '03-platform-approach', desktop: 0.078, mobile: 0.066 },
     { name: '04-crossing-dark-opening', desktop: 0.084, mobile: 0.078 },
     { name: '05-first-world-glimpse', desktop: 0.143, mobile: 0.143 },
+    { name: '06-valley-reveal', desktop: 0.24, mobile: 0.24 },
+    { name: '07-forest-canopy', desktop: 0.41, mobile: 0.41 },
+    { name: '08-water-reveal', desktop: 0.56, mobile: 0.56 },
+    { name: '09-heights-stair', desktop: 0.73, mobile: 0.73 },
+    { name: '10-destination-arrival', desktop: 0.9, mobile: 0.9 },
+    { name: '11-destination-editorial', desktop: 1.0, mobile: 1.0 },
   ];
   for (const view of views) {
     const fraction = isDesktop ? view.desktop : view.mobile;
