@@ -1,13 +1,19 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  OPENING_END_U,
   PORTAL,
   SITE_H,
+  VALLEY,
   WORLD_SUN_DIR,
   buildCameraKeys,
+  buildValleyCameraKeys,
+  pathCenterX,
   portalLocalToWorld,
   riverCenterX,
+  riverHalfWidthAt,
   terrainHeightAt,
+  valleyLakeBandAt,
   waterYAt,
 } from './worldLayout';
 
@@ -28,10 +34,11 @@ describe('world terrain', () => {
     }
   });
 
-  it('rises into valley walls and a northern rim', () => {
+  it('rises into valley walls and a northern headwall (M06)', () => {
     expect(terrainHeightAt(120, -40)).toBeGreaterThan(8);
     expect(terrainHeightAt(0, -320)).toBeGreaterThan(14);
     expect(terrainHeightAt(0, -300)).toBeGreaterThan(terrainHeightAt(0, -60) + 8);
+    expect(terrainHeightAt(-60, -360)).toBeGreaterThan(18);
   });
 
   it('keeps the walkway south of the portal approachable (no cliffs)', () => {
@@ -40,12 +47,21 @@ describe('world terrain', () => {
     }
   });
 
-  it('carves a river channel below its water line beyond the portal', () => {
-    for (const z of [-60, -120, -200]) {
+  it('carves a river/lake channel below its water line beyond the portal', () => {
+    // [z, bank offset]: the lake basin (M06) widens the shoreline, so
+    // containment is checked outside the local water half-width.
+    const cases: [number, number][] = [
+      [-60, 9],
+      [-120, 9],
+      [-200, 16],
+      [VALLEY.lakeCenterZ, 17],
+      [-300, 9],
+    ];
+    for (const [z, bank] of cases) {
       // Channel bed below the water surface, banks above it (containment).
       expect(terrainHeightAt(riverCenterX(z), z)).toBeLessThan(waterYAt(z));
-      expect(terrainHeightAt(riverCenterX(z) + 9, z)).toBeGreaterThan(waterYAt(z));
-      expect(terrainHeightAt(riverCenterX(z) - 9, z)).toBeGreaterThan(waterYAt(z));
+      expect(terrainHeightAt(riverCenterX(z) + bank, z)).toBeGreaterThan(waterYAt(z));
+      expect(terrainHeightAt(riverCenterX(z) - bank, z)).toBeGreaterThan(waterYAt(z));
     }
   });
 
@@ -76,6 +92,64 @@ describe('sun/sky', () => {
   it('has a unit sun direction', () => {
     expect(WORLD_SUN_DIR.length()).toBeCloseTo(1, 5);
   });
+});
+
+describe('the valley (M06)', () => {
+  it('opens a lake basin whose shores rise above the water line', () => {
+    expect(valleyLakeBandAt(VALLEY.lakeCenterZ)).toBeGreaterThan(0.95);
+    expect(riverHalfWidthAt(VALLEY.lakeCenterZ)).toBeGreaterThan(11);
+    const z = VALLEY.lakeCenterZ;
+    const cx = riverCenterX(z);
+    expect(terrainHeightAt(cx, z)).toBeLessThan(waterYAt(z));
+    expect(terrainHeightAt(cx + 17, z)).toBeGreaterThan(waterYAt(z));
+    expect(terrainHeightAt(cx - 17, z)).toBeGreaterThan(waterYAt(z));
+  });
+
+  it('lowers the forest gate in the headwall far below its shoulders', () => {
+    const gate = terrainHeightAt(VALLEY.forestGateX, VALLEY.forestGateZ);
+    expect(gate).toBeLessThan(terrainHeightAt(-70, -380) - 12);
+    expect(gate).toBeLessThan(terrainHeightAt(115, -380) - 12);
+  });
+
+  it('keeps the trail on dry ground east of the water', () => {
+    for (let z = -60; z >= -420; z -= 20) {
+      const offset = Math.abs(pathCenterX(z) - riverCenterX(z));
+      expect(offset).toBeGreaterThan(riverHalfWidthAt(z) + 1.5);
+    }
+  });
+
+  it.each([false, true])(
+    'mobile=%s: valley camera continues the opening seamlessly to the threshold',
+    (isMobile) => {
+      const opening = buildCameraKeys(isMobile);
+      const valley = buildValleyCameraKeys(isMobile);
+      // Chapter seam: identical position and gaze at the boundary.
+      const oPos = opening.pos.getPointAt(1);
+      const vPos = valley.pos.getPointAt(0);
+      expect(vPos.x).toBeCloseTo(oPos.x, 6);
+      expect(vPos.y).toBeCloseTo(oPos.y, 6);
+      expect(vPos.z).toBeCloseTo(oPos.z, 6);
+      const oLook = opening.look.getPointAt(1);
+      const vLook = valley.look.getPointAt(0);
+      expect(vLook.x).toBeCloseTo(oLook.x, 6);
+      expect(vLook.y).toBeCloseTo(oLook.y, 6);
+      expect(vLook.z).toBeCloseTo(oLook.z, 6);
+      // Ends at the forest threshold, gazing through the gate notch.
+      expect(valley.pos.getPointAt(1).z).toBeLessThan(-400);
+      expect(valley.look.getPointAt(1).z).toBeLessThan(-550);
+      expect(OPENING_END_U).toBeGreaterThan(0.4);
+      expect(OPENING_END_U).toBeLessThan(0.6);
+      // Dense check: always above terrain, always facing generally north.
+      for (let sIdx = 0; sIdx <= 200; sIdx++) {
+        const u = sIdx / 200;
+        const p = valley.pos.getPointAt(u);
+        const l = valley.look.getPointAt(u);
+        expect(l.z - p.z).toBeLessThan(0);
+        expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
+        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+      }
+    },
+  );
 });
 
 describe('camera choreography', () => {

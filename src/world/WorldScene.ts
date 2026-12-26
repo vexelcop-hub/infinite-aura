@@ -11,24 +11,32 @@ import {
   type PhotographedModelKind,
 } from '../portal/photographedValley';
 import {
+  OPENING_END_U,
   PORTAL,
   SITE_H,
+  VALLEY,
   WORLD_SKY_ROTATION_Y,
   WORLD_SUN_DIR,
   buildCameraKeys,
+  buildValleyCameraKeys,
+  pathCenterX,
   riverCenterX,
+  riverHalfWidthAt,
   terrainHeightAt,
+  valleyLakeBandAt,
   waterYAt,
   type CameraKeys,
 } from './worldLayout';
 
 /**
- * THE IMPOSSIBLE PORTAL — opening-sequence scene for `#/world-preview`.
+ * THE IMPOSSIBLE PORTAL + THE VALLEY — scene for `#/world-preview`.
  * Isolated from the shipped Multiportal world (PortalScene untouched):
- * a monumental porcelain portal on a flattened site in a photographed
- * valley, built from the same CC0 pipeline as M30/M31 (scanned trees,
- * grass, sorrel, moss rocks, Ground 013 PBR, HDRI sky/light). All heavy
- * assets stream in after the first frame; every system degrades alone.
+ * a monumental porcelain portal on a flattened site, then (M06) a full
+ * valley chapter beyond it — river/lake basin, rocky spurs, terraced
+ * headwall, layered distant ridges and a forested gate threshold —
+ * built from the same CC0 pipeline (scanned trees, grass, sorrel, moss
+ * rocks, Ground 013 PBR, HDRI sky/light). All heavy assets stream in
+ * after the first frame; every system degrades alone.
  */
 
 function mulberry32(seed: number) {
@@ -72,6 +80,7 @@ export class WorldScene {
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private keys: CameraKeys;
+  private valleyKeys: CameraKeys;
   private raf = 0;
   private disposed = false;
   private readyFired = false;
@@ -102,15 +111,20 @@ export class WorldScene {
 
     // M02: 47° desktop (was a flat 40° telephoto) — nearer, lower opening
     // camera needs the wider perspective to loom rather than present.
-    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 47, 1, 0.3, 1200);
+    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 47, 1, 0.3, 2000);
     this.keys = buildCameraKeys(this.isMobile);
-    this.scene.fog = new THREE.Fog(new THREE.Color('#aec09e'), 130, 460); // M05 v2: v1 deepening still washed pale in frames — deeper fog/terrain, sky 0.72
+    this.valleyKeys = buildValleyCameraKeys(this.isMobile);
+    // M06: aerial perspective now spans the whole valley (lake → headwall
+    // → distant ridges) instead of the M05 opening-only band.
+    this.scene.fog = new THREE.Fog(new THREE.Color('#b3c1a6'), 150, 1050);
     this.scene.add(this.group);
 
     this.buildLights();
     this.buildFallbackSky();
     this.buildTerrain();
     this.buildRiver();
+    this.buildValleyPath();
+    this.buildDistantRidges();
     this.buildPortal();
     this.loadVegetation();
     this.loadSky();
@@ -237,10 +251,16 @@ export class WorldScene {
       if (h > 7) c.lerp(cForest, smooth((h - 7) / 16) * (0.3 + 0.5 * n3));
       const slope =
         Math.abs(terrainHeightAt(wx + 1.5, wz) - h) + Math.abs(terrainHeightAt(wx, wz + 1.5) - h);
-      c.lerp(cRock, clamp01((slope - 0.55) * 1.3) * 0.7);
+      c.lerp(cRock, clamp01((slope - 0.45) * 1.5) * 0.75);
       if (wz < -14) {
         const rd = Math.abs(wx - riverCenterX(wz));
-        c.lerp(cWet, smooth((10 - rd) / 7) * 0.75);
+        c.lerp(cWet, smooth((riverHalfWidthAt(wz) + 3.2 - rd) / 5) * 0.8);
+      }
+      const lake = valleyLakeBandAt(wz);
+      if (lake > 0) c.lerp(cLush, lake * 0.35);
+      if (wz < -330) {
+        const gateDist = Math.abs(wx - VALLEY.forestGateX);
+        c.lerp(cForest, (1 - smooth((gateDist - 6) / 42)) * 0.45 * smooth((-wz - 330) / 60));
       }
       const dSite = Math.hypot(wx, wz);
       c.lerp(cSite, smooth((34 - dSite) / 20) * 0.85);
@@ -301,22 +321,27 @@ export class WorldScene {
   }
 
   private buildRiver() {
-    const across = [-3.4, -1.7, 0, 1.7, 3.4];
+    // M06: the ribbon follows the water-level profile and widens into
+    // the lake basin (riverHalfWidthAt), running the full valley length
+    // to the forest gate. Edges tuck below the carved banks.
+    const fractions = [-1, -0.55, 0, 0.55, 1];
     const positions: number[] = [];
     const indices: number[] = [];
     let row = 0;
-    for (let z = -22; z >= -320; z -= 3) {
+    for (let z = -22; z >= -458; z -= 3) {
       const cx = riverCenterX(z);
       const wy = waterYAt(z);
-      for (const off of across) {
-        const edge = Math.abs(off) > 1.7 ? -0.22 : 0;
-        positions.push(cx + off, wy + edge, z);
+      const half = riverHalfWidthAt(z);
+      for (const f of fractions) {
+        const af = Math.abs(f);
+        const edge = af >= 0.99 ? -0.16 : af > 0.6 ? -0.05 : 0;
+        positions.push(cx + f * half, wy + edge, z);
       }
       if (row > 0) {
-        const a = (row - 1) * across.length;
-        const b = row * across.length;
-        for (let s = 0; s < across.length - 1; s++) {
-          indices.push(a + s, b + s, a + s + 1, b + s, b + s + 1, a + s + 1);
+        const a = (row - 1) * fractions.length;
+        const b = row * fractions.length;
+        for (let k = 0; k < fractions.length - 1; k++) {
+          indices.push(a + k, b + k, a + k + 1, b + k, b + k + 1, a + k + 1);
         }
       }
       row++;
@@ -326,16 +351,151 @@ export class WorldScene {
     geo.setIndex(indices);
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#2e4a42'),
-      roughness: 0.07,
+      color: new THREE.Color('#2c4a44'),
+      roughness: 0.06,
       metalness: 0,
-      envMapIntensity: 1.5,
+      envMapIntensity: 1.7,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.95,
     });
     const water = new THREE.Mesh(geo, mat);
     water.receiveShadow = true;
     this.scene.add(water);
+  }
+
+  /**
+   * The valley trail: a quiet mineral-earth path on the river/lake east
+   * bank, curving into the forest gate — the visual thread that ties the
+   * portal exit to the valley destination (and, later, the garment
+   * discoveries along the route; no objects are placed on it in M06).
+   */
+  private buildValleyPath() {
+    const fractions = [-1, -0.5, 0, 0.5, 1];
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const cEdge = new THREE.Color('#8f866d');
+    const cMid = new THREE.Color('#a79a7d');
+    const c = new THREE.Color();
+    let row = 0;
+    for (let z = -16; z >= -446; z -= 3.2) {
+      const cx = pathCenterX(z);
+      const half = 1.35 + 0.55 * valleyLakeBandAt(z) + 0.3 * smooth((-z - 300) / 120);
+      for (const f of fractions) {
+        const x = cx + f * half;
+        const y = terrainHeightAt(x, z) + 0.07 + (Math.abs(f) < 0.6 ? 0.05 : 0);
+        positions.push(x, y, z);
+        const n = 0.5 + 0.5 * vnoise(x * 0.08 + 2.2, z * 0.08 - 6.1);
+        c.lerpColors(cEdge, cMid, (1 - Math.abs(f)) * (0.75 + 0.25 * n));
+        colors.push(c.r, c.g, c.b);
+      }
+      if (row > 0) {
+        const a = (row - 1) * fractions.length;
+        const b = row * fractions.length;
+        for (let k = 0; k < fractions.length - 1; k++) {
+          indices.push(a + k, b + k, a + k + 1, b + k, b + k + 1, a + k + 1);
+        }
+      }
+      row++;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0.15,
+      transparent: true,
+      opacity: 0.88,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      depthWrite: false,
+    });
+    const path = new THREE.Mesh(geo, mat);
+    path.name = 'valley-trail';
+    path.receiveShadow = true;
+    path.renderOrder = 1;
+    this.scene.add(path);
+  }
+
+  /**
+   * Layered distant ridges beyond the headwall (M06): three faceted
+   * massif layers with the forest-gate notch carved through each, so the
+   * valley's destination reads through successive depth planes. Pure
+   * geometry + vertex colour — no new assets, negligible cost.
+   */
+  private buildDistantRidges() {
+    const layers = [
+      { z: -512, depth: 95, base: 30, amp: 30, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
+      { z: -640, depth: 125, base: 44, amp: 46, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
+      { z: -810, depth: 155, base: 62, amp: 64, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
+    ];
+    const SEG = 110;
+    const X0 = -680;
+    const X1 = 680;
+    for (const layer of layers) {
+      const cLow = new THREE.Color(layer.low);
+      const cMid = new THREE.Color(layer.mid);
+      const cHigh = new THREE.Color(layer.high);
+      const c = new THREE.Color();
+      const heightAt = (x: number) => {
+        const n1 = vnoise(x * 0.0045 + layer.seed, layer.seed * 1.7);
+        const n2 = vnoise(x * 0.013 - layer.seed, layer.seed * 0.3);
+        let h = layer.base + layer.amp * (0.55 + 0.28 * n1 + 0.17 * n2);
+        const gateFactor = layer.gate + (1 - layer.gate) * smooth((Math.abs(x - VALLEY.forestGateX) - 30) / 110);
+        return Math.max(6, h * gateFactor);
+      };
+      // Rows: south skirt, south crest, mid shoulder, north crest, north skirt.
+      const positions: number[] = [];
+      const colors: number[] = [];
+      const indices: number[] = [];
+      for (let i = 0; i <= SEG; i++) {
+        const x = X0 + ((X1 - X0) * i) / SEG;
+        const h = heightAt(x);
+        const rows: [number, number][] = [
+          [-14, layer.z],
+          [h, layer.z],
+          [h * 0.78 + (vnoise(x * 0.02 + layer.seed, layer.seed) * 2), layer.z - layer.depth * 0.48],
+          [h * 0.58, layer.z - layer.depth],
+          [-14, layer.z - layer.depth],
+        ];
+        for (const [ry, rz] of rows) {
+          positions.push(x, ry, rz);
+          const t = clamp01((ry + 14) / (h + 14));
+          if (t < 0.55) c.lerpColors(cLow, cMid, t / 0.55);
+          else c.lerpColors(cMid, cHigh, (t - 0.55) / 0.45);
+          const shade = 0.92 + 0.16 * (0.5 + 0.5 * vnoise(x * 0.02 + layer.seed * 3.1, rz * 0.02 - layer.seed));
+          colors.push(c.r * shade, c.g * shade, c.b * shade);
+        }
+        if (i > 0) {
+          const a = (i - 1) * 5;
+          const b = i * 5;
+          for (let r = 0; r < 4; r++) {
+            indices.push(a + r, b + r, a + r + 1, b + r, b + r + 1, a + r + 1);
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 1,
+        metalness: 0,
+        envMapIntensity: 0.25,
+        flatShading: true,
+      });
+      const ridge = new THREE.Mesh(geo, mat);
+      ridge.name = 'distant-ridge';
+      ridge.frustumCulled = false;
+      this.scene.add(ridge);
+    }
   }
 
   // ----------------------------------------------------------------- portal
@@ -571,6 +731,11 @@ export class WorldScene {
       [-24, -70], [26, -95], [-30, -130], [20, -150], [-16, -185], [30, -175],
       // M02 riverbank lines so the first reveal reads as a wooded valley.
       [-14, -42], [18, -58], [-20, -88], [14, -118], [-12, -152],
+      // M06: lake-shore groves, spur-base stands and the darkening
+      // tree mass that frames the forest gate (threshold, not the
+      // unwbuilt Forest region itself).
+      [-30, -228], [22, -258], [-26, -292], [16, -322], [-20, -352],
+      [42, -382], [14, -402], [-28, -388], [52, -420],
     ];
     const rise = (x: number, z: number) =>
       Math.abs(terrainHeightAt(x + 1.2, z) - terrainHeightAt(x - 1.2, z)) +
@@ -581,6 +746,8 @@ export class WorldScene {
         const x = cx + (rand() - 0.5) * 18;
         const z = cz + (rand() - 0.5) * 18;
         if (Math.hypot(x, z) < 26) continue;
+        // Keep the trail corridor clear so the route reads as a path.
+        if (z < -30 && Math.abs(x - pathCenterX(z)) < 5) continue;
         if (rise(x, z) > 3.2) continue;
         if (anchors.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 64)) continue;
         const species: 1 | 2 = rand() < 0.5 ? 1 : 2;
@@ -651,16 +818,27 @@ export class WorldScene {
       attempts++;
       let gx: number;
       let gz: number;
-      if (rand() < 0.5 && anchors.length) {
+      const zone = rand();
+      if (zone < 0.35 && anchors.length) {
         const a = anchors[Math.floor(rand() * anchors.length)];
         gx = a.x + (rand() + rand() - 1) * 8;
         gz = a.z + (rand() + rand() - 1) * 8;
+      } else if (zone < 0.62) {
+        // Riparian fringe along river and lake shores.
+        gz = -28 - rand() * 360;
+        gx = riverCenterX(gz) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(gz) + 1.5 + rand() * 9);
+      } else if (zone < 0.85) {
+        // Valley-floor meadows.
+        gx = (rand() < 0.5 ? -1 : 1) * (7 + Math.pow(rand(), 1.3) * 52);
+        gz = -35 - rand() * 355;
       } else {
-        gx = (rand() < 0.5 ? -1 : 1) * (9 + Math.pow(rand(), 1.3) * 68);
-        gz = 66 - rand() * 260;
+        // Dry lower slopes.
+        gx = (rand() < 0.5 ? -1 : 1) * (34 + rand() * 42);
+        gz = -60 - rand() * 330;
       }
       if (Math.hypot(gx, gz) < 24) continue;
-      if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < 5.5) continue;
+      if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < riverHalfWidthAt(gz) + 1.2) continue;
+      if (gz < -30 && Math.abs(gx - pathCenterX(gz)) < 2) continue;
       if (this.slopeRise(gx, gz) > 3.4) continue;
       const scale = 1.05 + rand() * 1.15;
       const source = sources[placed % sources.length];
@@ -694,13 +872,27 @@ export class WorldScene {
     let idx = 0;
     const centers = this.isMobile ? 10 : 18;
     for (let cxi = 0; cxi < centers; cxi++) {
-      const cx = (rand() < 0.5 ? -1 : 1) * (17 + Math.pow(rand(), 1.3) * 46);
-      const cz = 55 - rand() * 210;
+      let cx: number;
+      let cz: number;
+      const zone = rand();
+      if (zone < 0.45) {
+        // Lake shores.
+        cz = -170 - rand() * 110;
+        cx = riverCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(cz) + 2.5 + rand() * 7);
+      } else if (zone < 0.75) {
+        // Headwall meadow around the forest gate.
+        cz = -300 - rand() * 120;
+        cx = VALLEY.forestGateX + (rand() - 0.5) * 70;
+      } else {
+        cx = (rand() < 0.5 ? -1 : 1) * (17 + Math.pow(rand(), 1.3) * 46);
+        cz = 55 - rand() * 330;
+      }
       for (let i = 0; i < 3; i++) {
         const gx = cx + (rand() - 0.5) * 3.6;
         const gz = cz + (rand() - 0.5) * 3.6;
         if (Math.hypot(gx, gz) < 24) continue;
-        if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < 6) continue;
+        if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < riverHalfWidthAt(gz) + 2) continue;
+        if (gz < -30 && Math.abs(gx - pathCenterX(gz)) < 2.5) continue;
         // M05: was 4.5–9× — giant magenta blooms at frame edges in the
         // captures. 2.2–3.5× reads as flowering groundcover instead.
         const scale = 2.2 + rand() * 1.3;
@@ -731,6 +923,13 @@ export class WorldScene {
       { x: -29, z: 10, scale: 0.95 },
       { x: 26, z: -15, scale: 1.3 },
       { x: -24, z: -13, scale: 0.8 },
+      // M06: large outcrops grounding lake shore, spur bases and gate.
+      { x: 26, z: -205, scale: 2.2 },
+      { x: -25, z: -224, scale: 2.6 },
+      { x: 38, z: -300, scale: 2.8 },
+      { x: -36, z: -332, scale: 3.0 },
+      { x: 17, z: -392, scale: 2.2 },
+      { x: 53, z: -418, scale: 2.6 },
     ];
     for (const hp of handPlaced) {
       const rock = sources[Math.floor(rand() * sources.length)].clone();
@@ -738,7 +937,7 @@ export class WorldScene {
       rock.frustumCulled = true;
       placeObjectOnGround(
         rock,
-        { x: hp.x, z: hp.z, rotY: rand() * Math.PI * 2, scale: hp.scale, bury: 0.06 + hp.scale * 0.05 },
+        { x: hp.x, z: hp.z, rotY: rand() * Math.PI * 2, scale: hp.scale, bury: 0.12 + hp.scale * 0.07 },
         (gx, gz) => terrainHeightAt(gx, gz),
       );
       this.group.add(rock);
@@ -750,25 +949,36 @@ export class WorldScene {
       attempts++;
       let x: number;
       let z: number;
-      if (rand() < 0.6) {
-        z = -30 - rand() * 190;
-        x = riverCenterX(z) + (rand() < 0.5 ? -1 : 1) * (5.5 + rand() * 3.5);
+      let bigScale = false;
+      const zone = rand();
+      if (zone < 0.5) {
+        // Lake shore rocks.
+        z = -175 - rand() * 95;
+        x = riverCenterX(z) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(z) + 1 + rand() * 5);
+      } else if (zone < 0.78) {
+        // Spur bases and the gate — larger outcrop scale.
+        const spots: [number, number][] = [[38, -300], [-36, -332], [17, -392], [53, -418], [-30, -160], [34, -240]];
+        const sp = spots[Math.floor(rand() * spots.length)];
+        x = sp[0] + (rand() - 0.5) * 16;
+        z = sp[1] + (rand() - 0.5) * 16;
+        bigScale = true;
       } else {
         x = (rand() < 0.5 ? -1 : 1) * (15 + rand() * 55);
-        z = 50 - rand() * 220;
+        z = 50 - rand() * 380;
       }
       if (Math.hypot(x, z) < 25) continue;
-      if (this.slopeRise(x, z) > 3.2) continue;
+      if (z < -30 && Math.abs(x - pathCenterX(z)) < 2.5) continue;
+      if (this.slopeRise(x, z) > 5.2) continue;
       if (placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 36)) continue;
       placed.push({ x, z });
-      const scale = 0.5 + rand() * 0.85;
+      const scale = bigScale ? 1.4 + rand() * 1.4 : 0.5 + rand() * 0.85;
       const source = sources[Math.floor(rand() * sources.length)];
       const rock = source.clone();
       rock.name = 'rock-moss-set-02';
       rock.frustumCulled = true;
       placeObjectOnGround(
         rock,
-        { x, z, rotY: rand() * Math.PI * 2, scale, bury: 0.06 + scale * 0.05 },
+        { x, z, rotY: rand() * Math.PI * 2, scale, bury: 0.1 + scale * 0.07 },
         (gx, gz) => terrainHeightAt(gx, gz),
       );
       this.group.add(rock);
@@ -786,8 +996,14 @@ export class WorldScene {
   }
 
   private applyProgress(u: number) {
-    const p = this.keys.pos.getPointAt(clamp01(u));
-    const l = this.keys.look.getPointAt(clamp01(u));
+    // M06: two chapters on one scroll. The opening (u ≤ OPENING_END_U)
+    // keeps its exact M02/M05 pacing; The Valley continues from the
+    // opening's final key to the forest-gate threshold.
+    const inOpening = u <= OPENING_END_U;
+    const curves = inOpening ? this.keys : this.valleyKeys;
+    const t = inOpening ? u / OPENING_END_U : (u - OPENING_END_U) / (1 - OPENING_END_U);
+    const p = curves.pos.getPointAt(clamp01(t));
+    const l = curves.look.getPointAt(clamp01(t));
     this.camera.position.copy(p);
     this.camera.lookAt(l);
   }

@@ -95,20 +95,18 @@ test('screenshot: world-preview portal journey views', async ({ page }, testInfo
     );
     await page.waitForTimeout(400);
   };
-  // Fractions from the exact spline arc-length mapping (three.js
-  // CatmullRomCurve3.getPointAt in node): desktop throat mid u=0.574,
-  // mobile u=0.527; reveal at z≈+32 (0.28/0.20), approach at z≈+12
-  // (0.46/0.39), glimpse past exit with finale beat (0.85 both).
+  // Fractions are global scroll fractions. M06 elongated the journey
+  // (The Valley chapter), so the opening chapter now occupies
+  // u ≤ OPENING_END_U (0.5): values are the M05 opening fractions
+  // (desktop throat ≈0.50, mobile ≈0.46; reveal 0.28/0.20; approach
+  // 0.46/0.39; glimpse 0.85) multiplied by 0.5.
   const isDesktop = testInfo.project.name === 'desktop-1440x900';
   const views = [
     { name: '01-initial-mysterious', desktop: 0.0, mobile: 0.0 },
-    { name: '02-architectural-reveal', desktop: 0.28, mobile: 0.2 },
-    { name: '03-platform-approach', desktop: 0.46, mobile: 0.39 },
-    // M05 empirical correction: at 0.57/0.53 the camera had already
-    // exited (frames show open valley + portal shadow, no throat).
-    // Throat interior sits ≈0.50 desktop / ≈0.46 mobile.
-    { name: '04-crossing-dark-opening', desktop: 0.5, mobile: 0.46 },
-    { name: '05-first-world-glimpse', desktop: 0.85, mobile: 0.85 },
+    { name: '02-architectural-reveal', desktop: 0.14, mobile: 0.1 },
+    { name: '03-platform-approach', desktop: 0.23, mobile: 0.195 },
+    { name: '04-crossing-dark-opening', desktop: 0.25, mobile: 0.23 },
+    { name: '05-first-world-glimpse', desktop: 0.425, mobile: 0.425 },
   ];
   for (const view of views) {
     const fraction = isDesktop ? view.desktop : view.mobile;

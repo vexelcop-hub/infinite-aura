@@ -1,5 +1,6 @@
-/* THE IMPOSSIBLE PORTAL — #/world-preview overlay composition.
-   Fixed WebGL canvas + staged brand typography driven by scroll progress.
+/* THE IMPOSSIBLE PORTAL + THE VALLEY — #/world-preview overlay.
+   Fixed WebGL canvas + staged brand typography driven by scroll
+   progress: opening chapter (first half), valley chapter (second).
    Palette/type follow the house system (styles.css tokens). */
 
 .world-root {
@@ -21,11 +22,13 @@
 .world-spacer {
   position: relative;
   z-index: 1;
-  height: 640vh;
+  /* M06: opening chapter keeps its 640vh (half of 1280vh); the valley
+     chapter gets the second half of the scroll. */
+  height: 1280vh;
   pointer-events: none;
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .world-spacer { height: 760vh; }
+  .world-spacer { height: 1520vh; }
 }
 
 /* top chrome — restrained, dark over sky */
@@ -95,6 +98,8 @@
   letter-spacing: -0.01em;
 }
 .world-beat--presence { bottom: 16vh; }
+.world-beat--valley { bottom: 13vh; }
+.world-beat--forest { bottom: 15vh; }
 
 .world-end {
   position: fixed;

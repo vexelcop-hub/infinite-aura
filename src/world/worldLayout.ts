@@ -1,21 +1,30 @@
 import * as THREE from 'three';
 
 /**
- * THE IMPOSSIBLE PORTAL — layout mathematics for the `#/world-preview`
- * prototype (Milestone "01: The New World").
+ * THE IMPOSSIBLE PORTAL + THE VALLEY — layout mathematics for the
+ * `#/world-preview` experience (`/world-preview` route).
  *
  * Pure, deterministic geography shared by WorldScene (rendering) and its
- * unit tests: the valley heightfield, the winding river, the portal's
- * dimensions/transform, the sun/sky alignment and the Arrival → Reveal →
- * Approach → Crossing → First-Reveal camera choreography. No scene graph,
- * no DOM — everything here can be verified headlessly.
+ * unit tests: the valley heightfield, the winding river/lake, the
+ * portal's dimensions/transform, the sun/sky alignment and the two
+ * scroll chapters — Arrival → Reveal → Approach → Crossing → First
+ * Reveal (the opening, preserved from M02/M05) and The Valley
+ * (M06: river/lake basin, terraced spurs, headwall, forest-gate
+ * threshold). No scene graph, no DOM — everything here can be verified
+ * headlessly.
  *
  * Geography: a north–south valley. The portal stands at the origin on a
  * flattened architectural site, turned −0.16 rad against the valley axis
  * (the "impossible" skew). The camera journey travels south→north
- * (+z → −z), threads the portal passage, and ends looking up the valley
- * where the river winds toward a rim of hills.
+ * (+z → −z), threads the portal passage, then continues up the valley:
+ * the river widens into a lake basin between rocky spurs, the floor
+ * climbs terraces beneath a high headwall, and the route ends at a
+ * forested gate-notch in the rim — the threshold toward the future
+ * Forest region (not built in M06).
  */
+
+/** Scroll fraction at which the opening chapter ends and The Valley begins. */
+export const OPENING_END_U = 0.5;
 
 export const SITE_H = -0.7;
 
@@ -72,35 +81,114 @@ export function riverCenterX(z: number): number {
   return 10 * Math.sin(z * 0.012 + 1.3) + 6 * Math.sin(z * 0.031 + 0.7);
 }
 
-/** Valley heightfield. Flattened at the portal site; river channel carved beyond it. */
+/** M06 valley landmarks (shared by terrain, water, path and camera). */
+export const VALLEY = {
+  lakeCenterZ: -222,
+  forestGateX: 34,
+  forestGateZ: -438,
+} as const;
+
+/** 0..1 envelope of the lake basin along z (wide water between rocky spurs). */
+export function valleyLakeBandAt(z: number): number {
+  const d = -z;
+  return smooth((d - 182) / 34) * (1 - smooth((d - 258) / 34));
+}
+
+/** Half-width of the water surface: a narrow river ribbon that opens into the lake. */
+export function riverHalfWidthAt(z: number): number {
+  return 3.6 + 8.9 * valleyLakeBandAt(z);
+}
+
+/** Gradual descent of the valley floor from the portal site toward the headwall. */
+export function valleyFloorDropAt(z: number): number {
+  return smooth((-z - 45) / 260) * 2.6;
+}
+
+/** Longitudinal water level (smooth profile; the lake band flattens slightly). */
+export function waterLevelAt(z: number): number {
+  return SITE_H - valleyFloorDropAt(z) - 0.55 - 0.12 * valleyLakeBandAt(z);
+}
+
+/** Finite-support shoulder/spur bump (1 at centre, 0 at the elliptical rim). */
+function spur(x: number, z: number, cx: number, cz: number, rx: number, rz: number, amp: number): number {
+  const dx = (x - cx) / rx;
+  const dz = (z - cz) / rz;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= 1) return 0;
+  const t = 1 - d2;
+  return amp * t * t;
+}
+
+/**
+ * Valley heightfield. Flattened at the portal site; beyond it, a wide
+ * U-shaped valley: floor descending northward, walls that breathe around
+ * the lake basin, rocky spurs/terraces jutting in from alternating sides
+ * (the S-curve sightlines of the reveal), a high northern headwall with
+ * one low forested gate-notch, and a carved river/lake channel.
+ */
 export function terrainHeightAt(x: number, z: number): number {
   const ax = Math.abs(x);
-  // Valley walls + far lateral rise.
-  let h =
-    -0.7 +
-    Math.pow(smooth((ax - 24) / 72), 1.55) * 17 +
-    smooth((ax - 140) / 200) * 22;
+  const north = -z;
+  const lake = valleyLakeBandAt(z);
+  // The valley breathes: narrow at the portal, broad at the lake, then
+  // narrowing again toward the headwall gate.
+  const wallStart =
+    23 + 17 * lake + 7 * smooth((north - 255) / 120) - 5 * smooth((north - 355) / 85);
+  let h = SITE_H - valleyFloorDropAt(z);
+  h += Math.pow(smooth((ax - wallStart) / 72), 1.55) * (17 + 8 * smooth((north - 80) / 190));
+  h += smooth((ax - 135) / 205) * 30;
+  // Ridge noise on the walls only — the floor stays walkable.
+  const wallMask = smooth((ax - wallStart) / 55);
+  h +=
+    wallMask *
+    (vnoise(x * 0.016 + 4.7, z * 0.016 - 8.3) * 2.6 + vnoise(x * 0.045 - 9.1, z * 0.045 + 3.3) * 1.1) *
+    (1 + 0.5 * smooth((north - 120) / 180));
   // Gentle floor roll, growing away from the walkway.
   const rollAmp = 0.15 + 0.85 * smooth((ax - 10) / 34);
   h += rollAmp * (1.1 * vnoise(x * 0.045 + 3.1, z * 0.045 - 1.2) + 0.5 * vnoise(x * 0.13 - 8.2, z * 0.13 + 5.6));
-  // Northern rim (the world the first reveal opens onto) …
-  h += smooth((-z - 175) / 170) * (24 + 13 * (0.5 + 0.5 * vnoise(x * 0.012 + 9.4, z * 0.012 - 4.4)));
+  // M06 spurs and terraces: staggered shoulders that layer the view.
+  h += spur(x, z, -44, -152, 27, 44, 5.2);
+  h += spur(x, z, 50, -228, 30, 50, 6.2);
+  h += spur(x, z, -40, -312, 29, 54, 7.2);
+  h += spur(x, z, 47, -352, 32, 48, 6.4);
+  // Northern headwall rim — with the forest gate notch lowered at its east end.
+  const rimNoise = 24 + 13 * (0.5 + 0.5 * vnoise(x * 0.012 + 9.4, z * 0.012 - 4.4));
+  const gateFactor = 0.24 + 0.76 * smooth((Math.abs(x - VALLEY.forestGateX) - 10) / 27);
+  h += smooth((north - 175) / 170) * rimNoise * (0.78 + 0.42 * smooth((north - 250) / 180)) * gateFactor;
   // … and the southern hills behind the arrival.
   h += smooth((z - 80) / 190) * 10;
   // Architectural site: perfectly flat disc, blended out by r ≈ 68 m.
   const dSite = Math.hypot(x, z);
   h = lerp(SITE_H, h, smooth((dSite - 26) / 42));
-  // River channel (only where it has emerged from behind the portal).
+  // River/lake channel: carved down from the smooth water level so the
+  // bed sits below it and the banks rise above it (only beyond the portal).
   if (z < -14) {
+    const level = waterLevelAt(z);
     const dd = Math.abs(x - riverCenterX(z));
-    h -= 1.05 * smooth((8 - dd) / 8) * smooth((dSite - 30) / 34);
+    const halfW = riverHalfWidthAt(z);
+    const profile = 1 - smooth((dd - halfW * 0.35) / (halfW * 0.95));
+    if (profile > 0) {
+      const bed = level - (0.55 + 1.0 * lake) * profile + (1 - profile) * 1.15;
+      h = Math.min(h, bed);
+    }
   }
   return h;
 }
 
 /** Water surface height along the river centreline. */
 export function waterYAt(z: number): number {
-  return terrainHeightAt(riverCenterX(z), z) + 0.5;
+  return waterLevelAt(z);
+}
+
+/**
+ * Centreline of the natural trail: the east bank of the river/lake,
+ * curving at the headwall into the forest gate. The valley camera rides
+ * near this line; the rendered path ribbon follows it exactly.
+ */
+export function pathCenterX(z: number): number {
+  const bank = riverCenterX(z) + riverHalfWidthAt(z) + 3.4;
+  const gate = smooth((-z - 348) / 78);
+  return lerp(bank, VALLEY.forestGateX, gate);
 }
 
 /** Unit direction from the scene toward the sun (matches the sky HDRI's sun). */
@@ -122,11 +210,12 @@ export interface CameraKeys {
 }
 
 /**
- * Arrival → Reveal → Approach → Crossing → First Reveal.
+ * Arrival → Reveal → Approach → Crossing → First Reveal (the opening).
  * Position keys ride a believable eye height above the ground (portal
  * passage keys are portal-local, so the path threads the skewed opening
  * exactly); look keys stay on the structure until the crossing, then
- * release into the valley.
+ * release into the valley. Preserved unchanged in M06 — the valley
+ * chapter continues from its final key.
  */
 export function buildCameraKeys(isMobile: boolean): CameraKeys {
   const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
@@ -173,6 +262,69 @@ export function buildCameraKeys(isMobile: boolean): CameraKeys {
     new THREE.Vector3(-10, terrainHeightAt(-10, -120) + 3, -120),
     new THREE.Vector3(-4, terrainHeightAt(-4, -180) + 5, -180),
     new THREE.Vector3(0, terrainHeightAt(0, -260) + 7, -260),
+  ];
+
+  return {
+    pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'),
+    look: new THREE.CatmullRomCurve3(look, false, 'centripetal'),
+  };
+}
+
+/**
+ * M06 — The Valley chapter. Continues seamlessly from the opening's
+ * final key (same position and gaze, so the chapter seam is invisible):
+ * down the east-bank trail past the first river bend, along the lake's
+ * eastern shore, up onto a high traverse beneath the west spur, then
+ * descending to the forested gate-notch in the headwall. The gaze stays
+ * ~200 m ahead on the journey's destination landmarks, so geography
+ * expands gradually through the frame instead of arriving all at once.
+ * Ends at the threshold — the Forest region itself is a later chapter.
+ */
+export function buildValleyCameraKeys(isMobile: boolean): CameraKeys {
+  const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+
+  const pos = isMobile
+    ? [
+        eye(6, -52, 5),
+        eye(2, -84, 4.5),
+        eye(-5, -120, 5.5),
+        eye(1, -150, 7),
+        eye(9, -186, 7.5),
+        eye(12, -220, 6.5),
+        eye(6, -260, 9.5),
+        eye(7, -302, 12),
+        eye(15, -342, 10),
+        eye(26, -380, 7.5),
+        eye(32, -414, 6),
+      ]
+    : [
+        eye(7, -56, 5.5),
+        eye(3, -88, 4.5),
+        eye(-4, -126, 5.5),
+        eye(2, -158, 7),
+        eye(10, -196, 7.5),
+        eye(13, -232, 6.5),
+        eye(7, -274, 9.5),
+        eye(8, -318, 12),
+        eye(16, -360, 10),
+        eye(28, -402, 7.5),
+        eye(34, -438, 6),
+      ];
+
+  const look = [
+    // Exact opening-chapter final gaze (chapter seam continuity).
+    new THREE.Vector3(0, terrainHeightAt(0, -260) + 7, -260),
+    ground(-10, -292, 5),
+    ground(-18, -330, 8),
+    ground(-4, -365, 5),
+    ground(14, -398, 6),
+    ground(30, -432, 7),
+    ground(VALLEY.forestGateX, -470, 9),
+    ground(35, -515, 12),
+    ground(36, -565, 15),
+    ground(36, -620, 18),
+    ground(36, -690, 22),
   ];
 
   return {
