@@ -1,6 +1,6 @@
-/* THE IMPOSSIBLE PORTAL + THE VALLEY — #/world-preview overlay.
+/* THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST — overlay.
    Fixed WebGL canvas + staged brand typography driven by scroll
-   progress: opening chapter (first half), valley chapter (second).
+   progress across the three chapters (opening / valley / forest).
    Palette/type follow the house system (styles.css tokens). */
 
 .world-root {
@@ -22,13 +22,13 @@
 .world-spacer {
   position: relative;
   z-index: 1;
-  /* M06: opening chapter keeps its 640vh (half of 1280vh); the valley
-     chapter gets the second half of the scroll. */
-  height: 1280vh;
+  /* Chapter budgets: opening 640vh + valley 640vh + forest 560vh.
+     Opening and valley keep their M01–M06 absolute scroll pacing. */
+  height: 1840vh;
   pointer-events: none;
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .world-spacer { height: 1520vh; }
+  .world-spacer { height: 2180vh; }
 }
 
 /* top chrome — restrained, dark over sky */
@@ -100,6 +100,8 @@
 .world-beat--presence { bottom: 16vh; }
 .world-beat--valley { bottom: 13vh; }
 .world-beat--forest { bottom: 15vh; }
+.world-beat--grove { bottom: 13vh; }
+.world-beat--ancient { bottom: 15vh; }
 
 .world-end {
   position: fixed;

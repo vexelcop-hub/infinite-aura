@@ -15,9 +15,11 @@ import {
   PORTAL,
   SITE_H,
   VALLEY,
+  VALLEY_END_U,
   WORLD_SKY_ROTATION_Y,
   WORLD_SUN_DIR,
   buildCameraKeys,
+  buildForestCameraKeys,
   buildValleyCameraKeys,
   pathCenterX,
   riverCenterX,
@@ -29,14 +31,13 @@ import {
 } from './worldLayout';
 
 /**
- * THE IMPOSSIBLE PORTAL + THE VALLEY — scene for `#/world-preview`.
- * Isolated from the shipped Multiportal world (PortalScene untouched):
- * a monumental porcelain portal on a flattened site, then (M06) a full
- * valley chapter beyond it — river/lake basin, rocky spurs, terraced
- * headwall, layered distant ridges and a forested gate threshold —
- * built from the same CC0 pipeline (scanned trees, grass, sorrel, moss
- * rocks, Ground 013 PBR, HDRI sky/light). All heavy assets stream in
- * after the first frame; every system degrades alone.
+ * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST — scene for
+ * `#/world-preview`. Three continuous chapters on one world:
+ * the porcelain portal opening, the valley (M06: lake basin, spurs,
+ * headwall, forest gate) and the forest (M07: ancient grove, saddle
+ * clearing, hero-tree passage, high overlook toward the future Water
+ * region), built from the CC0 scanned pipeline. All heavy assets
+ * stream in after the first frame; every system degrades alone.
  */
 
 function mulberry32(seed: number) {
@@ -81,6 +82,8 @@ export class WorldScene {
   private camera: THREE.PerspectiveCamera;
   private keys: CameraKeys;
   private valleyKeys: CameraKeys;
+  private forestKeys: CameraKeys;
+  private sun!: THREE.DirectionalLight;
   private raf = 0;
   private disposed = false;
   private readyFired = false;
@@ -114,6 +117,7 @@ export class WorldScene {
     this.camera = new THREE.PerspectiveCamera(this.isMobile ? 55 : 47, 1, 0.3, 2000);
     this.keys = buildCameraKeys(this.isMobile);
     this.valleyKeys = buildValleyCameraKeys(this.isMobile);
+    this.forestKeys = buildForestCameraKeys(this.isMobile);
     // M06: aerial perspective now spans the whole valley (lake → headwall
     // → distant ridges) instead of the M05 opening-only band.
     this.scene.fog = new THREE.Fog(new THREE.Color('#b3c1a6'), 150, 1050);
@@ -125,6 +129,7 @@ export class WorldScene {
     this.buildRiver();
     this.buildValleyPath();
     this.buildDistantRidges();
+    this.buildForestTimber();
     this.buildPortal();
     this.loadVegetation();
     this.loadSky();
@@ -142,21 +147,46 @@ export class WorldScene {
 
   private buildLights() {
     const sun = new THREE.DirectionalLight(new THREE.Color('#fff1dd'), 3.2);
-    sun.position.copy(WORLD_SUN_DIR).multiplyScalar(140);
+    this.sun = sun;
+    sun.position.copy(WORLD_SUN_DIR).multiplyScalar(240);
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.isMobile ? 1024 : 2048, this.isMobile ? 1024 : 2048);
-    sun.shadow.camera.left = -80;
-    sun.shadow.camera.right = 80;
-    sun.shadow.camera.top = 80;
-    sun.shadow.camera.bottom = -80;
-    sun.shadow.camera.near = 40;
-    sun.shadow.camera.far = 320;
+    // M07: the shadow frustum now follows the camera focus (snapped to
+    // texel grid in updateSunFocus), so canopy shadows stay present
+    // from the portal to the deep forest at constant texel density —
+    // instead of a static ±80 m box that only ever covered the opening.
+    sun.shadow.camera.left = -85;
+    sun.shadow.camera.right = 85;
+    sun.shadow.camera.top = 85;
+    sun.shadow.camera.bottom = -85;
+    sun.shadow.camera.near = 60;
+    sun.shadow.camera.far = 420;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
     sun.target.position.set(0, 0, -20);
     this.scene.add(sun, sun.target);
     const hemi = new THREE.HemisphereLight(new THREE.Color('#bcd3e8'), new THREE.Color('#77795f'), 0.22);
     this.scene.add(hemi);
+  }
+
+  /** Glide the shadow camera with the view, snapped to the texel grid. */
+  private updateSunFocus() {
+    const dir = WORLD_SUN_DIR;
+    const view = new THREE.Vector3();
+    this.camera.getWorldDirection(view);
+    const focus = this.camera.position.clone().addScaledVector(view, 48);
+    const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
+    const up2 = new THREE.Vector3().crossVectors(right, dir).normalize();
+    const texel = 170 / (this.isMobile ? 1024 : 2048);
+    const rx = Math.round(focus.dot(right) / texel) * texel;
+    const ry = Math.round(focus.dot(up2) / texel) * texel;
+    const snapped = new THREE.Vector3()
+      .addScaledVector(right, rx)
+      .addScaledVector(up2, ry)
+      .addScaledVector(dir, focus.dot(dir));
+    this.sun.target.position.copy(snapped);
+    this.sun.position.copy(snapped).addScaledVector(dir, 240);
+    this.sun.target.updateMatrixWorld();
   }
 
   private fallbackSky: THREE.Mesh | null = null;
@@ -219,8 +249,8 @@ export class WorldScene {
   // ---------------------------------------------------------------- terrain
 
   private buildTerrain() {
-    const size = 780;
-    const seg = this.isMobile ? 110 : 150;
+    const size = 1200;
+    const seg = this.isMobile ? 140 : 190;
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -234,7 +264,7 @@ export class WorldScene {
     const cForest = new THREE.Color('#2c3c20');
     const cSite = new THREE.Color('#b3ab9c');
     const c = new THREE.Color();
-    const CENTER_Z = -110;
+    const CENTER_Z = -320;
     for (let i = 0; i < pos.count; i++) {
       const wx = pos.getX(i);
       const wz = pos.getZ(i) + CENTER_Z;
@@ -262,6 +292,9 @@ export class WorldScene {
         const gateDist = Math.abs(wx - VALLEY.forestGateX);
         c.lerp(cForest, (1 - smooth((gateDist - 6) / 42)) * 0.45 * smooth((-wz - 330) / 60));
       }
+      // M07: deep litter shade gathers on the forest floor.
+      const forestShade = smooth((-wz - 430) / 70);
+      if (forestShade > 0) c.lerp(cForest, forestShade * 0.42);
       const dSite = Math.hypot(wx, wz);
       c.lerp(cSite, smooth((34 - dSite) / 20) * 0.85);
       // Gravelled arrival walk south of the portal.
@@ -300,7 +333,7 @@ export class WorldScene {
               return;
             }
             t.wrapS = t.wrapT = THREE.RepeatWrapping;
-            t.repeat.set(120, 120);
+            t.repeat.set(150, 150);
             t.anisotropy = this.maxAnisotropy;
             if (srgb) t.colorSpace = THREE.SRGBColorSpace;
             resolve(t);
@@ -328,7 +361,7 @@ export class WorldScene {
     const positions: number[] = [];
     const indices: number[] = [];
     let row = 0;
-    for (let z = -22; z >= -458; z -= 3) {
+    for (let z = -22; z >= -725; z -= 3) {
       const cx = riverCenterX(z);
       const wy = waterYAt(z);
       const half = riverHalfWidthAt(z);
@@ -378,7 +411,7 @@ export class WorldScene {
     const cMid = new THREE.Color('#a79a7d');
     const c = new THREE.Color();
     let row = 0;
-    for (let z = -16; z >= -446; z -= 3.2) {
+    for (let z = -16; z >= -742; z -= 3.2) {
       const cx = pathCenterX(z);
       const half = 1.35 + 0.55 * valleyLakeBandAt(z) + 0.3 * smooth((-z - 300) / 120);
       for (const f of fractions) {
@@ -430,9 +463,9 @@ export class WorldScene {
    */
   private buildDistantRidges() {
     const layers = [
-      { z: -512, depth: 95, base: 30, amp: 30, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
-      { z: -640, depth: 125, base: 44, amp: 46, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
-      { z: -810, depth: 155, base: 62, amp: 64, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
+      { z: -790, depth: 110, base: 30, amp: 30, seed: 7, gate: 0.38, low: '#2e4234', mid: '#68755f', high: '#9aa78f' },
+      { z: -950, depth: 130, base: 44, amp: 46, seed: 23, gate: 0.55, low: '#3a4f3e', mid: '#75816c', high: '#a7b19b' },
+      { z: -1130, depth: 160, base: 62, amp: 64, seed: 41, gate: 0.72, low: '#46594a', mid: '#828d78', high: '#b3bca8' },
     ];
     const SEG = 110;
     const X0 = -680;
@@ -495,6 +528,61 @@ export class WorldScene {
       ridge.name = 'distant-ridge';
       ridge.frustumCulled = false;
       this.scene.add(ridge);
+    }
+  }
+
+  /**
+   * M07 — fallen timber and root flares: the forest's detritus layer.
+   * A handful of hand-placed moss-dark logs and buttress mounds at the
+   * ancient-tree bases; deliberately sparse (nature, not decoration).
+   */
+  private buildForestTimber() {
+    const bark = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#66543f'),
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0.2,
+      flatShading: true,
+    });
+    const logs: [number, number, number, number][] = [
+      // [z, offset from trail centre, length, yaw]
+      [-470, -8, 7, 1.9],
+      [-518, 6.5, 9, 0.7],
+      [-572, -7.5, 11, 2.4],
+      [-646, 5.5, 8, 1.3],
+      [-704, -6.5, 10, 2.9],
+      [-735, 9, 8, 0.4],
+    ];
+    for (const [z, off, len, rotY] of logs) {
+      const x = pathCenterX(z) + off;
+      const r = 0.22 + len * 0.012;
+      const geo = new THREE.CylinderGeometry(r * 0.72, r, len, 10, 1);
+      geo.rotateZ(Math.PI / 2);
+      const log = new THREE.Mesh(geo, bark);
+      log.name = 'fallen-timber';
+      log.position.set(x, terrainHeightAt(x, z) + r * 0.55, z);
+      log.rotation.y = rotY;
+      log.castShadow = true;
+      log.receiveShadow = true;
+      this.scene.add(log);
+    }
+    const flareGeo = new THREE.ConeGeometry(1.7, 0.8, 9);
+    const flares: [number, number][] = [
+      [-578, -13],
+      [-592, 12],
+      [-610, -11],
+      [-668, -12],
+    ];
+    for (const [z, off] of flares) {
+      const x = pathCenterX(z) + off;
+      const flare = new THREE.Mesh(flareGeo, bark);
+      flare.name = 'root-flare';
+      flare.position.set(x, terrainHeightAt(x, z) + 0.18, z);
+      flare.scale.set(1.3, 0.5, 1.3);
+      flare.rotation.y = off * 1.7;
+      flare.castShadow = true;
+      flare.receiveShadow = true;
+      this.scene.add(flare);
     }
   }
 
@@ -726,6 +814,17 @@ export class WorldScene {
       { x: -19, z: 18, rotY: 5.0, scale: 2.5, species: 2 },
       { x: 27, z: 41, rotY: 3.9, scale: 2.0, species: 2 },
     ];
+    // M07 ancients: oversized ring trees flanking the route through the
+    // grove and the narrow passage — the forest's scale identity.
+    anchors.push(
+      { x: pathCenterX(-578) - 13, z: -578, rotY: 1.2, scale: 3.6, species: 2 },
+      { x: pathCenterX(-592) + 12, z: -592, rotY: 4.0, scale: 3.3, species: 1 },
+      { x: pathCenterX(-610) - 11, z: -610, rotY: 2.6, scale: 3.9, species: 2 },
+      { x: pathCenterX(-655) + 13, z: -655, rotY: 5.3, scale: 3.4, species: 2 },
+      { x: pathCenterX(-668) - 12, z: -668, rotY: 0.6, scale: 3.1, species: 1 },
+      { x: pathCenterX(-715) - 15, z: -715, rotY: 3.1, scale: 3.0, species: 2 },
+      { x: pathCenterX(-725) + 16, z: -725, rotY: 1.8, scale: 2.8, species: 1 },
+    );
     const centers: [number, number][] = [
       [24, 48], [-26, 40], [34, 8], [-32, -6], [40, -40], [-38, -52],
       [-24, -70], [26, -95], [-30, -130], [20, -150], [-16, -185], [30, -175],
@@ -736,6 +835,12 @@ export class WorldScene {
       // unwbuilt Forest region itself).
       [-30, -228], [22, -258], [-26, -292], [16, -322], [-20, -352],
       [42, -382], [14, -402], [-28, -388], [52, -420],
+      // M07: gate stands, deep-forest groves and the dark tree mass
+      // framing the high clearing (canopy silhouettes, not a grid).
+      [-6, -465], [62, -475],
+      [pathCenterX(-520) - 20, -520], [pathCenterX(-560) + 22, -560],
+      [pathCenterX(-630) - 24, -630], [pathCenterX(-690) + 22, -690],
+      [pathCenterX(-730) - 26, -730], [pathCenterX(-700) + 30, -700],
     ];
     const rise = (x: number, z: number) =>
       Math.abs(terrainHeightAt(x + 1.2, z) - terrainHeightAt(x - 1.2, z)) +
@@ -748,6 +853,10 @@ export class WorldScene {
         if (Math.hypot(x, z) < 26) continue;
         // Keep the trail corridor clear so the route reads as a path.
         if (z < -30 && Math.abs(x - pathCenterX(z)) < 5) continue;
+        // M07 clearings: the grove ring and the high overlook stay open
+        // near the route (ancient heroes above punctuate their edges).
+        if (z > -625 && z < -568 && Math.abs(x - pathCenterX(z)) < 11) continue;
+        if (z < -692 && Math.abs(x - pathCenterX(z)) < 10) continue;
         if (rise(x, z) > 3.2) continue;
         if (anchors.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 64)) continue;
         const species: 1 | 2 = rand() < 0.5 ? 1 : 2;
@@ -819,18 +928,22 @@ export class WorldScene {
       let gx: number;
       let gz: number;
       const zone = rand();
-      if (zone < 0.35 && anchors.length) {
+      if (zone < 0.3 && anchors.length) {
         const a = anchors[Math.floor(rand() * anchors.length)];
         gx = a.x + (rand() + rand() - 1) * 8;
         gz = a.z + (rand() + rand() - 1) * 8;
-      } else if (zone < 0.62) {
+      } else if (zone < 0.55) {
         // Riparian fringe along river and lake shores.
-        gz = -28 - rand() * 360;
+        gz = -28 - rand() * 380;
         gx = riverCenterX(gz) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(gz) + 1.5 + rand() * 9);
-      } else if (zone < 0.85) {
+      } else if (zone < 0.72) {
         // Valley-floor meadows.
         gx = (rand() < 0.5 ? -1 : 1) * (7 + Math.pow(rand(), 1.3) * 52);
         gz = -35 - rand() * 355;
+      } else if (zone < 0.92) {
+        // M07 forest understory along the route (shade-tinted below).
+        gz = -445 - rand() * 285;
+        gx = pathCenterX(gz) + (rand() + rand() - 1) * 17;
       } else {
         // Dry lower slopes.
         gx = (rand() < 0.5 ? -1 : 1) * (34 + rand() * 42);
@@ -843,9 +956,10 @@ export class WorldScene {
       const scale = 1.05 + rand() * 1.15;
       const source = sources[placed % sources.length];
       const list = bySource.get(source) ?? [];
+      const shade = gz < -440 ? 0.68 + rand() * 0.14 : 1;
       list.push({
         placement: { x: gx, y: terrainHeightAt(gx, gz) - 0.03 * scale, z: gz, rotY: rand() * Math.PI * 2, scale },
-        tint: new THREE.Color(0.84 + rand() * 0.2, 0.9 + rand() * 0.18, 0.76 + rand() * 0.2),
+        tint: new THREE.Color((0.84 + rand() * 0.2) * shade, (0.9 + rand() * 0.18) * (gz < -440 ? 0.82 : 1), (0.76 + rand() * 0.2) * shade),
       });
       bySource.set(source, list);
       placed++;
@@ -874,15 +988,21 @@ export class WorldScene {
     for (let cxi = 0; cxi < centers; cxi++) {
       let cx: number;
       let cz: number;
+      let scaleMul = 1;
       const zone = rand();
-      if (zone < 0.45) {
+      if (zone < 0.35) {
         // Lake shores.
         cz = -170 - rand() * 110;
         cx = riverCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(cz) + 2.5 + rand() * 7);
-      } else if (zone < 0.75) {
+      } else if (zone < 0.55) {
         // Headwall meadow around the forest gate.
         cz = -300 - rand() * 120;
         cx = VALLEY.forestGateX + (rand() - 0.5) * 70;
+      } else if (zone < 0.8) {
+        // M07 forest route edges — smaller, shade-dulled clusters.
+        cz = -450 - rand() * 270;
+        cx = pathCenterX(cz) + (rand() < 0.5 ? -1 : 1) * (3.5 + rand() * 6);
+        scaleMul = 0.72;
       } else {
         cx = (rand() < 0.5 ? -1 : 1) * (17 + Math.pow(rand(), 1.3) * 46);
         cz = 55 - rand() * 330;
@@ -894,8 +1014,9 @@ export class WorldScene {
         if (gz < -14 && Math.abs(gx - riverCenterX(gz)) < riverHalfWidthAt(gz) + 2) continue;
         if (gz < -30 && Math.abs(gx - pathCenterX(gz)) < 2.5) continue;
         // M05: was 4.5–9× — giant magenta blooms at frame edges in the
-        // captures. 2.2–3.5× reads as flowering groundcover instead.
-        const scale = 2.2 + rand() * 1.3;
+        // captures. 2.2–3.5× reads as flowering groundcover instead
+        // (M07 forest clusters scaled down further via scaleMul).
+        const scale = (2.2 + rand() * 1.3) * scaleMul;
         const source = sources[idx % sources.length];
         const list = bySource.get(source) ?? [];
         list.push({ x: gx, y: terrainHeightAt(gx, gz) - 0.02 * scale, z: gz, rotY: rand() * Math.PI * 2, scale });
@@ -930,6 +1051,11 @@ export class WorldScene {
       { x: -36, z: -332, scale: 3.0 },
       { x: 17, z: -392, scale: 2.2 },
       { x: 53, z: -418, scale: 2.6 },
+      // M07: grove/passage/clearing outcrops.
+      { x: pathCenterX(-612) - 7, z: -612, scale: 1.9 },
+      { x: pathCenterX(-648) + 8, z: -648, scale: 2.3 },
+      { x: pathCenterX(-700) - 9, z: -700, scale: 2.0 },
+      { x: pathCenterX(-730) + 10, z: -730, scale: 1.7 },
     ];
     for (const hp of handPlaced) {
       const rock = sources[Math.floor(rand() * sources.length)].clone();
@@ -951,11 +1077,16 @@ export class WorldScene {
       let z: number;
       let bigScale = false;
       const zone = rand();
-      if (zone < 0.5) {
+      if (zone < 0.42) {
         // Lake shore rocks.
         z = -175 - rand() * 95;
         x = riverCenterX(z) + (rand() < 0.5 ? -1 : 1) * (riverHalfWidthAt(z) + 1 + rand() * 5);
-      } else if (zone < 0.78) {
+      } else if (zone < 0.86 && zone >= 0.66) {
+        // M07 forest floor outcrops near the route.
+        z = -450 - rand() * 270;
+        x = pathCenterX(z) + (rand() < 0.5 ? -1 : 1) * (4 + rand() * 10);
+        bigScale = true;
+      } else if (zone < 0.66) {
         // Spur bases and the gate — larger outcrop scale.
         const spots: [number, number][] = [[38, -300], [-36, -332], [17, -392], [53, -418], [-30, -160], [34, -240]];
         const sp = spots[Math.floor(rand() * spots.length)];
@@ -996,16 +1127,27 @@ export class WorldScene {
   }
 
   private applyProgress(u: number) {
-    // M06: two chapters on one scroll. The opening (u ≤ OPENING_END_U)
-    // keeps its exact M02/M05 pacing; The Valley continues from the
-    // opening's final key to the forest-gate threshold.
-    const inOpening = u <= OPENING_END_U;
-    const curves = inOpening ? this.keys : this.valleyKeys;
-    const t = inOpening ? u / OPENING_END_U : (u - OPENING_END_U) / (1 - OPENING_END_U);
+    // Three chapters on one scroll with their M01–M06 absolute pacing
+    // preserved: opening (u ≤ OPENING_END_U), valley (≤ VALLEY_END_U),
+    // then the forest to the high clearing. Each chapter starts at the
+    // previous chapter's final key, so seams are invisible.
+    let curves: CameraKeys;
+    let t: number;
+    if (u <= OPENING_END_U) {
+      curves = this.keys;
+      t = u / OPENING_END_U;
+    } else if (u <= VALLEY_END_U) {
+      curves = this.valleyKeys;
+      t = (u - OPENING_END_U) / (VALLEY_END_U - OPENING_END_U);
+    } else {
+      curves = this.forestKeys;
+      t = (u - VALLEY_END_U) / (1 - VALLEY_END_U);
+    }
     const p = curves.pos.getPointAt(clamp01(t));
     const l = curves.look.getPointAt(clamp01(t));
     this.camera.position.copy(p);
     this.camera.lookAt(l);
+    this.updateSunFocus();
   }
 
   private loop = () => {

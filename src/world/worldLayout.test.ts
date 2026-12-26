@@ -5,9 +5,12 @@ import {
   PORTAL,
   SITE_H,
   VALLEY,
+  VALLEY_END_U,
   WORLD_SUN_DIR,
   buildCameraKeys,
+  buildForestCameraKeys,
   buildValleyCameraKeys,
+  forestRouteYAt,
   pathCenterX,
   portalLocalToWorld,
   riverCenterX,
@@ -137,13 +140,67 @@ describe('the valley (M06)', () => {
       // Ends at the forest threshold, gazing through the gate notch.
       expect(valley.pos.getPointAt(1).z).toBeLessThan(-400);
       expect(valley.look.getPointAt(1).z).toBeLessThan(-550);
-      expect(OPENING_END_U).toBeGreaterThan(0.4);
-      expect(OPENING_END_U).toBeLessThan(0.6);
+      expect(OPENING_END_U).toBeGreaterThan(0.3);
+      expect(OPENING_END_U).toBeLessThan(0.4);
+      expect(VALLEY_END_U).toBeGreaterThan(OPENING_END_U + 0.25);
+      expect(VALLEY_END_U).toBeLessThan(0.8);
       // Dense check: always above terrain, always facing generally north.
       for (let sIdx = 0; sIdx <= 200; sIdx++) {
         const u = sIdx / 200;
         const p = valley.pos.getPointAt(u);
         const l = valley.look.getPointAt(u);
+        expect(l.z - p.z).toBeLessThan(0);
+        expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
+        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+      }
+    },
+  );
+});
+
+describe('the forest (M07)', () => {
+  it('benches the route through the forest floor', () => {
+    // On the route centreline the terrain sits on the bench profile.
+    for (const z of [-470, -545, -620, -700]) {
+      const x = pathCenterX(z);
+      expect(Math.abs(terrainHeightAt(x, z) - forestRouteYAt(z))).toBeLessThan(1.6);
+    }
+    // The saddle bench is higher than the gate and clearing benches.
+    expect(forestRouteYAt(-610)).toBeGreaterThan(forestRouteYAt(-470) + 2);
+    expect(forestRouteYAt(-610)).toBeGreaterThan(forestRouteYAt(-720) + 2);
+  });
+
+  it('keeps the forest trail continuous through the gate bend', () => {
+    let prev = pathCenterX(-430);
+    for (let z = -440; z >= -740; z -= 10) {
+      const x = pathCenterX(z);
+      expect(Math.abs(x - prev)).toBeLessThan(6);
+      prev = x;
+    }
+    expect(pathCenterX(-438)).toBeCloseTo(VALLEY.forestGateX, 0);
+  });
+
+  it.each([false, true])(
+    'mobile=%s: forest camera continues the valley seamlessly to the high clearing',
+    (isMobile) => {
+      const valley = buildValleyCameraKeys(isMobile);
+      const forest = buildForestCameraKeys(isMobile);
+      const vPos = valley.pos.getPointAt(1);
+      const fPos = forest.pos.getPointAt(0);
+      expect(fPos.x).toBeCloseTo(vPos.x, 6);
+      expect(fPos.y).toBeCloseTo(vPos.y, 6);
+      expect(fPos.z).toBeCloseTo(vPos.z, 6);
+      const vLook = valley.look.getPointAt(1);
+      const fLook = forest.look.getPointAt(0);
+      expect(fLook.x).toBeCloseTo(vLook.x, 6);
+      expect(fLook.y).toBeCloseTo(vLook.y, 6);
+      expect(fLook.z).toBeCloseTo(vLook.z, 6);
+      // Ends deep in the forest, gazing through the ridge notch.
+      expect(forest.pos.getPointAt(1).z).toBeLessThan(isMobile ? -660 : -700);
+      expect(forest.look.getPointAt(1).z).toBeLessThan(-1000);
+      for (let sIdx = 0; sIdx <= 200; sIdx++) {
+        const u = sIdx / 200;
+        const p = forest.pos.getPointAt(u);
+        const l = forest.look.getPointAt(u);
         expect(l.z - p.z).toBeLessThan(0);
         expect(p.y).toBeGreaterThan(terrainHeightAt(p.x, p.z) - 0.01);
         expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);

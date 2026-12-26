@@ -8,23 +8,30 @@ import * as THREE from 'three';
  * unit tests: the valley heightfield, the winding river/lake, the
  * portal's dimensions/transform, the sun/sky alignment and the two
  * scroll chapters — Arrival → Reveal → Approach → Crossing → First
- * Reveal (the opening, preserved from M02/M05) and The Valley
- * (M06: river/lake basin, terraced spurs, headwall, forest-gate
- * threshold). No scene graph, no DOM — everything here can be verified
+ * Reveal (the opening, preserved from M02/M05), The Valley (M06:
+ * river/lake basin, terraced spurs, headwall, forest-gate threshold)
+ * and The Forest (M07: grove, saddle, passage, high clearing). No
+ * scene graph, no DOM — everything here can be verified
  * headlessly.
  *
  * Geography: a north–south valley. The portal stands at the origin on a
  * flattened architectural site, turned −0.16 rad against the valley axis
  * (the "impossible" skew). The camera journey travels south→north
- * (+z → −z), threads the portal passage, then continues up the valley:
- * the river widens into a lake basin between rocky spurs, the floor
- * climbs terraces beneath a high headwall, and the route ends at a
- * forested gate-notch in the rim — the threshold toward the future
- * Forest region (not built in M06).
+ * (+z → −z), threads the portal passage, continues up the valley (the
+ * river widens into a lake basin between rocky spurs, the floor climbs
+ * terraces beneath a high headwall) through the forested gate-notch,
+ * and ends the M07 Forest chapter in a high clearing whose gaze opens
+ * toward the future Water region (a distant notch between ridges).
  */
 
-/** Scroll fraction at which the opening chapter ends and The Valley begins. */
-export const OPENING_END_U = 0.5;
+/** Scroll fraction at which the opening chapter ends and The Valley begins.
+ *  Chapter scroll budgets (desktop): opening 640vh, valley 640vh,
+ *  forest 560vh of an 1840vh spacer → 0.348 / 0.696 (mobile mirrors
+ *  the same fractions at 2180vh). Opening/valley pacing in absolute
+ *  scroll distance is therefore unchanged from M01–M06. */
+export const OPENING_END_U = 0.348;
+/** Scroll fraction at which The Valley ends and The Forest begins. */
+export const VALLEY_END_U = 0.696;
 
 export const SITE_H = -0.7;
 
@@ -157,6 +164,16 @@ export function terrainHeightAt(x: number, z: number): number {
   h += smooth((north - 175) / 170) * rimNoise * (0.78 + 0.42 * smooth((north - 250) / 180)) * gateFactor;
   // … and the southern hills behind the arrival.
   h += smooth((z - 80) / 190) * 10;
+  // M07 forest floor: rolling swells and depressions beyond the gate,
+  // with the route benched gently through them (the trail and camera
+  // ride the bench; away from it the floor stays uneven).
+  const forestT = smooth((north - 425) / 60);
+  if (forestT > 0) {
+    h += forestT * (vnoise(x * 0.012 + 13.7, z * 0.012 - 4.2) * 3.2 + vnoise(x * 0.04 - 3.3, z * 0.04 + 9.8) * 1.1);
+    const pd = Math.abs(x - pathCenterX(z));
+    const bench = smooth((7 - pd) / 7);
+    h = lerp(h, forestRouteYAt(z), bench * forestT * 0.85);
+  }
   // Architectural site: perfectly flat disc, blended out by r ≈ 68 m.
   const dSite = Math.hypot(x, z);
   h = lerp(SITE_H, h, smooth((dSite - 26) / 42));
@@ -182,13 +199,29 @@ export function waterYAt(z: number): number {
 
 /**
  * Centreline of the natural trail: the east bank of the river/lake,
- * curving at the headwall into the forest gate. The valley camera rides
- * near this line; the rendered path ribbon follows it exactly.
+ * curving at the headwall into the forest gate, then (M07) bending
+ * west through the ancient grove and east again to the high clearing
+ * that faces the future Water region. The cameras ride near this line;
+ * the rendered path ribbon follows it exactly.
  */
 export function pathCenterX(z: number): number {
   const bank = riverCenterX(z) + riverHalfWidthAt(z) + 3.4;
   const gate = smooth((-z - 348) / 78);
-  return lerp(bank, VALLEY.forestGateX, gate);
+  let x = lerp(bank, VALLEY.forestGateX, gate);
+  const forestT = smooth((-z - 430) / 70);
+  if (forestT > 0) {
+    const t = -z - 430;
+    const bend = -16 * Math.sin(t * 0.0075) + 26 * smooth((t - 210) / 120);
+    x = lerp(x, VALLEY.forestGateX + bend, forestT);
+  }
+  return x;
+}
+
+/** Bench elevation of the forest route: gate → grove swale → saddle → clearing. */
+export function forestRouteYAt(z: number): number {
+  const north = -z;
+  const saddle = 7 * smooth((north - 560) / 90) * (1 - smooth((north - 660) / 90));
+  return 4.5 - 1.5 * smooth((north - 430) / 160) + saddle;
 }
 
 /** Unit direction from the scene toward the sun (matches the sky HDRI's sun). */
@@ -325,6 +358,63 @@ export function buildValleyCameraKeys(isMobile: boolean): CameraKeys {
     ground(36, -565, 15),
     ground(36, -620, 18),
     ground(36, -690, 22),
+  ];
+
+  return {
+    pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'),
+    look: new THREE.CatmullRomCurve3(look, false, 'centripetal'),
+  };
+}
+
+/**
+ * M07 — The Forest chapter. Continues seamlessly from the valley
+ * chapter's final key (the forest-gate threshold): through the gate
+ * notch into deepening canopy, a westward swing past the ancient
+ * grove ring, a climb to the saddle clearing, a narrow passage
+ * between hero trees, and out onto the high end clearing whose gaze
+ * opens north-east through the ridge notch toward the future Water
+ * region. The Water region itself is a later chapter.
+ */
+export function buildForestCameraKeys(isMobile: boolean): CameraKeys {
+  const eye = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+  const route = (z: number, h: number) => eye(pathCenterX(z), z, h);
+  const ground = (x: number, z: number, h: number) => new THREE.Vector3(x, terrainHeightAt(x, z) + h, z);
+
+  const pos = isMobile
+    ? [
+        eye(32, -414, 6),
+        route(-452, 5),
+        route(-486, 6),
+        route(-524, 7.5),
+        route(-562, 9),
+        route(-596, 10),
+        route(-634, 8),
+        route(-672, 7),
+        route(-706, 9),
+      ]
+    : [
+        eye(34, -438, 6),
+        route(-470, 5),
+        route(-505, 6),
+        route(-545, 7.5),
+        route(-585, 9),
+        route(-620, 10),
+        route(-660, 8),
+        route(-700, 7),
+        route(-735, 9),
+      ];
+
+  const look = [
+    // Exact valley-chapter final gaze (chapter seam continuity).
+    ground(36, -690, 22),
+    ground(38, -735, 14),
+    ground(42, -780, 18),
+    ground(46, -830, 22),
+    ground(50, -885, 26),
+    ground(54, -945, 30),
+    ground(58, -1010, 34),
+    ground(62, -1080, 38),
+    ground(66, -1150, 42),
   ];
 
   return {

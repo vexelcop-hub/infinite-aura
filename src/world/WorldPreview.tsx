@@ -4,18 +4,19 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { WorldScene } from './WorldScene';
-import { OPENING_END_U } from './worldLayout';
+import { OPENING_END_U, VALLEY_END_U } from './worldLayout';
 import { navigate } from '../utils/router';
 import './world.css';
 
 gsap.registerPlugin(ScrollTrigger);
 
 /**
- * THE IMPOSSIBLE PORTAL + THE VALLEY — isolated preview route
- * (`#/world-preview`). Arrival → Reveal → Approach → Crossing → First
- * World Reveal (the opening chapter, u ≤ OPENING_END_U), then The
- * Valley (M06): river/lake basin → terraces/headwall → forest-gate
- * threshold, one continuous scroll. The shipped home portal and all
+ * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST — isolated preview
+ * route (`#/world-preview`). Three chapters on one continuous scroll:
+ * the opening (u ≤ OPENING_END_U), The Valley (M06, to VALLEY_END_U)
+ * and The Forest (M07: canopy → ancient grove → passage → high
+ * clearing facing the future Water region). The shipped home portal
+ * and all
  * commerce routes are untouched; this route is never promoted to home
  * without visual approval. Reduced-motion and no-WebGL visitors get a
  * composed static fallback with working shop navigation.
@@ -71,8 +72,11 @@ export function WorldPreview() {
   const beatPresenceRef = useRef<HTMLParagraphElement>(null);
   const valleyBeatRef = useRef<HTMLParagraphElement>(null);
   const forestBeatRef = useRef<HTMLParagraphElement>(null);
+  const groveBeatRef = useRef<HTMLParagraphElement>(null);
+  const ancientBeatRef = useRef<HTMLParagraphElement>(null);
   const endCtaRef = useRef<HTMLDivElement>(null);
   const valleyEndRef = useRef<HTMLDivElement>(null);
+  const forestEndRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -136,14 +140,25 @@ export function WorldPreview() {
       const end = stage(u, 0.8 * OPENING_END_U, 0.92 * OPENING_END_U, 1.03 * OPENING_END_U, 1.12 * OPENING_END_U);
       set(endCtaRef, end, 12 * (1 - end));
       if (endCtaRef.current) endCtaRef.current.style.pointerEvents = end > 0.5 ? 'auto' : 'none';
-      // The Valley chapter beats + threshold finale.
-      const valley = stage(u, 0.57, 0.65, 0.79, 0.89);
+      // Valley chapter beats in chapter-local progress (M06 envelopes
+      // preserved; the chapter now spans OPENING_END_U..VALLEY_END_U).
+      const vu = (u - OPENING_END_U) / (VALLEY_END_U - OPENING_END_U);
+      const valley = stage(vu, 0.14, 0.3, 0.58, 0.78);
       set(valleyBeatRef, valley, 16 * (1 - valley));
-      const forest = stage(u, 0.85, 0.91, 0.97, 1.01);
+      const forest = stage(vu, 0.7, 0.82, 0.94, 1.02);
       set(forestBeatRef, forest, 12 * (1 - forest));
-      const valleyEnd = stage(u, 0.925, 0.97, 1.01, 1.02);
+      const valleyEnd = stage(vu, 0.85, 0.94, 1.02, 1.04);
       set(valleyEndRef, valleyEnd, 12 * (1 - valleyEnd));
       if (valleyEndRef.current) valleyEndRef.current.style.pointerEvents = valleyEnd > 0.5 ? 'auto' : 'none';
+      // Forest chapter beats + high-clearing finale (M07).
+      const fu = (u - VALLEY_END_U) / (1 - VALLEY_END_U);
+      const grove = stage(fu, 0.16, 0.28, 0.5, 0.66);
+      set(groveBeatRef, grove, 16 * (1 - grove));
+      const ancient = stage(fu, 0.48, 0.6, 0.74, 0.86);
+      set(ancientBeatRef, ancient, 12 * (1 - ancient));
+      const forestEnd = stage(fu, 0.84, 0.92, 1.01, 1.02);
+      set(forestEndRef, forestEnd, 12 * (1 - forestEnd));
+      if (forestEndRef.current) forestEndRef.current.style.pointerEvents = forestEnd > 0.5 ? 'auto' : 'none';
       if (hintRef.current) {
         const h = 1 - Math.min(1, Math.max(0, (u - 0.015) / 0.05));
         hintRef.current.style.opacity = String(h);
@@ -261,6 +276,12 @@ export function WorldPreview() {
       <p className="world-beat world-beat--forest" ref={forestBeatRef}>
         Where the forest <span className="serif">waits.</span>
       </p>
+      <p className="world-beat world-beat--grove" ref={groveBeatRef}>
+        Beneath the <span className="serif">canopy.</span>
+      </p>
+      <p className="world-beat world-beat--ancient" ref={ancientBeatRef}>
+        Where the old trees <span className="serif">stand.</span>
+      </p>
 
       <div className="world-end" ref={endCtaRef}>
         <p className="world-end__line">
@@ -274,6 +295,15 @@ export function WorldPreview() {
       <div className="world-end world-end--valley" ref={valleyEndRef}>
         <p className="world-end__line">
           Beyond the threshold, <span className="serif">your aura.</span>
+        </p>
+        <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
+          Explore the collection <ArrowUpRight size={16} />
+        </button>
+      </div>
+
+      <div className="world-end world-end--forest" ref={forestEndRef}>
+        <p className="world-end__line">
+          Beyond the trees, <span className="serif">water waits.</span>
         </p>
         <button type="button" className="world-end__cta" onClick={() => navigate('/shop')}>
           Explore the collection <ArrowUpRight size={16} />
