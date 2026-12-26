@@ -727,11 +727,11 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   const pos = isMobile
     ? [
         route(-1430, 14),
-        shoulder(-1550, 28, 35),
-        shoulder(-1650, 33, 41),
-        shoulder(-1750, 33, 45),
-        shoulder(-1850, 28, 45),
-        shoulder(-1950, 20, 41),
+        shoulder(-1550, 20, 38),
+        shoulder(-1650, 24, 44),
+        shoulder(-1750, 24, 48),
+        shoulder(-1850, 20, 48),
+        shoulder(-1950, 14, 44),
         route(-2065, 27),
         route(-2095, 14),
       ]

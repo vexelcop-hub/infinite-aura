@@ -40,7 +40,6 @@ import {
   WATER_FOAM,
   WATER_MID,
   WATER_SHALLOW,
-  WATER_WIND,
   TERRAIN_GRASS_TINT,
   TERRAIN_SCREE_TINT,
   TERRAIN_SOIL_TINT,
@@ -196,6 +195,45 @@ export class WorldScene {
     this.setupFinishing();
 
     this.applyProgress(0);
+    // Phase 07 diagnostic: scene facts for the capture tooling
+    // (worldstate JSON published alongside the evidence frames).
+    (window as unknown as { __auraDiag?: () => unknown }).__auraDiag = () => {
+      const waterInfo = (name: string) => {
+        const o = this.scene.getObjectByName(name) as THREE.Mesh | undefined;
+        if (!o) return { name, missing: true };
+        const geo = o.geometry as THREE.BufferGeometry;
+        const depthAttr = geo.getAttribute('aDepth') as THREE.BufferAttribute | undefined;
+        let maxDepth = -999;
+        if (depthAttr) {
+          for (let i = 0; i < depthAttr.count; i++) maxDepth = Math.max(maxDepth, depthAttr.getX(i));
+        }
+        const m = o.material as THREE.Material;
+        return {
+          name,
+          visible: o.visible,
+          attrs: Object.keys(geo.attributes),
+          maxDepth,
+          matType: m.type,
+          side: m.side,
+          transparent: m.transparent,
+        };
+      };
+      const progs = (
+        this.renderer.info as unknown as {
+          programs?: Array<{ diagnostics?: { runnable?: boolean; name?: string } }>;
+        }
+      ).programs;
+      return {
+        progress: this.progress,
+        camPos: this.camera.position.toArray(),
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        programs: progs
+          ? progs.map((p) => ({ runnable: p.diagnostics?.runnable ?? null, name: p.diagnostics?.name ?? '' }))
+          : null,
+        water: [waterInfo('great-water'), waterInfo('river')],
+      };
+    };
     this.loop();
     this.onResize();
   }
@@ -718,9 +756,18 @@ export class WorldScene {
    * reflector — reflections are the PMREM environment + sun GGX,
    * which keeps cost flat (two draw calls total).
    */
-  private makeWaterMaterial(kind: 'lake' | 'river'): THREE.MeshPhysicalMaterial {
+  private makeWaterMaterial(kind: 'lake' | 'river'): THREE.MeshStandardMaterial {
     const cfg = waterConfigForTier(this.isMobile ? 'mobile' : 'desktop');
-    const mat = new THREE.MeshPhysicalMaterial({
+    // Phase 07 round 5: simplified to MeshStandardMaterial, with the
+    // normal-perturbation and roughness injections removed. The
+    // Physical-material version with the full injection suite
+    // rendered nothing in CI captures (river and lake absent from
+    // every frame since the Phase 03 rewrite) while the same
+    // injection patterns work on the terrain/portal materials.
+    // Depth colour/alpha/foam + vertex swell carry the water look
+    // at journey distances; capture diagnostics (__auraDiag +
+    // worldstate JSON) guard against silent shader failure.
+    const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(WATER_MID),
       roughness: kind === 'lake' ? 0.14 : 0.08,
       metalness: 0,
@@ -731,7 +778,7 @@ export class WorldScene {
     });
     // River and lake share this factory with different injected code;
     // without distinct cache keys three reuses the first-compiled
-    // program for both materials (Phase 07 round 4).
+    // program for both materials.
     mat.customProgramCacheKey = () => 'aura-water-' + kind;
     const waves = LAKE_WAVES.slice(0, kind === 'lake' ? cfg.waves : 0);
     const waveDisp = waves
@@ -740,50 +787,6 @@ export class WorldScene {
           `transformed.y += sin(dot(position.xz, vec2(${w.dirX}, ${w.dirZ})) + uTime * ${w.speed}) * ${w.amp};`,
       )
       .join('\n          ');
-    const sineGrad = waves
-      .map(
-        (w) =>
-          `gradW += vec2(${w.dirX}, ${w.dirZ}) * ${(w.amp * 30).toFixed(4)} * cos(dot(aquaPos, vec2(${w.dirX}, ${w.dirZ})) + aquaTime * ${w.speed});`,
-      )
-      .join('\n          ');
-    // Wind-space octave blocks (lake) / flow-space blocks (river),
-    // finite-difference gradients accumulated into world gradW.
-    let noiseGrad = '';
-    if (kind === 'lake') {
-      const octs = [
-        { fu: 0.1, fv: 0.38, sp: 0.85, amp: 1.5 },
-        { fu: 0.42, fv: 1.35, sp: 2.1, amp: 0.85 },
-        { fu: 1.5, fv: 4.2, sp: 4.2, amp: 0.45 },
-        { fu: 4.5, fv: 9.0, sp: 7.0, amp: 0.2 },
-      ].slice(0, cfg.detailOctaves);
-      noiseGrad = octs
-        .map(
-          (o) => `{
-            float sa = wuv.x * ${o.fu} - aquaTime * ${o.sp};
-            float sb = wuv.y * ${o.fv};
-            float s0 = waterNoise(vec2(sa, sb));
-            vec2 sg = vec2(waterNoise(vec2(sa + 0.5, sb)) - s0, waterNoise(vec2(sa, sb + 0.5)) - s0) * 2.0;
-            gradW += (wdir * sg.x * ${o.fu} + wperp * sg.y * ${o.fv}) * ${o.amp};
-          }`,
-        )
-        .join('\n          ');
-    } else {
-      const octs = [
-        { fz: 0.55, fx: 2.0, sp: 2.4, amp: 1.15 },
-        { fz: 1.4, fx: 5.0, sp: 5.5, amp: 0.55 },
-      ].slice(0, Math.min(2, cfg.detailOctaves));
-      noiseGrad = octs
-        .map(
-          (o) => `{
-            float sa = aquaPos.y * ${o.fz} + aquaTime * ${o.sp};
-            float sb = aquaPos.x * ${o.fx};
-            float s0 = waterNoise(vec2(sa, sb));
-            vec2 sg = vec2(waterNoise(vec2(sa + 0.5, sb)) - s0, waterNoise(vec2(sa, sb + 0.5)) - s0) * 2.0;
-            gradW += vec2(sg.y * ${o.fx}, sg.x * ${o.fz}) * ${o.amp};
-          }`,
-        )
-        .join('\n          ');
-    }
     const foamGLSL =
       kind === 'lake'
         ? `
@@ -819,43 +822,19 @@ export class WorldScene {
         'uniform float uTime;\nuniform vec3 uShallow;\nuniform vec3 uMid;\nuniform vec3 uDeep;\nuniform vec3 uFoam;\nvarying vec3 vWorldPos;\nvarying float vDepth;\nvarying float vFade;\n' +
         'float waterHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\n' +
         'float waterNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(waterHash(i), waterHash(i + vec2(1.0, 0.0)), f.x), mix(waterHash(i + vec2(0.0, 1.0)), waterHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n' +
-        shader.fragmentShader
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
             vec2 aquaPos = vWorldPos.xz;
             float aquaTime = uTime;
             float aquaDf = 1.0 - exp(-max(vDepth, 0.0) * 0.42);
             vec3 aquaCol = mix(uShallow, uMid, smoothstep(0.05, 0.55, aquaDf));
             aquaCol = mix(aquaCol, uDeep, smoothstep(0.5, 0.95, aquaDf));
             float aquaShelter = ${kind === 'lake' ? 'waterNoise(aquaPos * 0.012 + 7.3)' : '0.5'};
-            float aquaDetail = mix(0.5, 1.25, aquaShelter) * mix(0.45, 1.0, aquaDf);
             ${foamGLSL}
             diffuseColor.rgb = aquaCol;
             ${alphaGLSL}`,
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `#include <roughnessmap_fragment>
-            {
-              vec3 aquaViewDir = normalize(vViewPosition);
-              float fres = pow(1.0 - abs(dot(normalize(vNormal), aquaViewDir)), 3.0);
-              roughnessFactor = clamp(mix(0.24, 0.08, fres) * mix(1.2, 0.85, aquaShelter) * mix(1.18, 0.92, aquaDf), 0.04, 0.45);
-            }`,
-          )
-          .replace(
-            '#include <normal_fragment_maps>',
-            `#include <normal_fragment_maps>
-            {
-              vec2 gradW = vec2(0.0);
-              ${sineGrad}
-              ${kind === 'lake' ? `vec2 wdir = vec2(${WATER_WIND.x}, ${WATER_WIND.z}); vec2 wperp = vec2(${-WATER_WIND.z}, ${WATER_WIND.x}); vec2 wuv = vec2(dot(aquaPos, wdir), dot(aquaPos, wperp));` : ''}
-              ${noiseGrad}
-              vec3 nW = transformDirectionByInverseViewMatrix(normal, viewMatrix);
-              nW = normalize(nW + vec3(-gradW.x, 0.0, -gradW.y) * aquaDetail);
-              normal = transformDirection(nW, viewMatrix);
-            }`,
-          );
+        );
     };
     return mat;
   }
@@ -1239,8 +1218,8 @@ export class WorldScene {
     const positions: number[] = [];
     const colors: number[] = [];
     const indices: number[] = [];
-    const cEdge = new THREE.Color('#8f866d');
-    const cMid = new THREE.Color('#a79a7d');
+    const cEdge = new THREE.Color('#7a7159');
+    const cMid = new THREE.Color('#8d8271');
     const c = new THREE.Color();
     let row = 0;
     for (let z = -16; z >= -2660; z -= 3.2) {

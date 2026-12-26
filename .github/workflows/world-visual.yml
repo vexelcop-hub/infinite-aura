@@ -92,14 +92,18 @@ jobs:
           if [ ${#caps[@]} -eq 0 ]; then echo "No captures produced — nothing to publish"; exit 0; fi
           rm -rf /tmp/caps && mkdir -p /tmp/caps/desktop /tmp/caps/mobile
           cp e2e/screenshots/desktop-1440x900/world-preview/*.png /tmp/caps/desktop/ 2>/dev/null || true
+          cp e2e/screenshots/desktop-1440x900/world-preview/*.json /tmp/caps/desktop/ 2>/dev/null || true
           cp e2e/screenshots/mobile-390x844/world-preview/*.png /tmp/caps/mobile/ 2>/dev/null || true
+          cp e2e/screenshots/mobile-390x844/world-preview/*.json /tmp/caps/mobile/ 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan world-visual-evidence
           git rm -rf . >/dev/null 2>&1 || true
           mkdir -p desktop mobile
           cp /tmp/caps/desktop/*.png desktop/ 2>/dev/null || true
+          cp /tmp/caps/desktop/*.json desktop/ 2>/dev/null || true
           cp /tmp/caps/mobile/*.png mobile/ 2>/dev/null || true
+          cp /tmp/caps/mobile/*.json mobile/ 2>/dev/null || true
           { echo "source sha: $SOURCE_SHA"; echo "run id: $GITHUB_RUN_ID"; echo "captured: $(date -u +%FT%TZ)"; } > SUMMARY.txt
           git add desktop mobile SUMMARY.txt
           git commit -m "world-preview captures for $SOURCE_SHA"
