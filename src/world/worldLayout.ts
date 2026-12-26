@@ -749,12 +749,14 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   const look = [
     // Exact water-chapter final gaze (chapter seam continuity).
     ground(255, -1930, 18),
-    // Sky Stair flights, deck height +7 — gazed one flight ahead.
-    ground(178, -1655, 7),
-    ground(215, -1760, 7),
-    ground(255, -1870, 7),
-    ground(285, -1965, 7),
-    ground(300, -2030, 9),
+    // Sky Stair flights, deck height +12..15 — gazed one flight
+    // ahead, pitched up so the bench shoulder drops out of the
+    // lower frame (round 5 mobile frame was slope-dominated).
+    ground(178, -1655, 12),
+    ground(215, -1760, 14),
+    ground(255, -1870, 15),
+    ground(285, -1965, 15),
+    ground(300, -2030, 14),
     routePt(-2180, 14),
     routePt(-2300, 18),
     ground(200, -2420, 55),

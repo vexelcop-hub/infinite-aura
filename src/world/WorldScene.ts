@@ -771,7 +771,7 @@ export class WorldScene {
       color: new THREE.Color(WATER_MID),
       roughness: kind === 'lake' ? 0.14 : 0.08,
       metalness: 0,
-      envMapIntensity: kind === 'lake' ? 1.22 : 1.5,
+      envMapIntensity: kind === 'lake' ? 1.02 : 1.5,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1667,14 +1667,51 @@ export class WorldScene {
         }),
       );
       if (this.disposed) return;
-      // One bounding pass per model/mesh (instances reuse the geometry).
+      // Bake each mesh's GLTF node transform into its geometry before
+      // instancing. The Phase 02 GLBs store quantized positions whose
+      // real-world scale/offset live on the node (tree nodes: scale
+      // ~2.5 + metres of lift); instancing the raw geometry dropped
+      // those transforms — trees rendered squashed and half-buried
+      // at ~40% authored height, rock sub-meshes floated beside
+      // their placements, and grass/bush sub-parts collapsed to the
+      // instance origin. After the bake, geometry sits in authored
+      // model space. Normalized (quantized) attributes are
+      // denormalized to Float32 first so the bake applies in metres.
       const boxes = new Map<string, THREE.Box3>();
       for (const [key, model] of models) {
-        boxes.set(key, new THREE.Box3().setFromObject(model, true));
+        model.updateMatrixWorld(true);
+        const baked = new Set<THREE.BufferGeometry>();
         model.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
-          if (mesh.isMesh) mesh.geometry.computeBoundingBox();
+          if (!mesh.isMesh || baked.has(mesh.geometry)) return;
+          baked.add(mesh.geometry);
+          const geo = mesh.geometry;
+          for (const attrName of ['position', 'normal'] as const) {
+            const attr = geo.getAttribute(attrName) as THREE.BufferAttribute | undefined;
+            if (attr && attr.normalized) {
+              const arr = new Float32Array(attr.array.length);
+              for (let i = 0; i < attr.count; i++) {
+                arr[i * attr.itemSize] = attr.getX(i);
+                if (attr.itemSize > 1) arr[i * attr.itemSize + 1] = attr.getY(i);
+                if (attr.itemSize > 2) arr[i * attr.itemSize + 2] = attr.getZ(i);
+                if (attr.itemSize > 3) arr[i * attr.itemSize + 3] = attr.getW(i);
+              }
+              geo.setAttribute(attrName, new THREE.BufferAttribute(arr, attr.itemSize));
+            }
+          }
+          geo.applyMatrix4(mesh.matrixWorld);
+          geo.computeBoundingBox();
+          geo.computeBoundingSphere();
         });
+        // Node transforms are baked now — reset them so bounding
+        // passes see authored model space, not a double transform.
+        model.traverse((obj) => {
+          obj.position.set(0, 0, 0);
+          obj.quaternion.identity();
+          obj.scale.set(1, 1, 1);
+        });
+        model.updateMatrixWorld(true);
+        boxes.set(key, new THREE.Box3().setFromObject(model, true));
       }
       this.addVegetationCategory('trees', plan.trees, 200, 0.12, models, boxes);
       this.addVegetationCategory('saplings', plan.saplings, 200, 0.1, models, boxes);
