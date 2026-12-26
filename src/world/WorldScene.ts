@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { collectNamedMeshes, loadPhotographedModel } from '../portal/photographedValley';
 import {
   FOREST_END_U,
@@ -41,7 +45,13 @@ import {
   type VegetationPlacement,
   type VegetationPlan,
   type VegetationSpeciesId,
-} from './worldLayout';
+ } from './worldLayout';
+import {
+  FINISH_SHADER,
+  MIST_PATCHES,
+  lightingConfigForTier,
+  type LightingTierConfig,
+} from './atmosphere';
 
 /**
  * THE IMPOSSIBLE PORTAL + THE VALLEY + THE FOREST + THE WATER +
@@ -91,8 +101,6 @@ export interface WorldSceneOptions {
   onReady?: () => void;
 }
 
-/** M11 grade: base toneMappingExposure (the crossing dip scales from it). */
-const BASE_EXPOSURE = 1.12;
 
 export class WorldScene {
   private renderer: THREE.WebGLRenderer;
@@ -107,6 +115,10 @@ export class WorldScene {
   private terrainUniforms: Record<string, THREE.IUniform> | null = null;
   private portalInv = new THREE.Matrix4();
   private sun!: THREE.DirectionalLight;
+  private lighting: LightingTierConfig;
+  private composer: EffectComposer | null = null;
+  private finishPass: ShaderPass | null = null;
+  private mistPatches: { mesh: THREE.Mesh; baseX: number; phase: number }[] = [];
   private waterTime = { value: 0 };
   private raf = 0;
   private disposed = false;
@@ -123,6 +135,7 @@ export class WorldScene {
     opts: WorldSceneOptions,
   ) {
     this.isMobile = opts.isMobile;
+    this.lighting = lightingConfigForTier(this.isMobile ? 'mobile' : 'desktop');
     this.onReady = opts.onReady;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.75 : 2));
@@ -133,7 +146,7 @@ export class WorldScene {
     // M05 grade correction (from first real frames): the M02 values
     // washed the scene to pale desert — exposure down, fog pushed back
     // and deepened, ambient fill reduced (see buildLights/terrain).
-    this.renderer.toneMappingExposure = BASE_EXPOSURE;
+    this.renderer.toneMappingExposure = this.lighting.exposure;
     container.appendChild(this.renderer.domElement);
 
     // M02: 47° desktop (was a flat 40° telephoto) — nearer, lower opening
@@ -147,9 +160,13 @@ export class WorldScene {
     this.destinationKeys = buildDestinationCameraKeys(this.isMobile);
     // M06: aerial perspective now spans the whole valley (lake → headwall
     // → distant ridges) instead of the M05 opening-only band.
-    // M11 grade rebalance (evidence: M05 wash still present): fog starts
-    // later and ends farther so mid-ground ecology keeps its colour.
-    this.scene.fog = new THREE.Fog(new THREE.Color('#a9bda0'), 210, 1300);
+    // Phase 04: exponential aerial perspective replaces the linear
+    // fog band — near field stays clear, distant ridges veil
+    // gradually with no hard horizon cut.
+    this.scene.fog = new THREE.FogExp2(
+      new THREE.Color(this.lighting.fogColor),
+      this.lighting.fogDensity,
+    );
     this.scene.add(this.group);
 
     this.buildLights();
@@ -157,6 +174,7 @@ export class WorldScene {
     this.buildTerrain();
     this.buildRiver();
     this.buildGreatWater();
+    this.buildMist();
     this.buildHeightsTerrain();
     this.buildSkyStair();
     this.buildDestinationTerrace();
@@ -166,6 +184,7 @@ export class WorldScene {
     this.buildPortal();
     this.loadVegetation();
     this.loadSky();
+    this.setupFinishing();
 
     this.applyProgress(0);
     this.loop();
@@ -178,27 +197,112 @@ export class WorldScene {
     return Math.min(this.isMobile ? 8 : 16, this.renderer.capabilities.getMaxAnisotropy() || 8);
   }
 
+  /**
+   * Phase 04 — desktop-only finishing chain: RenderPass → OutputPass
+   * (ACES + sRGB, honours the live exposure incl. the portal dip) →
+   * one custom pass (restrained vignette/grain/contrast). Mobile
+   * renders direct — no post stack, no full-screen cost.
+   */
+  private setupFinishing() {
+    if (!this.lighting.finishing.enabled) return;
+    const composer = new EffectComposer(this.renderer);
+    composer.setPixelRatio(this.renderer.getPixelRatio());
+    composer.setSize(
+      this.container.clientWidth || window.innerWidth,
+      this.container.clientHeight || window.innerHeight,
+    );
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    composer.addPass(new OutputPass());
+    const pass = new ShaderPass(FINISH_SHADER);
+    pass.uniforms.uVignette.value = this.lighting.finishing.vignette;
+    pass.uniforms.uGrain.value = this.lighting.finishing.grain;
+    pass.uniforms.uContrast.value = this.lighting.finishing.contrast;
+    composer.addPass(pass);
+    this.composer = composer;
+    this.finishPass = pass;
+  }
+
+  /** Soft radial mist texture: three overlapping blobs, irregular edge. */
+  private makeMistTexture(): THREE.Texture {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    const blob = (x: number, y: number, r: number, a: number) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,255,255,${a})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    blob(128, 128, 126, 0.85);
+    blob(88, 118, 70, 0.5);
+    blob(172, 138, 78, 0.45);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  /**
+   * Phase 04 — selective valley mist: a handful of large, nearly
+   * invisible soft patches floating just above the lake/valley/river
+   * surfaces. They break up the mid-distance without ever covering a
+   * landmark; opacity ≤ 0.09. One shared texture, six cheap draws,
+   * slow ±5 m drift in the loop.
+   */
+  private buildMist() {
+    const tex = this.makeMistTexture();
+    MIST_PATCHES.forEach((spec, i) => {
+      const y =
+        spec.surface === 'lake'
+          ? greatWaterLevelAt(spec.z) + spec.lift
+          : spec.surface === 'river'
+            ? waterYAt(spec.z) + spec.lift
+            : terrainHeightAt(spec.x, spec.z) + spec.lift;
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        color: new THREE.Color('#d7e5d8'),
+        transparent: true,
+        opacity: spec.opacity,
+        depthWrite: false,
+        fog: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.radius * 2, spec.radius * 2), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = i * 1.7;
+      mesh.position.set(spec.x, y, spec.z);
+      mesh.renderOrder = 6;
+      mesh.name = 'valley-mist';
+      this.scene.add(mesh);
+      this.mistPatches.push({ mesh, baseX: spec.x, phase: i * 1.93 });
+    });
+  }
+
   private buildLights() {
-    const sun = new THREE.DirectionalLight(new THREE.Color('#fff1dd'), 3.45);
+    const cfg = this.lighting;
+    const sun = new THREE.DirectionalLight(new THREE.Color(cfg.sunColor), cfg.sunIntensity);
     this.sun = sun;
     sun.position.copy(WORLD_SUN_DIR).multiplyScalar(240);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(this.isMobile ? 1024 : 2048, this.isMobile ? 1024 : 2048);
-    // M07: the shadow frustum now follows the camera focus (snapped to
+    sun.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
+    // M07: the shadow frustum follows the camera focus (snapped to
     // texel grid in updateSunFocus), so canopy shadows stay present
     // from the portal to the deep forest at constant texel density —
     // instead of a static ±80 m box that only ever covered the opening.
-    sun.shadow.camera.left = -85;
-    sun.shadow.camera.right = 85;
-    sun.shadow.camera.top = 85;
-    sun.shadow.camera.bottom = -85;
+    sun.shadow.camera.left = -cfg.shadowExtent;
+    sun.shadow.camera.right = cfg.shadowExtent;
+    sun.shadow.camera.top = cfg.shadowExtent;
+    sun.shadow.camera.bottom = -cfg.shadowExtent;
     sun.shadow.camera.near = 60;
     sun.shadow.camera.far = 420;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.03;
+    sun.shadow.bias = cfg.shadowBias;
+    sun.shadow.normalBias = cfg.shadowNormalBias;
     sun.target.position.set(0, 0, -20);
     this.scene.add(sun, sun.target);
-    const hemi = new THREE.HemisphereLight(new THREE.Color('#bcd3e8'), new THREE.Color('#6f7a58'), 0.34);
+    const hemi = new THREE.HemisphereLight(
+      new THREE.Color(cfg.hemiSkyColor),
+      new THREE.Color(cfg.hemiGroundColor),
+      cfg.hemiIntensity,
+    );
     this.scene.add(hemi);
   }
 
@@ -210,7 +314,7 @@ export class WorldScene {
     const focus = this.camera.position.clone().addScaledVector(view, 48);
     const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
     const up2 = new THREE.Vector3().crossVectors(right, dir).normalize();
-    const texel = 170 / (this.isMobile ? 1024 : 2048);
+    const texel = (this.lighting.shadowExtent * 2) / this.lighting.shadowMapSize;
     const rx = Math.round(focus.dot(right) / texel) * texel;
     const ry = Math.round(focus.dot(up2) / texel) * texel;
     const snapped = new THREE.Vector3()
@@ -261,7 +365,7 @@ export class WorldScene {
         try {
           const rt = pmrem.fromEquirectangular(tex);
           this.scene.environment = rt.texture;
-          this.scene.environmentIntensity = 0.4;
+          this.scene.environmentIntensity = this.lighting.environmentIntensity;
         } finally {
           pmrem.dispose();
         }
@@ -1617,9 +1721,9 @@ export class WorldScene {
     if (u <= OPENING_END_U) {
       const local = this.camera.position.clone().applyMatrix4(this.portalInv);
       const inside = smooth((PORTAL.depth / 2 + 4 - Math.abs(local.z)) / 4);
-      this.renderer.toneMappingExposure = BASE_EXPOSURE * (1 - 0.45 * inside);
-    } else if (this.renderer.toneMappingExposure !== BASE_EXPOSURE) {
-      this.renderer.toneMappingExposure = BASE_EXPOSURE;
+      this.renderer.toneMappingExposure = this.lighting.exposure * (1 - 0.45 * inside);
+    } else if (this.renderer.toneMappingExposure !== this.lighting.exposure) {
+      this.renderer.toneMappingExposure = this.lighting.exposure;
     }
   }
 
@@ -1642,7 +1746,15 @@ export class WorldScene {
       this.camera.lookAt(l);
     }
     this.waterTime.value = performance.now() * 0.001;
-    this.renderer.render(this.scene, this.camera);
+    for (const p of this.mistPatches) {
+      p.mesh.position.x = p.baseX + Math.sin(this.waterTime.value * 0.01 + p.phase) * 5;
+    }
+    if (this.composer && this.finishPass) {
+      this.finishPass.uniforms.uTime.value = this.waterTime.value;
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     if (!this.readyFired) {
       this.readyFired = true;
       this.onReady?.();
@@ -1655,6 +1767,10 @@ export class WorldScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer.setSize(w, h);
+    }
   };
 
   dispose() {
@@ -1679,6 +1795,7 @@ export class WorldScene {
       }
     });
     this.scene.environment?.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
