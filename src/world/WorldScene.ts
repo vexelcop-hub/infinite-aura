@@ -1810,21 +1810,22 @@ export class WorldScene {
         const baseY = isRock ? (geo.boundingBox?.min.y ?? 0) : modelBox.min.y;
         const inst = new THREE.InstancedMesh(geo, source.material, list.length);
         inst.name = `veg-${g.species}-${g.lod}`;
-        // Round 9/10: rocks sink proportionally (18% of height)
-        // and — like debris — plant by the LOWEST terrain under
-        // their footprint (4 rotated corners), not the centre
-        // height. Centre grounding left wide boulders floating
-        // on steep faces (round-9 valley/forest frames); the
-        // footprint minimum embeds the downhill edge by
-        // construction.
+        // Rounds 9-11: rocks sink proportionally (18% of height)
+        // and — like debris and bushes — plant by the LOWEST
+        // terrain under their footprint (4 rotated corners), not
+        // the centre height. Centre grounding left wide boulders
+        // floating on steep faces (round-9 valley/forest frames);
+        // the footprint minimum embeds the downhill edge by
+        // construction. Rocks additionally nestle halfway from
+        // centre height toward the footprint minimum so crest
+        // boulders read seated, not perched (round-10 f06).
         const rockH = isRock ? (geo.boundingBox!.max.y - geo.boundingBox!.min.y) : 0;
-        const groundByFootprint = isRock || catKey === 'debris';
+        const groundByFootprint = isRock || catKey === 'debris' || catKey === 'bushes';
         const fpBox = isRock ? geo.boundingBox! : modelBox;
         const fpR =
           0.45 *
           Math.hypot(fpBox.max.x - fpBox.min.x, fpBox.max.z - fpBox.min.z);
         list.forEach((p, i) => {
-          const rs = isRock ? 0.18 * rockH * p.scale : 0;
           let gy = p.y;
           if (groundByFootprint) {
             const r = fpR * p.scale;
@@ -1834,6 +1835,7 @@ export class WorldScene {
               gy = Math.min(gy, terrainHeightAt(p.x + lx * c + lz * sn, p.z - lx * sn + lz * c));
             }
           }
+          const rs = isRock ? 0.18 * rockH * p.scale + 0.5 * (p.y - gy) : 0;
           dummy.position.set(p.x, gy - baseY * p.scale - sink - rs, p.z);
           dummy.rotation.set(0, p.rotY, 0);
           dummy.scale.setScalar(p.scale);
