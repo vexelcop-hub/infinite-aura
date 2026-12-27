@@ -1810,13 +1810,31 @@ export class WorldScene {
         const baseY = isRock ? (geo.boundingBox?.min.y ?? 0) : modelBox.min.y;
         const inst = new THREE.InstancedMesh(geo, source.material, list.length);
         inst.name = `veg-${g.species}-${g.lod}`;
-        // Round 9: rocks sink proportionally (30% of their height)
-        // so wide boulders embed on slopes instead of floating on
-        // the downhill edge — the fixed sink was size-blind.
+        // Round 9/10: rocks sink proportionally (18% of height)
+        // and — like debris — plant by the LOWEST terrain under
+        // their footprint (4 rotated corners), not the centre
+        // height. Centre grounding left wide boulders floating
+        // on steep faces (round-9 valley/forest frames); the
+        // footprint minimum embeds the downhill edge by
+        // construction.
         const rockH = isRock ? (geo.boundingBox!.max.y - geo.boundingBox!.min.y) : 0;
+        const groundByFootprint = isRock || catKey === 'debris';
+        const fpBox = isRock ? geo.boundingBox! : modelBox;
+        const fpR =
+          0.45 *
+          Math.hypot(fpBox.max.x - fpBox.min.x, fpBox.max.z - fpBox.min.z);
         list.forEach((p, i) => {
-          const rs = isRock ? 0.3 * rockH * p.scale : 0;
-          dummy.position.set(p.x, p.y - baseY * p.scale - sink - rs, p.z);
+          const rs = isRock ? 0.18 * rockH * p.scale : 0;
+          let gy = p.y;
+          if (groundByFootprint) {
+            const r = fpR * p.scale;
+            const c = Math.cos(p.rotY);
+            const sn = Math.sin(p.rotY);
+            for (const [lx, lz] of [[r, r], [r, -r], [-r, r], [-r, -r]] as const) {
+              gy = Math.min(gy, terrainHeightAt(p.x + lx * c + lz * sn, p.z - lx * sn + lz * c));
+            }
+          }
+          dummy.position.set(p.x, gy - baseY * p.scale - sink - rs, p.z);
           dummy.rotation.set(0, p.rotY, 0);
           dummy.scale.setScalar(p.scale);
           dummy.updateMatrix();
