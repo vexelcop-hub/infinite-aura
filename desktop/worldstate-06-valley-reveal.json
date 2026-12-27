@@ -1,0 +1,248 @@
+{
+ "view": "06-valley-reveal",
+ "fraction": 0.24,
+ "diag": {
+  "cam": {
+   "u": 0.23999402628434888,
+   "pos": [
+    12.004671821003027,
+    5.732998036847091,
+    -211.10920016535658
+   ],
+   "look": [
+    30.99171074443087,
+    12.096541962407406,
+    -436.0477491675714
+   ],
+   "fov": 44.199097557402105
+  },
+  "diag": {
+   "progress": 0.23999402628434888,
+   "camPos": [
+    11.916131575356635,
+    5.808684554429334,
+    -210.95540621737723
+   ],
+   "calls": 1,
+   "triangles": 1,
+   "programs": [
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    }
+   ],
+   "water": [
+    {
+     "name": "great-water",
+     "visible": true,
+     "attrs": [
+      "position",
+      "aDepth",
+      "aFade",
+      "normal"
+     ],
+     "maxDepth": 11.905173301696777,
+     "matType": "MeshStandardMaterial",
+     "side": 2,
+     "transparent": true
+    },
+    {
+     "name": "river",
+     "visible": true,
+     "attrs": [
+      "position",
+      "aDepth",
+      "aFade",
+      "normal"
+     ],
+     "maxDepth": 1.5542458295822144,
+     "matType": "MeshStandardMaterial",
+     "side": 2,
+     "transparent": true
+    }
+   ]
+  }
+ },
+ "pageLogs": [
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions.",
+  "warning: [.WebGL-0x3d4401cb4400] GL_INVALID_VALUE: glTexSubImage2DRobustANGLE: Offset overflows texture dimensions."
+ ]
+}

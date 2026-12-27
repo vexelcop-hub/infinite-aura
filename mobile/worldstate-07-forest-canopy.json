@@ -1,0 +1,239 @@
+{
+ "view": "07-forest-canopy",
+ "fraction": 0.41,
+ "diag": {
+  "cam": {
+   "u": 0.40999865969709154,
+   "pos": [
+    21.39675739721152,
+    12.494486515333527,
+    -550.7095732334664
+   ],
+   "look": [
+    49.293987029917304,
+    19.22150840708599,
+    -764.9559686885697
+   ],
+   "fov": 60.75848298421963
+  },
+  "diag": {
+   "progress": 0.40999865969709154,
+   "camPos": [
+    21.58677369492766,
+    12.454566671619688,
+    -550.5348807881032
+   ],
+   "calls": 778,
+   "triangles": 4220068,
+   "programs": [
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    },
+    {
+     "runnable": null,
+     "name": ""
+    }
+   ],
+   "water": [
+    {
+     "name": "great-water",
+     "visible": true,
+     "attrs": [
+      "position",
+      "aDepth",
+      "aFade",
+      "normal"
+     ],
+     "maxDepth": 11.906947135925293,
+     "matType": "MeshStandardMaterial",
+     "side": 2,
+     "transparent": true
+    },
+    {
+     "name": "river",
+     "visible": true,
+     "attrs": [
+      "position",
+      "aDepth",
+      "aFade",
+      "normal"
+     ],
+     "maxDepth": 1.5542458295822144,
+     "matType": "MeshStandardMaterial",
+     "side": 2,
+     "transparent": true
+    }
+   ]
+  }
+ },
+ "pageLogs": []
+}
