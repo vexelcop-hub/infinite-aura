@@ -567,7 +567,41 @@ export class WorldScene {
       );
       return { value: tex };
     };
+    // Phase 08/M1 baked detail atlas (scripts/bake-terrain.mjs):
+    // per-pixel splat/AO/normals over the unchanged analytic
+    // terrain. Linear (non-sRGB) data maps, flipY=false per the
+    // bake contract. Placeholders keep the vertex-splat look
+    // until the real maps stream in; uBakeMix then cross-fades.
+    const bk = (name: string, fill: string) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 4;
+      const g = c.getContext('2d')!;
+      g.fillStyle = fill;
+      g.fillRect(0, 0, 4, 4);
+      const tex = new THREE.Texture(c);
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.flipY = false;
+      tex.anisotropy = this.maxAnisotropy;
+      tex.needsUpdate = true;
+      const res = this.isMobile ? '1k' : '2k';
+      new THREE.TextureLoader().load(
+        `/textures/terrain-bake/${name}-${res}.png`,
+        (loaded) => {
+          if (this.disposed) return;
+          tex.image = loaded.image as unknown as HTMLCanvasElement;
+          tex.needsUpdate = true;
+          if (name === 'bake-splat' && this.terrainUniforms) {
+            this.terrainUniforms.uBakeMix.value = 0.92;
+          }
+        },
+      );
+      return { value: tex };
+    };
     return {
+      tBakeSplat: bk('bake-splat', '#404040'),
+      tBakeNormal: bk('bake-normal', '#8080ff'),
+      tBakeAO: bk('bake-ao', '#ffffff'),
+      uBakeMix: { value: 0 },
       tGrassD: mk('grass', 'diff'),
       tSoilD: mk('soil', 'diff'),
       tRockD: mk('rock', 'diff'),
@@ -614,25 +648,31 @@ export class WorldScene {
             vWorldPosT = (modelMatrix * vec4(position, 1.0)).xyz;`,
           );
       shader.fragmentShader =
-        'float natHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\nfloat natNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(natHash(i), natHash(i + vec2(1.0, 0.0)), f.x), mix(natHash(i + vec2(0.0, 1.0)), natHash(i + vec2(1.0, 1.0)), f.x), f.y); }\nuniform sampler2D tGrassD;\nuniform sampler2D tSoilD;\nuniform sampler2D tRockD;\nuniform sampler2D tScreeD;\nuniform sampler2D tGrassN;\nuniform sampler2D tSoilN;\nuniform sampler2D tRockN;\nuniform sampler2D tScreeN;\nvarying vec4 vSplat;\nvarying vec3 vWorldPosT;\nvarying vec3 vWorldNormalT;\n' +
+        'uniform sampler2D tBakeSplat;\nuniform sampler2D tBakeNormal;\nuniform sampler2D tBakeAO;\nuniform float uBakeMix;\nvec4 gSplatW;\nvec2 gBakeUV;\nfloat natHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\nfloat natNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(natHash(i), natHash(i + vec2(1.0, 0.0)), f.x), mix(natHash(i + vec2(0.0, 1.0)), natHash(i + vec2(1.0, 1.0)), f.x), f.y); }\nuniform sampler2D tGrassD;\nuniform sampler2D tSoilD;\nuniform sampler2D tRockD;\nuniform sampler2D tScreeD;\nuniform sampler2D tGrassN;\nuniform sampler2D tSoilN;\nuniform sampler2D tRockN;\nuniform sampler2D tScreeN;\nvarying vec4 vSplat;\nvarying vec3 vWorldPosT;\nvarying vec3 vWorldNormalT;\n' +
         shader.fragmentShader
           .replace(
             '#include <map_fragment>',
             `#include <map_fragment>
             {
+              gBakeUV = (vWorldPosT.xz - vec2(-880.0, -3060.0)) / vec2(1800.0, 3380.0);
+              gSplatW = mix(vSplat, texture2D(tBakeSplat, gBakeUV), uBakeMix);
+              vec3 bakeAO = texture2D(tBakeAO, gBakeUV).rgb;
               vec2 uvA = vWorldPosT.xz * 0.085;
               float steepR = smoothstep(0.35, 0.75, 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0));
               vec3 rockAlb = mix(
                 texture2D(tRockD, uvA).rgb,
                 texture2D(tRockD, vec2(vWorldPosT.z, vWorldPosT.y) * 0.085).rgb,
                 steepR);
-              diffuseColor.rgb *= texture2D(tGrassD, uvA).rgb * vec3(${TERRAIN_GRASS_TINT.join(', ')}) * vSplat.x
-                + texture2D(tSoilD, uvA).rgb * vec3(${TERRAIN_SOIL_TINT.join(', ')}) * vSplat.y
-                + rockAlb * vec3(0.96, 0.95, 0.93) * vSplat.z
-                + texture2D(tScreeD, uvA).rgb * vec3(${TERRAIN_SCREE_TINT.join(', ')}) * vSplat.w;
+              diffuseColor.rgb *= texture2D(tGrassD, uvA).rgb * vec3(${TERRAIN_GRASS_TINT.join(', ')}) * gSplatW.x
+                + texture2D(tSoilD, uvA).rgb * vec3(${TERRAIN_SOIL_TINT.join(', ')}) * gSplatW.y
+                + rockAlb * vec3(0.96, 0.95, 0.93) * gSplatW.z
+                + texture2D(tScreeD, uvA).rgb * vec3(${TERRAIN_SCREE_TINT.join(', ')}) * gSplatW.w;
               float natMacro = natNoise(vWorldPosT.xz * 0.008 + vec2(11.7, -5.2)) * 0.6
                 + natNoise(vWorldPosT.xz * 0.03 + vec2(-3.1, 8.4)) * 0.4;
-              diffuseColor.rgb *= 0.82 + natMacro * 0.30;
+              // M1: baked macro variation replaces the procedural
+              // term once the atlas streams in; baked AO grounds.
+              diffuseColor.rgb *= mix(0.82 + natMacro * 0.30, 0.80 + 0.35 * bakeAO.g, uBakeMix);
+              diffuseColor.rgb *= mix(1.0, bakeAO.r, uBakeMix);
               diffuseColor.rgb *= 0.94 + natNoise(vWorldPosT.xz * 0.33 + vec2(4.7, 1.3)) * 0.12;
             }`,
           )
@@ -647,7 +687,7 @@ export class WorldScene {
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
-            roughnessFactor = clamp(dot(vSplat, vec4(0.95, 0.92, 0.88, 0.96)) * (0.92 + natNoise(vWorldPosT.xz * 0.05 + vec2(2.2, 6.1)) * 0.16), 0.05, 1.0);`,
+            roughnessFactor = clamp(dot(gSplatW, vec4(0.95, 0.92, 0.88, 0.96)) * (0.92 + natNoise(vWorldPosT.xz * 0.05 + vec2(2.2, 6.1)) * 0.16), 0.05, 1.0);`,
           )
           .replace(
             '#include <normal_fragment_maps>',
@@ -660,20 +700,24 @@ export class WorldScene {
               vec3 wB = bl > 0.0001 ? wB0 / bl : normalize(cross(wN, vec3(0.0, 0.0, 1.0)));
               vec3 wT = normalize(cross(wB, wN));
               vec2 uvN = vWorldPosT.xz * 0.3;
-              vec3 tn = (texture2D(tGrassN, uvN).rgb * 2.0 - 1.0) * vSplat.x
-                + (texture2D(tSoilN, uvN).rgb * 2.0 - 1.0) * vSplat.y
-                + (texture2D(tRockN, uvN).rgb * 2.0 - 1.0) * vSplat.z
-                + (texture2D(tScreeN, uvN).rgb * 2.0 - 1.0) * vSplat.w;
+              vec3 tn = (texture2D(tGrassN, uvN).rgb * 2.0 - 1.0) * gSplatW.x
+                + (texture2D(tSoilN, uvN).rgb * 2.0 - 1.0) * gSplatW.y
+                + (texture2D(tRockN, uvN).rgb * 2.0 - 1.0) * gSplatW.z
+                + (texture2D(tScreeN, uvN).rgb * 2.0 - 1.0) * gSplatW.w;
               vec2 uvN2 = vWorldPosT.xz * 1.15;
-              vec3 tn2 = (texture2D(tGrassN, uvN2).rgb * 2.0 - 1.0) * vSplat.x
-                + (texture2D(tSoilN, uvN2).rgb * 2.0 - 1.0) * vSplat.y
-                + (texture2D(tRockN, uvN2).rgb * 2.0 - 1.0) * vSplat.z
-                + (texture2D(tScreeN, uvN2).rgb * 2.0 - 1.0) * vSplat.w;
+              vec3 tn2 = (texture2D(tGrassN, uvN2).rgb * 2.0 - 1.0) * gSplatW.x
+                + (texture2D(tSoilN, uvN2).rgb * 2.0 - 1.0) * gSplatW.y
+                + (texture2D(tRockN, uvN2).rgb * 2.0 - 1.0) * gSplatW.z
+                + (texture2D(tScreeN, uvN2).rgb * 2.0 - 1.0) * gSplatW.w;
               tn = tn * 0.62 + tn2 * 0.38;
               tn *= mix(0.45, 1.0, 1.0 - smoothstep(140.0, 480.0, length(vViewPosition)));
               vec3 wn = normalize(wT * tn.x + wB * tn.y + wN * tn.z);
               float fN = smoothstep(0.22, 0.55, 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0));
               wn = normalize(mix(wn, wN, fN * 0.85));
+              // M1: medium-frequency relief from the baked field
+              // (eroded heights the runtime mesh cannot resolve).
+              vec3 bakedWN = normalize(texture2D(tBakeNormal, gBakeUV).rgb * 2.0 - 1.0);
+              wn = normalize(mix(wn, bakedWN, 0.38 * uBakeMix));
               normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
             }`,
           );
@@ -683,7 +727,7 @@ export class WorldScene {
 
   private buildTerrain() {
     const size = 1700;
-    const seg = this.isMobile ? 160 : 220;
+    const seg = this.isMobile ? 160 : 320; // M1: desktop densified 220->320 (5.3 m cells)
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -965,8 +1009,8 @@ export class WorldScene {
     const CZ = -2205;
     const W = 1600;
     const L = 1650;
-    const segX = this.isMobile ? 110 : 150;
-    const segZ = this.isMobile ? 115 : 155;
+    const segX = this.isMobile ? 110 : 210; // M1: desktop densified (7.6 m cells)
+    const segZ = this.isMobile ? 115 : 215;
     const geo = new THREE.PlaneGeometry(W, L, segX, segZ);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
