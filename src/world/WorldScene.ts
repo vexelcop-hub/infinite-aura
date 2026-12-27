@@ -1823,8 +1823,10 @@ export class WorldScene {
         const groundByFootprint = isRock || catKey === 'debris' || catKey === 'bushes';
         const fpBox = isRock ? geo.boundingBox! : modelBox;
         const fpR =
-          0.45 *
+          (isRock ? 0.45 : 0.6) *
           Math.hypot(fpBox.max.x - fpBox.min.x, fpBox.max.z - fpBox.min.z);
+        const bushH =
+          catKey === 'bushes' ? modelBox.max.y - modelBox.min.y : 0;
         list.forEach((p, i) => {
           let gy = p.y;
           if (groundByFootprint) {
@@ -1835,7 +1837,17 @@ export class WorldScene {
               gy = Math.min(gy, terrainHeightAt(p.x + lx * c + lz * sn, p.z - lx * sn + lz * c));
             }
           }
-          const rs = isRock ? 0.18 * rockH * p.scale + 0.5 * (p.y - gy) : 0;
+          // Round 12: bushes/debris nestle like rocks too (the
+          // forest-frame rooibos at (42,-613) still floated on
+          // its bank); bushes also sink 20% of their height.
+          const nestle =
+            isRock || catKey === 'bushes' || catKey === 'debris'
+              ? 0.5 * (p.y - gy)
+              : 0;
+          const rs =
+            (isRock ? 0.18 * rockH * p.scale : 0) +
+            (catKey === 'bushes' ? 0.2 * bushH * p.scale : 0) +
+            nestle;
           dummy.position.set(p.x, gy - baseY * p.scale - sink - rs, p.z);
           dummy.rotation.set(0, p.rotY, 0);
           dummy.scale.setScalar(p.scale);
