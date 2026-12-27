@@ -727,21 +727,21 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   const pos = isMobile
     ? [
         route(-1430, 14),
-        shoulder(-1550, 20, 38),
-        shoulder(-1650, 24, 44),
-        shoulder(-1750, 24, 48),
-        shoulder(-1850, 20, 48),
-        shoulder(-1950, 14, 44),
+        shoulder(-1550, 20, 52),
+        shoulder(-1650, 24, 58),
+        shoulder(-1750, 24, 62),
+        shoulder(-1850, 20, 62),
+        shoulder(-1950, 14, 58),
         route(-2065, 27),
         route(-2095, 14),
       ]
     : [
         route(-1440, 13),
-        shoulder(-1560, 30, 34),
-        shoulder(-1660, 35, 40),
-        shoulder(-1760, 35, 44),
-        shoulder(-1860, 30, 44),
-        shoulder(-1960, 22, 40),
+        shoulder(-1560, 30, 48),
+        shoulder(-1660, 35, 54),
+        shoulder(-1760, 35, 58),
+        shoulder(-1860, 30, 58),
+        shoulder(-1960, 22, 54),
         route(-2075, 26),
         route(-2135, 14),
       ];
@@ -749,14 +749,17 @@ export function buildHeightsCameraKeys(isMobile: boolean): CameraKeys {
   const look = [
     // Exact water-chapter final gaze (chapter seam continuity).
     ground(255, -1930, 18),
-    // Sky Stair flights, deck height +12..15 — gazed one flight
-    // ahead, pitched up so the bench shoulder drops out of the
-    // lower frame (round 5 mobile frame was slope-dominated).
-    ground(178, -1655, 12),
-    ground(215, -1760, 14),
-    ground(255, -1870, 15),
-    ground(285, -1965, 15),
-    ground(300, -2030, 14),
+    // Sky Stair flights, deck height +8..10 — gazed one flight
+    // ahead. Round 9: shoulder keys raised a further 14 m (the
+    // round-8 frame was still slope-dominated on the right);
+    // probe-verified cone clearance at t=0.497 goes from
+    // +9.0/-10.8 m (desk/mob) to +23.2/+3.1 m, mid-chapter
+    // sightline minimum 45 m -> 107 m.
+    ground(178, -1655, 8),
+    ground(215, -1760, 9),
+    ground(255, -1870, 10),
+    ground(285, -1965, 10),
+    ground(300, -2030, 9),
     routePt(-2180, 14),
     routePt(-2300, 18),
     ground(200, -2420, 55),
@@ -1059,7 +1062,7 @@ function vegDensity(x: number, z: number, h: number, routeDist: number): VegDens
 }
 
 const VEG_SLOPE_MAX: Record<VegetationCategory, number> = {
-  tree: 3.9, sapling: 4.2, bush: 4.6, grass: 5.2, debris: 4.4, rock: 8.5,
+  tree: 3.9, sapling: 4.2, bush: 4.6, grass: 5.2, debris: 4.4, rock: 5.0,
 };
 const VEG_WATER_MARGIN: Record<VegetationCategory, number> = {
   tree: 1.15, sapling: 0.9, bush: 0.55, grass: 0.22, debris: 0.7, rock: 0.25,
@@ -1092,7 +1095,7 @@ function vegBlocked(x: number, z: number, h: number, cat: VegetationCategory): b
       : cat === 'bush' ? 3.0
       : cat === 'grass' ? 1.8
       : cat === 'debris' ? 3.2
-      : 2.6;
+      : 6.0;
     if (pd < half) return true;
   }
   // Sky Stair silhouette corridor.

@@ -1598,10 +1598,11 @@ export class WorldScene {
     rightWall.quaternion
       .setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.085)
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
-    const ceiling = lining(17.4, PORTAL.depth - 0.4);
-    ceiling.geometry.rotateX(Math.PI / 2);
-    ceiling.position.set(0, 23.2, 0);
-    ceiling.rotation.z = -0.175;
+    // Round 9: the tilted ceiling lining plane hung BELOW the
+    // lintel's lower curve into the opening and rendered as a
+    // pure-black trapezoid (fully shadowed, envMapIntensity
+    // 0.16, passage exposure dip). The lintel's own underside +
+    // bevels carry the passage top — plane removed.
 
     // M05: the M02 recessed inner frame was removed — in the first real
     // frames its shadowed boxes read as foreign slate inserts and a
@@ -1809,8 +1810,13 @@ export class WorldScene {
         const baseY = isRock ? (geo.boundingBox?.min.y ?? 0) : modelBox.min.y;
         const inst = new THREE.InstancedMesh(geo, source.material, list.length);
         inst.name = `veg-${g.species}-${g.lod}`;
+        // Round 9: rocks sink proportionally (30% of their height)
+        // so wide boulders embed on slopes instead of floating on
+        // the downhill edge — the fixed sink was size-blind.
+        const rockH = isRock ? (geo.boundingBox!.max.y - geo.boundingBox!.min.y) : 0;
         list.forEach((p, i) => {
-          dummy.position.set(p.x, p.y - baseY * p.scale - sink, p.z);
+          const rs = isRock ? 0.3 * rockH * p.scale : 0;
+          dummy.position.set(p.x, p.y - baseY * p.scale - sink - rs, p.z);
           dummy.rotation.set(0, p.rotY, 0);
           dummy.scale.setScalar(p.scale);
           dummy.updateMatrix();
