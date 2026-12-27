@@ -438,9 +438,8 @@
    and mask-faded — a reflection, not a second product image. */
 .garment-reveal--reflect {
   right: 4vw;
-  top: 36%;
-  transform: translateY(-50%);
-  width: min(300px, 24vw);
+  top: 9%;
+  width: min(300px, 24vw, 34vh);
 }
 /* The meta rides over bright lake water — a soft dark shadow
    keeps the pale caption legible (verified in capture). */
