@@ -119,14 +119,14 @@ const SPURS = [
 ];
 // Tributary gully networks with alluvial fans at their mouths.
 const GULLIES = [
-  { pts: [[-152, -58], [-106, -92], [-64, -118]], fanH: 1.8, fanR: 18 },
-  { pts: [[-178, -168], [-122, -192], [-72, -214]], fanH: 2.2, fanR: 22 },
-  { pts: [[-192, -282], [-132, -304], [-78, -318]], fanH: 2.0, fanR: 22 },
-  { pts: [[-162, -392], [-116, -402], [-72, -392]], fanH: 1.8, fanR: 20 },
-  { pts: [[-150, -455], [-112, -438], [-78, -420]], fanH: 1.6, fanR: 18 },
-  { pts: [[152, -148], [106, -174], [64, -202]], fanH: 1.8, fanR: 18 },
-  { pts: [[142, -282], [100, -306], [62, -326]], fanH: 2.0, fanR: 20 },
-  { pts: [[128, -402], [94, -416], [64, -404]], fanH: 1.7, fanR: 18 },
+  { pts: [[-152, -58], [-106, -92], [-64, -118]], fanH: 1.5, fanR: 18 },
+  { pts: [[-178, -168], [-122, -192], [-72, -214]], fanH: 1.9, fanR: 22 },
+  { pts: [[-192, -282], [-132, -304], [-78, -318]], fanH: 1.7, fanR: 22 },
+  { pts: [[-162, -392], [-116, -402], [-72, -392]], fanH: 1.5, fanR: 20 },
+  { pts: [[-150, -455], [-112, -438], [-78, -420]], fanH: 1.4, fanR: 18 },
+  { pts: [[152, -148], [106, -174], [64, -202]], fanH: 1.5, fanR: 18 },
+  { pts: [[142, -282], [100, -306], [62, -326]], fanH: 1.7, fanR: 20 },
+  { pts: [[128, -402], [94, -416], [64, -404]], fanH: 1.5, fanR: 18 },
 ];
 
 const A = new Float32Array(N);
@@ -146,7 +146,15 @@ for (let iz = 0; iz < NZ; iz++) {
     const cd = cr1(cdTable, north) * (1 + 0.07 * Math.sin(north * 0.013 + ph));
     const ch = cr1(chTable, north) * (1 + 0.09 * Math.sin(north * 0.017 + ph * 2.3) + 0.05 * vnoise(north * 0.007 + ph, east ? 3.1 : -1.7));
     const t = Math.abs(u) / cd;
-    let h = floor + ch * cr1(prof, t);
+    // Phase 08 correction: waver the cross-section along the valley so
+    // cliff bands segment into buttresses instead of a uniform curtain.
+    const tEff = t * (1 + 0.16 * (vnoise(north * 0.02 + ph, u * 0.008 + 1.3) - 0.5) * 2);
+    let h = floor + ch * cr1(prof, tEff);
+    // Vertical ribs/grooves carved into the cliff band (t ~0.18-0.42).
+    const bandMask = smooth01((t - 0.16) / 0.08) * (1 - smooth01((t - 0.40) / 0.10));
+    if (bandMask > 0.002) {
+      h += bandMask * ch * 0.09 * (vnoise(north * 0.055 + ph * 3.1, u * 0.02 - 4.2) - 0.5) * 2;
+    }
     // West floodplain terrace tread (old shoreline bench).
     if (u < 0) {
       const bench = smooth01((-u - 38) / 8) * (1 - smooth01((-u - 85) / 25)) * (1 - smooth01((t - 0.16) / 0.1));
@@ -161,21 +169,23 @@ for (let iz = 0; iz < NZ; iz++) {
       h += hwH * lerp(hwT, terr, 0.45);
     }
     // Spur ridges (additive arms).
-    for (const sp of SPURS) {
+    for (let spi = 0; spi < SPURS.length; spi++) {
+      const sp = SPURS[spi];
       const [d, s] = polyDist(sp.pts, x, z);
       const w = lerp(sp.w0, sp.w1, s);
       if (d < w * 2.2) {
         const cross = Math.exp(-((d / w) * (d / w)) * 1.8);
-        h += lerp(sp.h0, sp.h1, Math.pow(s, 0.85)) * cross;
+        const wob = 1 + 0.35 * (vnoise(x * 0.018 + spi * 7.3, z * 0.018 - spi * 3.9) - 0.5) * 2;
+        h += lerp(sp.h0, sp.h1, Math.pow(s, 0.85)) * cross * wob;
       }
     }
     // Tributary gullies (carve) + flow mask.
     let gullyMask = 0;
     for (const g of GULLIES) {
       const [d, s] = polyDist(g.pts, x, z);
-      const w = 5.5 + 9 * s;
+      const w = 7 + 12 * s;
       if (d < w * 2.4) {
-        const depth = (2.0 + 3.4 * s) * Math.exp(-((d / w) * (d / w)) * 1.6);
+        const depth = (2.6 + 4.6 * s) * Math.exp(-((d / w) * (d / w)) * 1.6);
         h -= depth;
         gullyMask = Math.max(gullyMask, Math.exp(-((d / w) * (d / w)) * 1.6) * smooth01((2 + 3.4 * s) / 5));
       }
@@ -205,13 +215,14 @@ for (let iz = 0; iz < NZ; iz++) {
   for (let ix = 0; ix < NX; ix++) {
     const x = X0 + ix * STEP, z = Z_SOUTH - iz * STEP, i = at(ix, iz);
     const slope = gradientMag(A, ix, iz);
-    const mask = smooth01((slope - 0.16) / 0.4) * (1 - smooth01((slope - 1.15) / 0.5));
+    const mask = smooth01((slope - 0.16) / 0.4) * (1 - smooth01((slope - 1.7) / 0.6));
     if (mask <= 0.002) continue;
     const wx = x + 8 * vnoise(x * 0.009 + 5.1, z * 0.009 - 2.4);
     const wz = z + 8 * vnoise(x * 0.009 - 3.8, z * 0.009 + 6.2);
     const r1 = Math.pow(1 - Math.abs(vnoise(wx * 0.016 + 2.2, wz * 0.016 - 5.5)), 1.7);
     const r2 = Math.pow(1 - Math.abs(vnoise(wx * 0.045 - 7.9, wz * 0.045 + 1.1)), 2.0);
-    A[i] += mask * ((r1 - 0.45) * 1.5 + (r2 - 0.42) * 0.8);
+    const r3 = Math.pow(1 - Math.abs(vnoise(wx * 0.028 + 9.4, wz * 0.028 - 6.6)), 1.8);
+    A[i] += mask * ((r1 - 0.45) * 2.2 + (r2 - 0.42) * 1.2 + (r3 - 0.45) * 1.1);
   }
 }
 

@@ -633,8 +633,8 @@ export class WorldScene {
                 + texture2D(tScreeD, uvA).rgb * vec3(${TERRAIN_SCREE_TINT.join(', ')}) * vSplat.w;
               float natMacro = natNoise(vWorldPosT.xz * 0.008 + vec2(11.7, -5.2)) * 0.6
                 + natNoise(vWorldPosT.xz * 0.03 + vec2(-3.1, 8.4)) * 0.4;
-              diffuseColor.rgb *= 0.76 + natMacro * 0.42;
-              diffuseColor.rgb *= 0.90 + natNoise(vWorldPosT.xz * 0.33 + vec2(4.7, 1.3)) * 0.20;
+              diffuseColor.rgb *= 0.72 + natMacro * 0.50;
+              diffuseColor.rgb *= 0.88 + natNoise(vWorldPosT.xz * 0.33 + vec2(4.7, 1.3)) * 0.26;
               diffuseColor.rgb *= 0.96 + natNoise(vWorldPosT.xz * 1.35 + vec2(-2.8, 5.9)) * 0.08;
             }`,
           )
@@ -643,7 +643,7 @@ export class WorldScene {
             `#include <color_fragment>
             {
               float steepC = 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0);
-              diffuseColor.rgb *= mix(1.0, 0.80, smoothstep(0.3, 0.65, steepC));
+              diffuseColor.rgb *= mix(1.0, 0.88, smoothstep(0.3, 0.65, steepC));
             }`,
           )
           .replace(
@@ -689,7 +689,7 @@ export class WorldScene {
     // continuous mesh whose cells are fine (2.5 m desktop / 4 m mobile)
     // inside the authored valley extent so the erosion relief resolves
     // as real silhouette, growing geometrically outside it.
-    const fine = this.isMobile ? 4 : 2.5;
+    const fine = this.isMobile ? 3 : 2.5;
     const gradedAxis = (min: number, max: number, fMin: number, fMax: number, step: number): number[] => {
       const pts: number[] = [];
       const left: number[] = [];
@@ -720,10 +720,10 @@ export class WorldScene {
     const positions = new Float32Array(vertCount * 3);
     const cols = new Float32Array(vertCount * 3);
     const splats = new Float32Array(vertCount * 4);
-    const cGrass = new THREE.Color('#4e6034');
+    const cGrass = new THREE.Color('#435c2c');
     const cLush = new THREE.Color('#44592b');
-    const cDry = new THREE.Color('#7c6e4f');
-    const cEarth = new THREE.Color('#77684f');
+    const cDry = new THREE.Color('#6f6247');
+    const cEarth = new THREE.Color('#67583f');
     const cWet = new THREE.Color('#5c5546');
     const cRock = new THREE.Color('#8f8d81');
     const cForest = new THREE.Color('#354722');
@@ -778,7 +778,7 @@ export class WorldScene {
         // Hybrid Valley prototype: baked curvature AO from the authored
         // heightfield grounds the relief (faded out at the grid edge).
         const vs = sampleValleyHeightfield(wx, wz);
-        if (vs) c.multiplyScalar((1 - (1 - vs.ao) * vs.w) * (1 - 0.3 * vs.flow * vs.w));
+        if (vs) c.multiplyScalar((1 - (1 - vs.ao) * vs.w * 0.65) * (1 - 0.3 * vs.flow * vs.w));
         cols[vi * 3] = c.r;
         cols[vi * 3 + 1] = c.g;
         cols[vi * 3 + 2] = c.b;
@@ -791,6 +791,14 @@ export class WorldScene {
           // colour above). Outside the valley extent vs is null.
           sScree = clamp01(sScree + vs.talus * vs.w * 0.5 * (1 - sRock));
           sSoil = clamp01(sSoil + vs.flow * vs.w * 0.25);
+          // Valley-local rockiness: authored wall slopes carry more
+          // bare rock than the global splat thresholds give (without
+          // changing placement ecology elsewhere).
+          const wallSteep =
+            Math.abs(terrainHeightAt(wx + 2, wz) - terrainHeightAt(wx - 2, wz)) +
+            Math.abs(terrainHeightAt(wx, wz + 2) - terrainHeightAt(wx, wz - 2));
+          const rockBoost = clamp01((wallSteep / 4 - 0.42) / 0.55) * 0.4 * vs.w;
+          sRock = clamp01(sRock + rockBoost * (1 - sRock));
           const sum = sGrass + sSoil + sRock + sScree;
           if (sum > 0) { sGrass /= sum; sSoil /= sum; sRock /= sum; sScree /= sum; }
         }

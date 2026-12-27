@@ -44,14 +44,14 @@ export interface LightingTierConfig {
 export function lightingConfigForTier(tier: VegetationTier): LightingTierConfig {
   const base = {
     sunColor: '#fff3e2',
-    sunIntensity: 3.4,
+    sunIntensity: 3.3,
     hemiSkyColor: '#bcd3e8',
     hemiGroundColor: '#77805e',
-    hemiIntensity: 0.42,
-    environmentIntensity: 0.40,
+    hemiIntensity: 0.52,
+    environmentIntensity: 0.50,
     exposure: 1.1,
     fogColor: '#9fb4a6',
-    fogDensity: 0.00052,
+    fogDensity: 0.00050,
     shadowExtent: 135,
     shadowBias: -0.0002,
     shadowNormalBias: 0.09,
