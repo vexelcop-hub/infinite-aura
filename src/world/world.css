@@ -432,6 +432,46 @@
   transform: scale(calc(1 + var(--gr) * 1.0));
   filter: brightness(calc(0.78 + var(--gr) * 0.22));
 }
+/* Phase 08 — the resort shirt at the water's edge: garment low
+   over the lake's right shore with its reflection ghost beneath.
+   The ghost is the same catalog photograph mirrored, blurred
+   and mask-faded — a reflection, not a second product image. */
+.garment-reveal--reflect {
+  right: 4vw;
+  bottom: 12vh;
+  width: min(300px, 24vw);
+}
+.garment-reveal--reflect .garment-reveal__media { aspect-ratio: 3 / 4.2; }
+.garment-reveal--reflect .garment-reveal__media img {
+  transform: translateY(calc((1 - var(--gr)) * 7%)) scale(calc(1.08 - var(--gr) * 0.08));
+  filter: brightness(calc(0.6 + var(--gr) * 0.4));
+}
+.garment-reveal__ghost {
+  display: block;
+  position: relative;
+  margin-top: 10px;
+  aspect-ratio: 3 / 1.7;
+  overflow: hidden;
+  border-radius: 4px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 72%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 72%);
+}
+.garment-reveal__ghost img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  transform: scaleY(-1);
+  filter: blur(2px) brightness(0.78) saturate(0.85);
+  opacity: calc(var(--gr) * 0.45);
+  animation: garment-reflect-drift 7s ease-in-out infinite alternate;
+}
+@keyframes garment-reflect-drift {
+  from { translate: -3px 0; }
+  to { translate: 3px 0; }
+}
 
 /* Phase 06 — destination hero garment (finale variant only) */
 .world-editorial__hero {
@@ -515,6 +555,14 @@
     transform: none;
     width: 46vw;
   }
+  .garment-reveal--reflect {
+    right: 12px;
+    top: auto;
+    bottom: 18vh;
+    transform: none;
+    width: 44vw;
+  }
+  .garment-reveal--reflect .garment-reveal__ghost { aspect-ratio: 3 / 1.3; }
   .world-editorial__hero { grid-template-columns: 1fr; gap: 12px; }
   .world-editorial__hero-media { aspect-ratio: 16 / 11; }
   .world-editorial--finale .world-editorial__grid { grid-template-columns: repeat(2, 1fr); }

@@ -40,6 +40,18 @@ describe('Phase 06 garment glimpses', () => {
     fireEvent.click(screen.getByRole('button', { name: (n) => n.includes('View Eclipse Oversized Tee') }));
     expect(window.location.hash).toBe('#/product/eclipse-oversized-tee');
   });
+
+  it('Phase 08: the resort shirt reflects at the lake with its real price and route', () => {
+    const shirt = garmentById('sandstudio-cuban-shirt')!;
+    expect(shirt.name).toBe('Sandstudio Resort Shirt');
+    wrap(<GarmentReveal product={shirt} variant="reflect" rootRef={{ current: null }} />);
+    expect(screen.getByText('Sandstudio Resort Shirt')).toBeTruthy();
+    expect(screen.getByText(/3,299/)).toBeTruthy();
+    // The reflection ghost reuses the same catalog photograph.
+    expect(screen.getAllByAltText(shirt.alt).length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole('button', { name: (n) => n.includes('View Sandstudio Resort Shirt') }));
+    expect(window.location.hash).toBe('#/product/sandstudio-cuban-shirt');
+  });
 });
 
 describe('Phase 06 destination hero', () => {

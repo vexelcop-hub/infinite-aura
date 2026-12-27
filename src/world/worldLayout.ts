@@ -1024,6 +1024,15 @@ function vegDensity(x: number, z: number, h: number, routeDist: number): VegDens
       const f = b.water * (1 - smooth((Math.hypot(x - ix, z - iz) - ir) / 14));
       if (f > 0.001) add(f, 0.45, 0.22, 0.35, 0.45, 0.1, 0.22);
     }
+    // Phase 08: a true waterline band — sedge turf, driftwood and
+    // shore shrubs gather where terrain meets the water (height
+    // over the local lake/river level), tightening the shore
+    // ecology the ellipse ring only approximated.
+    if (z < -14) {
+      const level = z > -760 ? waterYAt(z) : greatWaterLevelAt(z);
+      const shoreBand = 1 - smooth((h - level - 1.1) / 1.9);
+      if (shoreBand > 0.001) add(b.water * shoreBand, 0, 0, 0.14, 0.5, 0.32, 0.05);
+    }
   }
   // Heights: trees retreat upslope into firs, then alpine cushion.
   const elevFall = 1 - smooth((h - 45) / 75);
@@ -1162,17 +1171,25 @@ function vegSpeciesFor(
   }
   if (cat === 'grass') {
     if (z < -14) {
+      // Phase 08: tall sedge (grass-medium-02) owns the waterline;
+      // close-cropped bermuda takes over further up the bank.
       const level = z > -760 ? waterYAt(z) : greatWaterLevelAt(z);
-      const shore = h < level + 2 ? 0.7 : h < level + 3.5 ? 0.35 : 0.06;
+      const shore = h < level + 2 ? 0.25 : h < level + 3.5 ? 0.35 : 0.06;
       if (r < shore) return 'grass-bermuda-01';
     }
     return 'grass-medium-02';
   }
   if (cat === 'debris') {
+    // Phase 08: driftwood (dead-trunk) collects at the waterline.
+    let drift = 1;
+    if (z < -14) {
+      const level = z > -760 ? waterYAt(z) : greatWaterLevelAt(z);
+      if (h < level + 2.5) drift = 2.4;
+    }
     return pickWeighted(r, [
       ['bark-debris-01', 0.2 * b.valley + 0.34 * b.forest + 0.15 * b.water + 0.3 * b.heights + 0.2 * b.dest],
       ['dry-branches-01', 0.3 * b.valley + 0.24 * b.forest + 0.2 * b.water + 0.5 * b.heights + 0.3 * b.dest],
-      ['dead-trunk-01', 0.2 * b.valley + 0.22 * b.forest + 0.35 * b.water + 0.2 * b.dest],
+      ['dead-trunk-01', (0.2 * b.valley + 0.22 * b.forest + 0.35 * b.water + 0.2 * b.dest) * drift],
       ['tree-stump-01', 0.3 * b.valley + 0.2 * b.forest + 0.3 * b.water + 0.2 * b.heights + 0.3 * b.dest],
     ]);
   }
@@ -1254,6 +1271,10 @@ export const VEG_HERO_ROCKS: Array<{ x: number; z: number; scale: number }> = [
   { x: pathCenterX(-1160) - 8, z: -1160, scale: 2.4 },
   { x: 24, z: -1008, scale: 1.6 },
   { x: 238, z: -1118, scale: 2.0 },
+  // Phase 08: inlet pair flanking the causeway crossing where
+  // the river meets the lake (camera passes eye(125,-925)).
+  { x: 102, z: -916, scale: 2.1 },
+  { x: 152, z: -946, scale: 1.8 },
 ];
 
 const VEG_HI_RADIUS = 36;

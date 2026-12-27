@@ -16,6 +16,9 @@ import { navigate } from '../utils/router';
  *  - `detail`: the Eclipse Oversized Tee pushes into its fabric
  *    (honest crop-zoom onto the dropped-shoulder seam) during The
  *    Heights — anticipation becoming appreciation.
+ *  - `reflect` (Phase 08): the Sandstudio Resort Shirt rests over
+ *    the lake with its mirrored ghost beneath — the garment met
+ *    at the water's edge during The Water.
  *
  * Real catalog photography only — no invented imagery, no fake 3D
  * garments. The image is the route to the real product page; the
@@ -29,7 +32,7 @@ export function garmentById(id: string): Product | undefined {
 
 interface GarmentRevealProps {
   product: Product;
-  variant: 'emerge' | 'detail';
+  variant: 'emerge' | 'detail' | 'reflect';
   rootRef: Ref<HTMLDivElement>;
 }
 
@@ -46,6 +49,11 @@ export function GarmentReveal({ product, variant, rootRef }: GarmentRevealProps)
         <span className="garment-reveal__veil" />
         {product.badge && <span className="tag tag--dark">{product.badge}</span>}
       </button>
+      {variant === 'reflect' && (
+        <span className="garment-reveal__ghost" aria-hidden="true">
+          <img src={product.image} alt="" loading="lazy" decoding="async" />
+        </span>
+      )}
       <div className="garment-reveal__meta" aria-hidden="true">
         <span className="eyebrow eyebrow--olive">
           {product.collectionLabel} — {product.category}

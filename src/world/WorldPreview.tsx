@@ -85,6 +85,7 @@ export function WorldPreview() {
   const destinationRef = useRef<HTMLDivElement>(null);
   const glimpseHoodieRef = useRef<HTMLDivElement>(null);
   const glimpseTeeRef = useRef<HTMLDivElement>(null);
+  const glimpseShirtRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -195,6 +196,9 @@ export function WorldPreview() {
       setGarment(glimpseHoodieRef, stage(fu, 0.34, 0.5, 0.72, 0.88), smooth01((fu - 0.36) / 0.2));
       // Tee pushes into fabric detail through the heights ascent.
       setGarment(glimpseTeeRef, stage(hu, 0.28, 0.46, 0.66, 0.8), smooth01((hu - 0.3) / 0.35));
+      // Phase 08: the resort shirt meets the lake at the water
+      // chapter's mid-pass, mirrored in the shore beat's hold.
+      setGarment(glimpseShirtRef, stage(wu, 0.3, 0.46, 0.68, 0.86), smooth01((wu - 0.34) / 0.3));
       if (destinationRef.current) destinationRef.current.style.pointerEvents = destination > 0.5 ? 'auto' : 'none';
       if (hintRef.current) {
         const h = 1 - Math.min(1, Math.max(0, (u - 0.015) / 0.05));
@@ -339,6 +343,13 @@ export function WorldPreview() {
           product={garmentById('eclipse-oversized-tee') as NonNullable<ReturnType<typeof garmentById>>}
           variant="detail"
           rootRef={glimpseTeeRef}
+        />
+      )}
+      {garmentById('sandstudio-cuban-shirt') && (
+        <GarmentReveal
+          product={garmentById('sandstudio-cuban-shirt') as NonNullable<ReturnType<typeof garmentById>>}
+          variant="reflect"
+          rootRef={glimpseShirtRef}
         />
       )}
 

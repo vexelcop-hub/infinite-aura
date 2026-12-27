@@ -96,9 +96,12 @@ export const MIST_PATCHES: MistPatchSpec[] = [
   // Lake patches sit over verified deep water (lakeDepthAt > 1 at centre);
   // soft alpha makes any shore overlap invisible where the plane tucks
   // under the bank.
-  { x: 190, z: -1080, radius: 150, opacity: 0.09, surface: 'lake', lift: 1.8 },
-  { x: 250, z: -1020, radius: 95, opacity: 0.07, surface: 'lake', lift: 1.6 },
-  { x: 80, z: -1000, radius: 85, opacity: 0.06, surface: 'lake', lift: 1.6 },
+  { x: 190, z: -1080, radius: 150, opacity: 0.1, surface: 'lake', lift: 1.8 },
+  { x: 250, z: -1020, radius: 95, opacity: 0.09, surface: 'lake', lift: 1.6 },
+  { x: 80, z: -1000, radius: 85, opacity: 0.08, surface: 'lake', lift: 1.6 },
+  // Phase 08: dawn mist pooling at the inlet where the camera
+  // crosses from river to lake — the forest-to-water threshold.
+  { x: 118, z: -945, radius: 78, opacity: 0.1, surface: 'lake', lift: 1.5 },
   // River-channel mist hugging the water through valley and forest.
   { x: -4, z: -330, radius: 110, opacity: 0.06, surface: 'river', lift: 2 },
   { x: 3, z: -620, radius: 90, opacity: 0.05, surface: 'river', lift: 1.8 },
