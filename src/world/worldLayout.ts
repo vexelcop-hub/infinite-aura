@@ -142,24 +142,10 @@ export function terrainHeightAt(x: number, z: number): number {
   const ax = Math.abs(x);
   const north = -z;
   const lake = valleyLakeBandAt(z);
-  // Valley PoC window: every heightfield change below is multiplied by
-  // valleyT, which is exactly 0 outside north ∈ (4, 502) — so the
-  // opening site, forest, water, heights and destination heights are
-  // bit-identical to the signed-off baseline.
-  const valleyT = smooth((north - 4) / 46) * (1 - smooth((north - 438) / 64));
   // The valley breathes: narrow at the portal, broad at the lake, then
   // narrowing again toward the headwall gate.
   const wallStart =
-    23 +
-    17 * lake +
-    7 * smooth((north - 255) / 120) -
-    5 * smooth((north - 355) / 85) +
-    // Valley PoC: the walls meander in and out along the valley, with an
-    // independent phase per side, so the U-section is never the mirror
-    // image the analytic baseline produced.
-    valleyT *
-      8 *
-      lerp(vnoise(z * 0.009 - 2.2, -7.7), vnoise(z * 0.009 + 5.1, 14.1), smooth((x + 26) / 52));
+    23 + 17 * lake + 7 * smooth((north - 255) / 120) - 5 * smooth((north - 355) / 85);
   let h = SITE_H - valleyFloorDropAt(z);
   h += Math.pow(smooth((ax - wallStart) / 72), 1.55) * (17 + 8 * smooth((north - 80) / 190));
   h += smooth((ax - 135) / 205) * 30;
@@ -177,41 +163,10 @@ export function terrainHeightAt(x: number, z: number): number {
   h += spur(x, z, 50, -228, 30, 50, 6.2);
   h += spur(x, z, -40, -312, 29, 54, 7.2);
   h += spur(x, z, 47, -352, 32, 48, 6.4);
-  // Valley PoC — domain-warped ridged relief: geological undulation at
-  // ~90/38/18 m wavelengths, full strength on the walls and spurs, eased
-  // on the open floor, and damped to zero inside the trail corridor and
-  // the river channel so the signed-off cameras, waterline and route
-  // grounding are untouched. Centred ridges (not one-sided bumps) keep
-  // the result free of spikes and synthetic repetition.
-  if (valleyT > 0) {
-    const pdv = Math.abs(x - pathCenterX(z));
-    const rdv = Math.abs(x - riverCenterX(z));
-    const detailMask =
-      valleyT *
-      smooth((pdv - 8) / 20) *
-      smooth((rdv - riverHalfWidthAt(z) - 3) / 16) *
-      (0.35 + 0.65 * wallMask);
-    if (detailMask > 0.002) {
-      const wxp = x + 15 * vnoise(x * 0.0075 + 3.7, z * 0.0075 - 1.9);
-      const wzp = z + 15 * vnoise(x * 0.0075 - 6.2, z * 0.0075 + 4.4);
-      const r1 = Math.pow(1 - Math.abs(vnoise(wxp * 0.011 + 2.2, wzp * 0.011 - 5.5)), 1.7);
-      const r2 = Math.pow(1 - Math.abs(vnoise(wxp * 0.026 - 7.9, wzp * 0.026 + 1.1)), 2.0);
-      const r3 = Math.pow(1 - Math.abs(vnoise(wxp * 0.055 + 5.3, wzp * 0.055 - 3.6)), 2.2);
-      h += detailMask * ((r1 - 0.45) * 4.2 + (r2 - 0.42) * 2.0 + (r3 - 0.4) * 0.6);
-    }
-  }
   // Northern headwall rim — with the forest gate notch lowered at its east end.
   const rimNoise = 24 + 13 * (0.5 + 0.5 * vnoise(x * 0.012 + 9.4, z * 0.012 - 4.4));
   const gateFactor = 0.24 + 0.76 * smooth((Math.abs(x - VALLEY.forestGateX) - 10) / 27);
-  // Valley PoC: warp the headwall front into lobes (tongues and
-  // embayments) instead of one straight contour; the warp is eased to
-  // 30% near the trail so the gate approach keeps its signed-off line.
-  const rimWarp =
-    valleyT *
-    24 *
-    vnoise(x * 0.009 + 4.4, 8.8) *
-    (0.3 + 0.7 * smooth((Math.abs(x - pathCenterX(z)) - 10) / 30));
-  h += smooth((north - 175 - rimWarp) / 170) * rimNoise * (0.78 + 0.42 * smooth((north - 250) / 180)) * gateFactor;
+  h += smooth((north - 175) / 170) * rimNoise * (0.78 + 0.42 * smooth((north - 250) / 180)) * gateFactor;
   // … and the southern hills behind the arrival.
   h += smooth((z - 80) / 190) * 10;
   // M07 forest floor: rolling swells and depressions beyond the gate,
