@@ -44,24 +44,25 @@ export interface LightingTierConfig {
 export function lightingConfigForTier(tier: VegetationTier): LightingTierConfig {
   const base = {
     sunColor: '#fff3e2',
-    sunIntensity: 3.3,
+    sunIntensity: 3.4,
     hemiSkyColor: '#bcd3e8',
     hemiGroundColor: '#77805e',
-    hemiIntensity: 0.46,
-    environmentIntensity: 0.45,
+    hemiIntensity: 0.42,
+    environmentIntensity: 0.40,
     exposure: 1.1,
-    fogColor: '#a2b8a6',
-    fogDensity: 0.00055,
-    shadowExtent: 85,
+    fogColor: '#9fb4a6',
+    fogDensity: 0.00052,
+    shadowExtent: 135,
     shadowBias: -0.0002,
-    shadowNormalBias: 0.06,
+    shadowNormalBias: 0.09,
   };
   return tier === 'mobile'
     ? {
         ...base,
         exposure: 1.12,
         shadowMapSize: 1024,
-        shadowNormalBias: 0.08,
+        shadowExtent: 105,
+        shadowNormalBias: 0.13,
         finishing: { enabled: false, vignette: 0, grain: 0, contrast: 1 },
       }
     : {

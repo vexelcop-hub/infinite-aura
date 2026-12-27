@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { ArrowRight } from 'lucide-react';
 import { WorldScene } from './WorldScene';
+import { loadValleyHeightfield } from './valleyHeightfield';
 import { FOREST_END_U, HEIGHTS_END_U, OPENING_END_U, VALLEY_END_U, WATER_END_U } from './worldLayout';
 import { DestinationEditorial } from './DestinationEditorial';
 import { GarmentReveal, garmentById } from './GarmentReveal';
@@ -106,19 +107,29 @@ export function WorldPreview() {
   useEffect(() => {
     if (useFallback || !canvasRef.current) return;
     let scene: WorldScene | null = null;
-    try {
-      scene = new WorldScene(canvasRef.current, {
-        isMobile,
-        onReady: () => setReady(true),
-      });
-      sceneRef.current = scene;
-    } catch {
-      setWebglFailed(true);
-      return;
-    }
+    let cancelled = false;
+    // Valley Reconstruction (Phase 08): preload the authored terrain
+    // heightfield (binary asset) before constructing the scene so
+    // terrainHeightAt, cameras, grounding and vegetation all sample
+    // the same authored surface. Failure falls back to the analytic
+    // baseline inside the sampler.
+    void (async () => {
+      await loadValleyHeightfield();
+      if (cancelled || !canvasRef.current) return;
+      try {
+        scene = new WorldScene(canvasRef.current, {
+          isMobile,
+          onReady: () => setReady(true),
+        });
+        sceneRef.current = scene;
+      } catch {
+        setWebglFailed(true);
+      }
+    })();
     const onResize = () => scene?.onResize();
     window.addEventListener('resize', onResize);
     return () => {
+      cancelled = true;
       window.removeEventListener('resize', onResize);
       scene?.dispose();
       sceneRef.current = null;

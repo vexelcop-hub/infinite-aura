@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sampleValleyHeightfield } from './valleyHeightfield';
 
 /**
  * THE IMPOSSIBLE PORTAL + THE VALLEY — layout mathematics for the
@@ -138,7 +139,7 @@ function spur(x: number, z: number, cx: number, cz: number, rx: number, rz: numb
  * (the S-curve sightlines of the reveal), a high northern headwall with
  * one low forested gate-notch, and a carved river/lake channel.
  */
-export function terrainHeightAt(x: number, z: number): number {
+export function terrainHeightAtAnalytic(x: number, z: number): number {
   const ax = Math.abs(x);
   const north = -z;
   const lake = valleyLakeBandAt(z);
@@ -259,6 +260,25 @@ export function terrainHeightAt(x: number, z: number): number {
     }
   }
   return h;
+}
+
+/**
+ * Valley Reconstruction (Phase 08): authored heightfield sample.
+ * Inside the authored valley extent the data asset
+ * (public/terrain/valley-heightfield.bin, see valleyHeightfield.ts)
+ * replaces the analytic surface, edge-faded; outside it — and in
+ * every other chapter — the analytic baseline above is used
+ * unchanged. The authored grid is constraint-blended to the
+ * analytic baseline at the portal disc, trail/camera corridor,
+ * river channel and waterline, so grounding, cameras, path and
+ * water stay coherent. Returns the analytic surface until the
+ * asset is loaded (WorldPreview preloads it before constructing
+ * the scene; unit tests may initialise it from disk).
+ */
+export function terrainHeightAt(x: number, z: number): number {
+  const h = terrainHeightAtAnalytic(x, z);
+  const vg = sampleValleyHeightfield(x, z);
+  return vg ? lerp(h, vg.h, vg.w) : h;
 }
 
 /** Phase 01 splat weights [grass, soil, rock, scree] for a terrain point.

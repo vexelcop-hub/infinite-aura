@@ -53,6 +53,7 @@ import {
   type VegetationPlan,
   type VegetationSpeciesId,
  } from './worldLayout';
+import { sampleValleyHeightfield } from './valleyHeightfield';
 import {
   FINISH_SHADER,
   MIST_PATCHES,
@@ -632,8 +633,9 @@ export class WorldScene {
                 + texture2D(tScreeD, uvA).rgb * vec3(${TERRAIN_SCREE_TINT.join(', ')}) * vSplat.w;
               float natMacro = natNoise(vWorldPosT.xz * 0.008 + vec2(11.7, -5.2)) * 0.6
                 + natNoise(vWorldPosT.xz * 0.03 + vec2(-3.1, 8.4)) * 0.4;
-              diffuseColor.rgb *= 0.82 + natMacro * 0.30;
-              diffuseColor.rgb *= 0.94 + natNoise(vWorldPosT.xz * 0.33 + vec2(4.7, 1.3)) * 0.12;
+              diffuseColor.rgb *= 0.76 + natMacro * 0.42;
+              diffuseColor.rgb *= 0.90 + natNoise(vWorldPosT.xz * 0.33 + vec2(4.7, 1.3)) * 0.20;
+              diffuseColor.rgb *= 0.96 + natNoise(vWorldPosT.xz * 1.35 + vec2(-2.8, 5.9)) * 0.08;
             }`,
           )
           .replace(
@@ -641,7 +643,7 @@ export class WorldScene {
             `#include <color_fragment>
             {
               float steepC = 1.0 - clamp(vWorldNormalT.y, 0.0, 1.0);
-              diffuseColor.rgb *= mix(1.0, 0.62, smoothstep(0.3, 0.65, steepC));
+              diffuseColor.rgb *= mix(1.0, 0.80, smoothstep(0.3, 0.65, steepC));
             }`,
           )
           .replace(
@@ -682,77 +684,141 @@ export class WorldScene {
   }
 
   private buildTerrain() {
-    const size = 1700;
-    const seg = this.isMobile ? 160 : 220;
-    const geo = new THREE.PlaneGeometry(size, size, seg, seg);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    const cols = new Float32Array(pos.count * 3);
-    const splats = new Float32Array(pos.count * 4);
-    const cGrass = new THREE.Color('#57683c');
+    const CENTER_Z = -560;
+    // Valley Reconstruction (Phase 08): graded tensor-grid terrain — one
+    // continuous mesh whose cells are fine (2.5 m desktop / 4 m mobile)
+    // inside the authored valley extent so the erosion relief resolves
+    // as real silhouette, growing geometrically outside it.
+    const fine = this.isMobile ? 4 : 2.5;
+    const gradedAxis = (min: number, max: number, fMin: number, fMax: number, step: number): number[] => {
+      const pts: number[] = [];
+      const left: number[] = [];
+      let w = step;
+      let x = fMin;
+      while (x > min) {
+        w = Math.min(w * 1.4, 26);
+        x = Math.max(min, x - w);
+        left.unshift(x);
+      }
+      pts.push(...left);
+      for (let v = fMin; v < fMax - 1e-6; v += step) pts.push(v);
+      pts.push(fMax);
+      w = step;
+      x = fMax;
+      while (x < max) {
+        w = Math.min(w * 1.4, 26);
+        x = Math.min(max, x + w);
+        pts.push(x);
+      }
+      return pts;
+    };
+    const xs = gradedAxis(-850, 850, -360, 360, fine);
+    const zs = gradedAxis(-850, 850, 40, 620, fine); // local z (world −520…60)
+    const colsN = xs.length;
+    const rowsN = zs.length;
+    const vertCount = colsN * rowsN;
+    const positions = new Float32Array(vertCount * 3);
+    const cols = new Float32Array(vertCount * 3);
+    const splats = new Float32Array(vertCount * 4);
+    const cGrass = new THREE.Color('#4e6034');
     const cLush = new THREE.Color('#44592b');
-    const cDry = new THREE.Color('#877a56');
-    const cEarth = new THREE.Color('#8a7c64');
+    const cDry = new THREE.Color('#7c6e4f');
+    const cEarth = new THREE.Color('#77684f');
     const cWet = new THREE.Color('#5c5546');
     const cRock = new THREE.Color('#8f8d81');
     const cForest = new THREE.Color('#354722');
     const cSite = new THREE.Color('#b3ab9c');
     const c = new THREE.Color();
-    const CENTER_Z = -560;
-    for (let i = 0; i < pos.count; i++) {
-      const wx = pos.getX(i);
-      const wz = pos.getZ(i) + CENTER_Z;
-      const h = terrainHeightAt(wx, wz);
-      pos.setY(i, h);
-      const n = 0.5 + 0.5 * vnoise(wx * 0.02 + 7.1, wz * 0.02 - 3.4);
-      const n2 = 0.5 + 0.5 * vnoise(wx * 0.09 - 11.2, wz * 0.09 + 5.9);
-      // M02: coarse large-scale blotching so the floor never reads flat.
-      const n3 = 0.5 + 0.5 * vnoise(wx * 0.008 - 4.6, wz * 0.008 + 9.1);
-      c.lerpColors(cGrass, cDry, clamp01(n * 0.7 + n3 * 0.35));
-      c.lerp(cLush, clamp01(n2 - 0.35) * 0.55);
-      // M02 distant forest mass: deep canopy tone gathering on the valley
-      // walls and northern rim (gated by height — the site stays clear).
-      if (h > 7) c.lerp(cForest, smooth((h - 7) / 16) * (0.3 + 0.5 * n3));
-      const slope =
-        Math.abs(terrainHeightAt(wx + 1.5, wz) - h) + Math.abs(terrainHeightAt(wx, wz + 1.5) - h);
-      c.lerp(cRock, clamp01((slope - 0.3) * 1.6) * 0.85);
-      if (wz < -14) {
-        const rd = Math.abs(wx - riverCenterX(wz));
-        c.lerp(cWet, smooth((riverHalfWidthAt(wz) + 3.2 - rd) / 5) * 0.8);
+    let vi = 0;
+    for (let r = 0; r < rowsN; r++) {
+      for (let ci = 0; ci < colsN; ci++) {
+        const wx = xs[ci];
+        const wz = zs[r] + CENTER_Z;
+        const h = terrainHeightAt(wx, wz);
+        positions[vi * 3] = wx;
+        positions[vi * 3 + 1] = h;
+        positions[vi * 3 + 2] = zs[r];
+        const n = 0.5 + 0.5 * vnoise(wx * 0.02 + 7.1, wz * 0.02 - 3.4);
+        const n2 = 0.5 + 0.5 * vnoise(wx * 0.09 - 11.2, wz * 0.09 + 5.9);
+        // M02: coarse large-scale blotching so the floor never reads flat.
+        const n3 = 0.5 + 0.5 * vnoise(wx * 0.008 - 4.6, wz * 0.008 + 9.1);
+        c.lerpColors(cGrass, cDry, clamp01(n * 0.7 + n3 * 0.35));
+        c.lerp(cLush, clamp01(n2 - 0.35) * 0.55);
+        // M02 distant forest mass: deep canopy tone gathering on the valley
+        // walls and northern rim (gated by height — the site stays clear).
+        if (h > 7) c.lerp(cForest, smooth((h - 7) / 16) * (0.3 + 0.5 * n3));
+        const slope =
+          Math.abs(terrainHeightAt(wx + 1.5, wz) - h) + Math.abs(terrainHeightAt(wx, wz + 1.5) - h);
+        c.lerp(cRock, clamp01((slope - 0.3) * 1.6) * 0.85);
+        if (wz < -14) {
+          const rd = Math.abs(wx - riverCenterX(wz));
+          c.lerp(cWet, smooth((riverHalfWidthAt(wz) + 3.2 - rd) / 5) * 0.8);
+        }
+        const lake = valleyLakeBandAt(wz);
+        if (lake > 0) c.lerp(cLush, lake * 0.35);
+        if (wz < -330) {
+          const gateDist = Math.abs(wx - VALLEY.forestGateX);
+          c.lerp(cForest, (1 - smooth((gateDist - 6) / 42)) * 0.45 * smooth((-wz - 330) / 60));
+        }
+        // M07: deep litter shade gathers on the forest floor.
+        const forestShade = smooth((-wz - 430) / 70);
+        if (forestShade > 0) c.lerp(cForest, forestShade * 0.42);
+        // M08: wet band along the great-water shoreline.
+        if (wz < -720) {
+          const gl = greatWaterLevelAt(wz);
+          c.lerp(cWet, smooth((gl + 2.2 - h) / 2.2) * 0.7);
+        }
+        const dSite = Math.hypot(wx, wz);
+        c.lerp(cSite, smooth((34 - dSite) / 20) * 0.85);
+        // Gravelled arrival walk south of the portal.
+        if (wz > 0 && wz < 72 && Math.abs(wx) < 11) {
+          c.lerp(cSite, 0.45 * smooth((11 - Math.abs(wx)) / 5) * smooth((72 - wz) / 18));
+        }
+        c.lerp(cEarth, smooth((h - 9) / 14) * 0.22);
+        // Hybrid Valley prototype: baked curvature AO from the authored
+        // heightfield grounds the relief (faded out at the grid edge).
+        const vs = sampleValleyHeightfield(wx, wz);
+        if (vs) c.multiplyScalar((1 - (1 - vs.ao) * vs.w) * (1 - 0.3 * vs.flow * vs.w));
+        cols[vi * 3] = c.r;
+        cols[vi * 3 + 1] = c.g;
+        cols[vi * 3 + 2] = c.b;
+        const sw = terrainSplatWeights(wx, wz);
+        let sGrass = sw.grass, sSoil = sw.soil, sRock = sw.rock, sScree = sw.scree;
+        if (vs && vs.w > 0) {
+          // Authored channels steer the photo-layer mix on valley
+          // slopes: scree gathers on talus below cliff bands, wet
+          // soil darkens gully floors (flow also darkens vertex
+          // colour above). Outside the valley extent vs is null.
+          sScree = clamp01(sScree + vs.talus * vs.w * 0.5 * (1 - sRock));
+          sSoil = clamp01(sSoil + vs.flow * vs.w * 0.25);
+          const sum = sGrass + sSoil + sRock + sScree;
+          if (sum > 0) { sGrass /= sum; sSoil /= sum; sRock /= sum; sScree /= sum; }
+        }
+        splats[vi * 4] = sGrass;
+        splats[vi * 4 + 1] = sSoil;
+        splats[vi * 4 + 2] = sRock;
+        splats[vi * 4 + 3] = sScree;
+        vi++;
       }
-      const lake = valleyLakeBandAt(wz);
-      if (lake > 0) c.lerp(cLush, lake * 0.35);
-      if (wz < -330) {
-        const gateDist = Math.abs(wx - VALLEY.forestGateX);
-        c.lerp(cForest, (1 - smooth((gateDist - 6) / 42)) * 0.45 * smooth((-wz - 330) / 60));
-      }
-      // M07: deep litter shade gathers on the forest floor.
-      const forestShade = smooth((-wz - 430) / 70);
-      if (forestShade > 0) c.lerp(cForest, forestShade * 0.42);
-      // M08: wet band along the great-water shoreline.
-      if (wz < -720) {
-        const gl = greatWaterLevelAt(wz);
-        c.lerp(cWet, smooth((gl + 2.2 - h) / 2.2) * 0.7);
-      }
-      const dSite = Math.hypot(wx, wz);
-      c.lerp(cSite, smooth((34 - dSite) / 20) * 0.85);
-      // Gravelled arrival walk south of the portal.
-      if (wz > 0 && wz < 72 && Math.abs(wx) < 11) {
-        c.lerp(cSite, 0.45 * smooth((11 - Math.abs(wx)) / 5) * smooth((72 - wz) / 18));
-      }
-      c.lerp(cEarth, smooth((h - 9) / 14) * 0.3);
-      cols[i * 3] = c.r;
-      cols[i * 3 + 1] = c.g;
-      cols[i * 3 + 2] = c.b;
-      const sw = terrainSplatWeights(wx, wz);
-      splats[i * 4] = sw.grass;
-      splats[i * 4 + 1] = sw.soil;
-      splats[i * 4 + 2] = sw.rock;
-      splats[i * 4 + 3] = sw.scree;
     }
+    const indices = new Uint32Array(Math.max(0, (colsN - 1) * (rowsN - 1) * 6));
+    let ii = 0;
+    for (let r = 0; r < rowsN - 1; r++) {
+      for (let ci = 0; ci < colsN - 1; ci++) {
+        const a = r * colsN + ci;
+        const b = a + 1;
+        const d = a + colsN;
+        const e = d + 1;
+        indices[ii++] = a; indices[ii++] = d; indices[ii++] = b;
+        indices[ii++] = b; indices[ii++] = d; indices[ii++] = e;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    geo.computeVertexNormals();
     geo.setAttribute('aSplat', new THREE.BufferAttribute(splats, 4));
+    geo.setIndex(new THREE.BufferAttribute(indices, 1));
+    geo.computeVertexNormals();
     const mat = this.createTerrainMaterial();
     const terrain = new THREE.Mesh(geo, mat);
     terrain.position.set(0, 0, CENTER_Z);
@@ -783,9 +849,9 @@ export class WorldScene {
     // worldstate JSON) guard against silent shader failure.
     const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(WATER_MID),
-      roughness: kind === 'lake' ? 0.14 : 0.08,
+      roughness: kind === 'lake' ? 0.09 : 0.08,
       metalness: 0,
-      envMapIntensity: kind === 'lake' ? 1.02 : 1.5,
+      envMapIntensity: kind === 'lake' ? 1.35 : 1.65,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -848,6 +914,26 @@ export class WorldScene {
             ${foamGLSL}
             diffuseColor.rgb = aquaCol;
             ${alphaGLSL}`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          {
+            // Valley Reconstruction: animated ripple normals so the
+            // surface glints with sky/sun reflection instead of a flat
+            // frosted tint (same viewMatrix conversion the terrain
+            // injection uses; compiled into the proven standard
+            // material — no physical-material suite).
+            float wE = 0.32;
+            vec2 wUvA = vWorldPos.xz * 0.5 + vec2(uTime * 0.10, uTime * 0.062);
+            vec2 wUvB = vWorldPos.xz * 1.65 - vec2(uTime * 0.15, -uTime * 0.045);
+            float wn0 = waterNoise(wUvA) + 0.5 * waterNoise(wUvB);
+            float wnx = waterNoise(wUvA + vec2(wE, 0.0)) + 0.5 * waterNoise(wUvB + vec2(wE, 0.0));
+            float wnz = waterNoise(wUvA + vec2(0.0, wE)) + 0.5 * waterNoise(wUvB + vec2(0.0, wE));
+            vec3 wRipple = normalize(vec3((wn0 - wnx) * 0.38, 1.0, (wn0 - wnz) * 0.38));
+            vec3 wWorldN = normalize(mix(vec3(0.0, 1.0, 0.0), wRipple, 0.6));
+            normal = normalize((viewMatrix * vec4(wWorldN, 0.0)).xyz);
+          }`,
         );
     };
     return mat;
