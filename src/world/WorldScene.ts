@@ -683,7 +683,11 @@ export class WorldScene {
 
   private buildTerrain() {
     const size = 1700;
-    const seg = this.isMobile ? 160 : 220;
+    // Densified for the valley heightfield PoC (5.7 m / 8.9 m cells) so
+    // the ~18 m+ relief wavelengths resolve as real silhouettes rather
+    // than shading noise. Heights outside the valley window are
+    // unchanged; this only samples the same analytic surface finer.
+    const seg = this.isMobile ? 190 : 300;
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
