@@ -438,8 +438,14 @@
    and mask-faded — a reflection, not a second product image. */
 .garment-reveal--reflect {
   right: 4vw;
-  bottom: 12vh;
+  top: 36%;
+  transform: translateY(-50%);
   width: min(300px, 24vw);
+}
+/* The meta rides over bright lake water — a soft dark shadow
+   keeps the pale caption legible (verified in capture). */
+.garment-reveal--reflect .garment-reveal__meta {
+  text-shadow: 0 1px 14px rgba(18, 24, 16, 0.55), 0 0 3px rgba(18, 24, 16, 0.35);
 }
 .garment-reveal--reflect .garment-reveal__media { aspect-ratio: 3 / 4.2; }
 .garment-reveal--reflect .garment-reveal__media img {
@@ -465,7 +471,7 @@
   object-position: 50% 100%;
   transform: scaleY(-1);
   filter: blur(2px) brightness(0.78) saturate(0.85);
-  opacity: calc(var(--gr) * 0.45);
+  opacity: calc(var(--gr) * 0.55);
   animation: garment-reflect-drift 7s ease-in-out infinite alternate;
 }
 @keyframes garment-reflect-drift {
